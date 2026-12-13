@@ -1,20 +1,83 @@
 using System.Security;
 using System.Text;
+using System.Text.Json;
 using ZeroBuilder.Core.Models;
 using ZeroBuilder.Core.Services;
 
 namespace ZeroBuilder.Infrastructure.Servicing;
 
 /// <summary>
-/// Generates the always-enabled, interactive first-boot WPF Setup experience
-/// ('ProjectZero-Oobe.ps1') staged at C:\Windows\Setup\ProjectZero\ProjectZero-Oobe.ps1.
-/// Runs cleanly during FirstLogonCommands on a fullscreen Amethyst-Obsidian glass canvas,
-/// performs AppX/Capability/Feature cleanup asynchronously with live progress, enforces
-/// 4K wallpaper & 29 Carbon icons directly on the live user profile, and lets the user
-/// customize their PC name and local account name without online sign-in.
+/// Generates the configuration plan ('setup-plan.json') consumed by the native compiled
+/// ProjectZeroSetup.exe first-boot WPF installer, as well as fallback script helpers.
 /// </summary>
 public static class FirstBootSetupGenerator
 {
+    public static string GenerateSetupPlanJson(
+        IReadOnlyList<EvaluatedModification> evaluated,
+        WallpaperChoice wallpaperChoice,
+        string? wallpaperFileName,
+        StyleAndOobeSettings? style,
+        bool hasCustomIcons)
+    {
+        ArgumentNullException.ThrowIfNull(evaluated);
+        var effectiveStyle = style ?? new StyleAndOobeSettings();
+
+        var approved = evaluated
+            .Where(e => e.IsApproved && !e.IsLocked && !ProtectedComponentGuard.IsLocked(e.Definition))
+            .ToList();
+
+        var appxPatterns = approved
+            .Where(e => e.Definition.TargetType == ModificationTargetType.ProvisionedAppx)
+            .Select(e => e.Definition.MatchPattern)
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .ToList();
+
+        var capPatterns = approved
+            .Where(e => e.Definition.TargetType == ModificationTargetType.Capability)
+            .Select(e => e.Definition.MatchPattern)
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .ToList();
+
+        var featPatterns = approved
+            .Where(e => e.Definition.TargetType == ModificationTargetType.OptionalFeature)
+            .Select(e => e.Definition.MatchPattern)
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .ToList();
+
+        var defaultPcName = string.IsNullOrWhiteSpace(effectiveStyle.ComputerName)
+            ? "ProjectZero"
+            : effectiveStyle.ComputerName.Trim();
+
+        var defaultAccName = effectiveStyle.AccountMode == AccountSetupMode.PreconfiguredLocalAccount
+            && !string.IsNullOrWhiteSpace(effectiveStyle.LocalAccountUsername)
+            ? effectiveStyle.LocalAccountUsername.Trim()
+            : "User";
+
+        var wallpaperWinPath = !string.IsNullOrWhiteSpace(wallpaperFileName)
+            ? $@"C:\Windows\Web\Wallpaper\ProjectZero\{wallpaperFileName}"
+            : string.Empty;
+
+        var applyIcons = effectiveStyle.ApplyCustomStyle
+            && effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal
+            && hasCustomIcons;
+
+        var payload = new
+        {
+            DefaultPcName = defaultPcName,
+            DefaultAccountName = defaultAccName,
+            WallpaperPath = wallpaperWinPath,
+            ApplyCarbonIcons = applyIcons,
+            EnableClipboardHistory = effectiveStyle.EnableClipboardHistory,
+            EnableStorageSenseDaily = effectiveStyle.EnableStorageSenseDaily,
+            UseClassicContextMenu = effectiveStyle.UseClassicContextMenu,
+            AppxPatterns = appxPatterns,
+            CapabilityPatterns = capPatterns,
+            FeatureNames = featPatterns
+        };
+
+        return JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+    }
+
     public static string GenerateFirstBootScript(
         IReadOnlyList<EvaluatedModification> evaluated,
         WallpaperChoice wallpaperChoice,

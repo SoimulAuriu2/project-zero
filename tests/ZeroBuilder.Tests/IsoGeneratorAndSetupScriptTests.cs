@@ -127,7 +127,7 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("pass=\"specialize\"", xmlOnline);
         Assert.Contains("ProjectZero-Specialize.ps1", xmlOnline);
         Assert.Contains("pass=\"oobeSystem\"", xmlOnline);
-        Assert.Contains("ProjectZero-Oobe.ps1", xmlOnline);
+        Assert.Contains("ProjectZeroSetup.exe", xmlOnline);
         Assert.DoesNotContain("<LocalAccounts>", xmlOnline);
         Assert.DoesNotContain("<HideOnlineAccountScreens>", xmlOnline);
 

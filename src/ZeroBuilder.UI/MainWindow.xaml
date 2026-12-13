@@ -972,8 +972,8 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" Margin="0,0,16,0">
-                                            <TextBlock Text="Project Zero Setup (Interactive First-Boot UI)" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
-                                            <TextBlock Text="Replaces the static OOBE hang with a fast, animated obsidian-violet setup flow on every Project Zero PC."
+                                            <TextBlock Text="Project Zero Setup (Boot &amp; First-Boot Installer)" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                            <TextBlock Text="Includes the custom WinPE USB drive/partition installer and compiled first-boot region, keyboard, and local account setup."
                                                        Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <Border Grid.Column="1" Background="#231B3D" BorderBrush="#4C3889" BorderThickness="1" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">

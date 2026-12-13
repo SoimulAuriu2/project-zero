@@ -1,0 +1,823 @@
+#include "WinPEBackend.h"
+#include <algorithm>
+#include <cstdio>
+#include <cwctype>
+#include <sstream>
+
+namespace pz::winpe
+{
+    namespace
+    {
+        std::wstring Trim(const std::wstring& s)
+        {
+            size_t a = 0;
+            while (a < s.size() && iswspace(s[a])) ++a;
+            size_t b = s.size();
+            while (b > a && iswspace(s[b - 1])) --b;
+            return s.substr(a, b - a);
+        }
+
+        std::wstring ToLower(std::wstring s)
+        {
+            for (auto& ch : s) ch = static_cast<wchar_t>(towlower(ch));
+            return s;
+        }
+
+        std::wstring DecodeConsoleBytes(const std::string& raw)
+        {
+            if (raw.empty()) return {};
+            UINT cp = GetOEMCP();
+            int needed = MultiByteToWideChar(cp, 0, raw.data(), static_cast<int>(raw.size()), nullptr, 0);
+            if (needed <= 0)
+            {
+                needed = MultiByteToWideChar(CP_ACP, 0, raw.data(), static_cast<int>(raw.size()), nullptr, 0);
+                cp = CP_ACP;
+            }
+            if (needed <= 0) return {};
+            std::wstring out(static_cast<size_t>(needed), L'\0');
+            MultiByteToWideChar(cp, 0, raw.data(), static_cast<int>(raw.size()), out.data(), needed);
+            return out;
+        }
+
+        void AppendLog(const std::wstring& msg)
+        {
+            const wchar_t* path = IsRunningInWinPE() ? L"X:\\ProjectZero-WinPE.log" : nullptr;
+            if (!path) return;
+            HANDLE h = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h == INVALID_HANDLE_VALUE) return;
+            SYSTEMTIME st{};
+            GetLocalTime(&st);
+            wchar_t hdr[64]{};
+            swprintf_s(hdr, L"[%02d:%02d:%02d] ", st.wHour, st.wMinute, st.wSecond);
+            std::wstring line = std::wstring(hdr) + msg + L"\r\n";
+            int utf8Len = WideCharToMultiByte(CP_UTF8, 0, line.data(), static_cast<int>(line.size()), nullptr, 0, nullptr, nullptr);
+            if (utf8Len > 0)
+            {
+                std::string bytes(static_cast<size_t>(utf8Len), '\0');
+                WideCharToMultiByte(CP_UTF8, 0, line.data(), static_cast<int>(line.size()), bytes.data(), utf8Len, nullptr, nullptr);
+                DWORD written = 0;
+                WriteFile(h, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
+            }
+            CloseHandle(h);
+        }
+
+        double ParseSizeToGb(const std::wstring& numStr, const std::wstring& unitStr)
+        {
+            double val = wcstod(numStr.c_str(), nullptr);
+            std::wstring u = ToLower(unitStr);
+            if (u == L"tb") return val * 1024.0;
+            if (u == L"gb") return val;
+            if (u == L"mb") return val / 1024.0;
+            if (u == L"kb") return val / (1024.0 * 1024.0);
+            if (u == L"b" || u == L"bytes") return val / (1024.0 * 1024.0 * 1024.0);
+            return val;
+        }
+
+        std::wstring FormatGb(double gb)
+        {
+            wchar_t buf[64]{};
+            if (gb >= 100.0) swprintf_s(buf, L"%.0f GB", gb);
+            else if (gb >= 1.0) swprintf_s(buf, L"%.1f GB", gb);
+            else swprintf_s(buf, L"%.0f MB", gb * 1024.0);
+            return buf;
+        }
+
+        bool WriteTempScript(const std::wstring& content, std::wstring& outPath)
+        {
+            wchar_t tmpDir[MAX_PATH]{};
+            GetTempPathW(MAX_PATH, tmpDir);
+            wchar_t tmpFile[MAX_PATH]{};
+            if (!GetTempFileNameW(tmpDir, L"pzd", 0, tmpFile)) return false;
+            outPath = tmpFile;
+
+            HANDLE h = CreateFileW(outPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h == INVALID_HANDLE_VALUE) return false;
+
+            int len = WideCharToMultiByte(CP_OEMCP, 0, content.data(), static_cast<int>(content.size()), nullptr, 0, nullptr, nullptr);
+            std::string ascii(static_cast<size_t>(std::max(1, len)), '\0');
+            if (len > 0)
+            {
+                WideCharToMultiByte(CP_OEMCP, 0, content.data(), static_cast<int>(content.size()), ascii.data(), len, nullptr, nullptr);
+            }
+            DWORD written = 0;
+            BOOL ok = WriteFile(h, ascii.data(), static_cast<DWORD>(len), &written, nullptr);
+            CloseHandle(h);
+            return ok != FALSE;
+        }
+
+        ProcessResult RunDiskpartScript(const std::wstring& script)
+        {
+            std::wstring path;
+            if (!WriteTempScript(script, path))
+            {
+                return { 1, L"Failed to create temporary diskpart script." };
+            }
+            AppendLog(L"diskpart:\r\n" + script);
+            auto res = RunProcessCapture(L"diskpart.exe /s \"" + path + L"\"");
+            DeleteFileW(path.c_str());
+            AppendLog(L"diskpart exit=" + std::to_wstring(res.ExitCode));
+            return res;
+        }
+
+        wchar_t PickFreeDriveLetter(const wchar_t* preferred, wchar_t avoid = L'\0')
+        {
+            DWORD mask = GetLogicalDrives();
+            for (const wchar_t* p = preferred; *p; ++p)
+            {
+                wchar_t c = static_cast<wchar_t>(towupper(*p));
+                if (c == avoid) continue;
+                int bit = c - L'A';
+                if (bit >= 0 && bit < 26 && ((mask & (1u << bit)) == 0))
+                {
+                    return c;
+                }
+            }
+            for (wchar_t c = L'Z'; c >= L'D'; --c)
+            {
+                if (c == avoid || c == L'X') continue;
+                int bit = c - L'A';
+                if ((mask & (1u << bit)) == 0) return c;
+            }
+            return L'W';
+        }
+
+        bool EnsureDirectoryTree(const std::wstring& dirPath)
+        {
+            if (dirPath.empty()) return false;
+            DWORD attr = GetFileAttributesW(dirPath.c_str());
+            if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY)) return true;
+
+            size_t pos = dirPath.find_last_of(L"\\/");
+            if (pos != std::wstring::npos && pos > 2)
+            {
+                EnsureDirectoryTree(dirPath.substr(0, pos));
+            }
+            return CreateDirectoryW(dirPath.c_str(), nullptr) != FALSE || GetLastError() == ERROR_ALREADY_EXISTS;
+        }
+
+        bool CopyTreeRecursive(const std::wstring& srcDir, const std::wstring& dstDir)
+        {
+            DWORD attr = GetFileAttributesW(srcDir.c_str());
+            if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY))
+                return true; // optional folder not present
+
+            if (!EnsureDirectoryTree(dstDir)) return false;
+
+            WIN32_FIND_DATAW ffd{};
+            HANDLE hFind = FindFirstFileW((srcDir + L"\\*").c_str(), &ffd);
+            if (hFind == INVALID_HANDLE_VALUE) return true;
+
+            bool ok = true;
+            do
+            {
+                std::wstring name = ffd.cFileName;
+                if (name == L"." || name == L"..") continue;
+                std::wstring srcItem = srcDir + L"\\" + name;
+                std::wstring dstItem = dstDir + L"\\" + name;
+
+                if (ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                {
+                    if (!CopyTreeRecursive(srcItem, dstItem)) ok = false;
+                }
+                else
+                {
+                    SetFileAttributesW(dstItem.c_str(), FILE_ATTRIBUTE_NORMAL);
+                    if (!CopyFileW(srcItem.c_str(), dstItem.c_str(), FALSE))
+                    {
+                        AppendLog(L"CopyFile failed: " + srcItem + L" -> " + dstItem + L" err=" + std::to_wstring(GetLastError()));
+                        ok = false;
+                    }
+                }
+            } while (FindNextFileW(hFind, &ffd));
+
+            FindClose(hFind);
+            return ok;
+        }
+    }
+
+    bool IsRunningInWinPE()
+    {
+        return GetFileAttributesW(L"X:\\Windows\\System32\\wpeutil.exe") != INVALID_FILE_ATTRIBUTES;
+    }
+
+    bool IsUefiFirmware()
+    {
+        FIRMWARE_TYPE ft = FirmwareTypeUnknown;
+        if (GetFirmwareType(&ft))
+        {
+            return ft == FirmwareTypeUefi;
+        }
+        return true;
+    }
+
+    ProcessResult RunProcessCapture(const std::wstring& cmdLine, const std::function<void(const std::wstring&)>& onLine)
+    {
+        SECURITY_ATTRIBUTES sa{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+        HANDLE hRead = nullptr, hWrite = nullptr;
+        if (!CreatePipe(&hRead, &hWrite, &sa, 0))
+        {
+            return { 1, L"CreatePipe failed." };
+        }
+        SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
+
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_HIDE;
+        si.hStdOutput = hWrite;
+        si.hStdError = hWrite;
+        si.hStdInput = nullptr;
+
+        PROCESS_INFORMATION pi{};
+        std::wstring mutableCmd = cmdLine;
+        BOOL started = CreateProcessW(
+            nullptr,
+            mutableCmd.data(),
+            nullptr, nullptr, TRUE,
+            CREATE_NO_WINDOW,
+            nullptr, nullptr,
+            &si, &pi);
+
+        CloseHandle(hWrite);
+        if (!started)
+        {
+            DWORD err = GetLastError();
+            CloseHandle(hRead);
+            return { err == 0 ? 1 : err, L"CreateProcessW failed for: " + cmdLine };
+        }
+
+        std::string allBytes;
+        std::string lineAccum;
+        char buf[1024];
+        DWORD bytesRead = 0;
+        while (ReadFile(hRead, buf, sizeof(buf), &bytesRead, nullptr) && bytesRead > 0)
+        {
+            allBytes.append(buf, bytesRead);
+            if (onLine)
+            {
+                for (DWORD i = 0; i < bytesRead; ++i)
+                {
+                    char c = buf[i];
+                    if (c == '\r' || c == '\n')
+                    {
+                        if (!lineAccum.empty())
+                        {
+                            onLine(DecodeConsoleBytes(lineAccum));
+                            lineAccum.clear();
+                        }
+                    }
+                    else
+                    {
+                        lineAccum.push_back(c);
+                    }
+                }
+            }
+        }
+        if (onLine && !lineAccum.empty())
+        {
+            onLine(DecodeConsoleBytes(lineAccum));
+        }
+
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        DWORD exitCode = 1;
+        GetExitCodeProcess(pi.hProcess, &exitCode);
+
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        CloseHandle(hRead);
+
+        return { exitCode, DecodeConsoleBytes(allBytes) };
+    }
+
+    std::wstring FindInstallMediaRoot(std::wstring& outImagePath)
+    {
+        outImagePath.clear();
+        DWORD drives = GetLogicalDrives();
+        auto checkDrive = [&](wchar_t letter) -> std::wstring
+        {
+            std::wstring root = std::wstring(1, letter) + L":\\";
+            std::wstring wim = root + L"sources\\install.wim";
+            if (GetFileAttributesW(wim.c_str()) != INVALID_FILE_ATTRIBUTES)
+            {
+                outImagePath = wim;
+                return root;
+            }
+            std::wstring esd = root + L"sources\\install.esd";
+            if (GetFileAttributesW(esd.c_str()) != INVALID_FILE_ATTRIBUTES)
+            {
+                outImagePath = esd;
+                return root;
+            }
+            return {};
+        };
+
+        // Check non-X drives first (USB, DVD, HDD media)
+        for (int i = 2; i < 26; ++i)
+        {
+            if ((drives & (1u << i)) == 0) continue;
+            wchar_t letter = static_cast<wchar_t>(L'A' + i);
+            if (letter == L'X') continue;
+            std::wstring root = checkDrive(letter);
+            if (!root.empty()) return root;
+        }
+        return checkDrive(L'X');
+    }
+
+    std::vector<WimEdition> QueryWimEditions(const std::wstring& imagePath, std::wstring& outError)
+    {
+        outError.clear();
+        std::vector<WimEdition> list;
+        if (imagePath.empty())
+        {
+            outError = L"No Windows installation image (install.wim or install.esd) was found.";
+            return list;
+        }
+
+        auto res = RunProcessCapture(L"dism.exe /English /Get-WimInfo /WimFile:\"" + imagePath + L"\"");
+        if (res.ExitCode != 0)
+        {
+            outError = L"DISM could not inspect the installation image (exit " + std::to_wstring(res.ExitCode) + L").";
+            return list;
+        }
+
+        WimEdition cur{};
+        std::wstringstream ss(res.StdOut);
+        std::wstring line;
+        while (std::getline(ss, line))
+        {
+            line = Trim(line);
+            if (line.rfind(L"Index :", 0) == 0)
+            {
+                if (cur.Index > 0 && !cur.Name.empty()) list.push_back(cur);
+                cur = WimEdition{};
+                cur.Index = _wtoi(Trim(line.substr(7)).c_str());
+            }
+            else if (line.rfind(L"Name :", 0) == 0)
+            {
+                cur.Name = Trim(line.substr(6));
+            }
+            else if (line.rfind(L"Description :", 0) == 0)
+            {
+                cur.Description = Trim(line.substr(13));
+            }
+            else if (line.rfind(L"Size :", 0) == 0)
+            {
+                std::wstring val = Trim(line.substr(6));
+                std::wstring digits;
+                for (wchar_t ch : val)
+                {
+                    if (iswdigit(ch)) digits.push_back(ch);
+                }
+                if (!digits.empty())
+                {
+                    unsigned long long bytes = _wcstoui64(digits.c_str(), nullptr, 10);
+                    cur.SizeGb = static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0);
+                    cur.SizeText = FormatGb(cur.SizeGb);
+                }
+            }
+        }
+        if (cur.Index > 0 && !cur.Name.empty()) list.push_back(cur);
+
+        if (list.empty())
+        {
+            outError = L"No editions were reported in the Windows image.";
+        }
+        return list;
+    }
+
+    std::vector<DiskEntry> QueryDisksAndPartitions(std::wstring& outError)
+    {
+        outError.clear();
+        std::vector<DiskEntry> disks;
+
+        auto listRes = RunDiskpartScript(L"list disk\r\n");
+        if (listRes.ExitCode != 0)
+        {
+            outError = L"Failed to query storage devices via diskpart.";
+            return disks;
+        }
+
+        std::vector<int> diskNums;
+        std::wstringstream ss(listRes.StdOut);
+        std::wstring line;
+        while (std::getline(ss, line))
+        {
+            std::wstring t = Trim(line);
+            if (t.rfind(L"Disk ", 0) == 0 && t.size() > 5 && iswdigit(t[5]))
+            {
+                // Format: Disk 0    Online          238 GB      0 B        *
+                std::wstringstream ls(t);
+                std::wstring wordDisk, numStr, status, szNum, szUnit, frNum, frUnit, rest;
+                ls >> wordDisk >> numStr >> status >> szNum >> szUnit >> frNum >> frUnit;
+                int num = _wtoi(numStr.c_str());
+                DiskEntry d;
+                d.DiskNumber = num;
+                d.IsOnline = ToLower(status).find(L"online") != std::wstring::npos;
+                d.SizeGb = ParseSizeToGb(szNum, szUnit);
+                d.FreeGb = ParseSizeToGb(frNum, frUnit);
+                d.SizeText = FormatGb(d.SizeGb);
+                d.FreeText = FormatGb(d.FreeGb);
+                std::getline(ls, rest);
+                d.IsGpt = rest.find(L'*') != std::wstring::npos;
+                d.FriendlyName = L"Disk " + std::to_wstring(num);
+                disks.push_back(d);
+                diskNums.push_back(num);
+            }
+        }
+
+        if (disks.empty()) return disks;
+
+        std::wstringstream batch;
+        for (int n : diskNums)
+        {
+            batch << L"select disk " << n << L"\r\n";
+            batch << L"detail disk\r\n";
+            batch << L"list partition\r\n";
+        }
+        auto detRes = RunDiskpartScript(batch.str());
+        if (detRes.ExitCode == 0)
+        {
+            std::wstringstream ds(detRes.StdOut);
+            int activeDiskIdx = -1;
+            bool nextNonEmptyIsFriendlyName = false;
+            bool inPartitions = false;
+
+            while (std::getline(ds, line))
+            {
+                std::wstring t = Trim(line);
+                if (t.rfind(L"Disk ", 0) == 0 && t.find(L"is now the selected disk") != std::wstring::npos)
+                {
+                    int n = _wtoi(t.substr(5).c_str());
+                    activeDiskIdx = -1;
+                    for (size_t i = 0; i < disks.size(); ++i)
+                    {
+                        if (disks[i].DiskNumber == n) { activeDiskIdx = static_cast<int>(i); break; }
+                    }
+                    nextNonEmptyIsFriendlyName = true;
+                    inPartitions = false;
+                    continue;
+                }
+                if (activeDiskIdx < 0) continue;
+
+                if (nextNonEmptyIsFriendlyName && !t.empty())
+                {
+                    if (t.find(L"DISKPART>") == std::wstring::npos && t.find(L"Disk ID:") == std::wstring::npos)
+                    {
+                        disks[activeDiskIdx].FriendlyName = t;
+                        nextNonEmptyIsFriendlyName = false;
+                    }
+                    continue;
+                }
+
+                if (t.rfind(L"Type", 0) == 0 && t.find(L':') != std::wstring::npos)
+                {
+                    disks[activeDiskIdx].BusType = Trim(t.substr(t.find(L':') + 1));
+                }
+
+                if (t.rfind(L"Partition ", 0) == 0 && t.find(L"###") != std::wstring::npos)
+                {
+                    inPartitions = true;
+                    continue;
+                }
+
+                if (inPartitions && t.rfind(L"Partition ", 0) == 0 && t.size() > 10 && iswdigit(t[10]))
+                {
+                    std::wstringstream ps(t);
+                    std::wstring wPart, numStr, type, szNum, szUnit, offNum, offUnit;
+                    ps >> wPart >> numStr >> type >> szNum >> szUnit >> offNum >> offUnit;
+                    PartitionEntry pe;
+                    pe.DiskNumber = disks[activeDiskIdx].DiskNumber;
+                    pe.PartitionNumber = _wtoi(numStr.c_str());
+                    pe.Type = type;
+                    pe.SizeGb = ParseSizeToGb(szNum, szUnit);
+                    pe.SizeText = FormatGb(pe.SizeGb);
+                    pe.OffsetText = offNum + L" " + offUnit;
+                    pe.CanInstall = (ToLower(type) == L"primary" && pe.SizeGb >= 16.0);
+                    disks[activeDiskIdx].Partitions.push_back(pe);
+                }
+            }
+        }
+
+        for (auto& d : disks)
+        {
+            if (d.FreeGb >= 0.5)
+            {
+                PartitionEntry freeSpace;
+                freeSpace.DiskNumber = d.DiskNumber;
+                freeSpace.PartitionNumber = 0;
+                freeSpace.IsUnallocated = true;
+                freeSpace.Type = L"Unallocated space";
+                freeSpace.SizeGb = d.FreeGb;
+                freeSpace.SizeText = FormatGb(d.FreeGb);
+                freeSpace.CanInstall = (d.FreeGb >= 16.0);
+                d.Partitions.push_back(freeSpace);
+            }
+        }
+
+        return disks;
+    }
+
+    bool LoadDriverInf(const std::wstring& infPath, std::wstring& outLog)
+    {
+        auto res = RunProcessCapture(L"drvload.exe \"" + infPath + L"\"");
+        outLog = res.StdOut;
+        return res.ExitCode == 0;
+    }
+
+    bool FormatPartition(int diskNumber, int partNumber, std::wstring& outError)
+    {
+        std::wstringstream ss;
+        ss << L"select disk " << diskNumber << L"\r\n"
+           << L"select partition " << partNumber << L"\r\n"
+           << L"format quick fs=ntfs label=\"Windows\"\r\n";
+        auto res = RunDiskpartScript(ss.str());
+        if (res.ExitCode != 0)
+        {
+            outError = L"Could not format Partition " + std::to_wstring(partNumber) + L".";
+            return false;
+        }
+        return true;
+    }
+
+    bool DeletePartition(int diskNumber, int partNumber, std::wstring& outError)
+    {
+        std::wstringstream ss;
+        ss << L"select disk " << diskNumber << L"\r\n"
+           << L"select partition " << partNumber << L"\r\n"
+           << L"delete partition override\r\n";
+        auto res = RunDiskpartScript(ss.str());
+        if (res.ExitCode != 0)
+        {
+            outError = L"Could not delete Partition " + std::to_wstring(partNumber) + L".";
+            return false;
+        }
+        return true;
+    }
+
+    bool CreateNewPartition(int diskNumber, unsigned long long sizeMb, std::wstring& outError)
+    {
+        std::wstringstream ss;
+        ss << L"select disk " << diskNumber << L"\r\n";
+        if (sizeMb > 0) ss << L"create partition primary size=" << sizeMb << L"\r\n";
+        else ss << L"create partition primary\r\n";
+        ss << L"format quick fs=ntfs label=\"Windows\"\r\n";
+        auto res = RunDiskpartScript(ss.str());
+        if (res.ExitCode != 0)
+        {
+            outError = L"Could not create partition on Disk " + std::to_wstring(diskNumber) + L".";
+            return false;
+        }
+        return true;
+    }
+
+    bool ExecuteInstallation(
+        const std::wstring& mediaRoot,
+        const std::wstring& imagePath,
+        int editionIndex,
+        const InstallTarget& target,
+        const std::function<void(int pct, const std::wstring& stage)>& onProgress,
+        std::wstring& outError)
+    {
+        outError.clear();
+        bool uefi = IsUefiFirmware();
+        wchar_t winLetter = PickFreeDriveLetter(L"WTRQPN");
+        wchar_t sysLetter = PickFreeDriveLetter(L"SYZVU", winLetter);
+        std::wstring winRoot = std::wstring(1, winLetter) + L":";
+        std::wstring sysRoot = std::wstring(1, sysLetter) + L":";
+
+        if (onProgress) onProgress(4, L"Preparing disk partitions...");
+
+        if (target.WholeDiskCleanInstall)
+        {
+            std::wstringstream dp;
+            dp << L"select disk " << target.DiskNumber << L"\r\n"
+               << L"clean\r\n";
+            if (uefi)
+            {
+                dp << L"convert gpt\r\n"
+                   << L"create partition efi size=260\r\n"
+                   << L"format quick fs=fat32 label=\"System\"\r\n"
+                   << L"assign letter=" << sysLetter << L"\r\n"
+                   << L"create partition msr size=16\r\n"
+                   << L"create partition primary\r\n"
+                   << L"shrink minimum=700\r\n"
+                   << L"format quick fs=ntfs label=\"Windows\"\r\n"
+                   << L"assign letter=" << winLetter << L"\r\n"
+                   << L"create partition primary\r\n"
+                   << L"format quick fs=ntfs label=\"Recovery\"\r\n"
+                   << L"set id=\"de94bba4-06d1-4d40-a16a-bfd50179d6ac\"\r\n"
+                   << L"gpt attributes=0x8000000000000001\r\n";
+            }
+            else
+            {
+                dp << L"convert mbr\r\n"
+                   << L"create partition primary size=100\r\n"
+                   << L"format quick fs=ntfs label=\"System\"\r\n"
+                   << L"active\r\n"
+                   << L"assign letter=" << sysLetter << L"\r\n"
+                   << L"create partition primary\r\n"
+                   << L"format quick fs=ntfs label=\"Windows\"\r\n"
+                   << L"assign letter=" << winLetter << L"\r\n";
+            }
+
+            auto dpRes = RunDiskpartScript(dp.str());
+            if (dpRes.ExitCode != 0)
+            {
+                outError = L"Disk partitioning failed on Disk " + std::to_wstring(target.DiskNumber) + L". Check that the drive is online and not write-protected.";
+                return false;
+            }
+        }
+        else
+        {
+            // Partition install: locate existing System partition first if UEFI, then format target partition
+            std::wstring dummyErr;
+            auto currentDisks = QueryDisksAndPartitions(dummyErr);
+            int sysPartNum = 0;
+            for (const auto& d : currentDisks)
+            {
+                if (d.DiskNumber == target.DiskNumber)
+                {
+                    for (const auto& p : d.Partitions)
+                    {
+                        if (!p.IsUnallocated && ToLower(p.Type) == L"system")
+                        {
+                            sysPartNum = p.PartitionNumber;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (uefi && sysPartNum == 0)
+            {
+                outError = L"No EFI System partition was found on Disk " + std::to_wstring(target.DiskNumber) + L". Select the whole disk for a clean installation.";
+                return false;
+            }
+
+            std::wstringstream dp;
+            dp << L"select disk " << target.DiskNumber << L"\r\n";
+            if (sysPartNum > 0)
+            {
+                dp << L"select partition " << sysPartNum << L"\r\n"
+                   << L"assign letter=" << sysLetter << L"\r\n";
+            }
+            dp << L"select partition " << target.PartitionNumber << L"\r\n"
+               << L"format quick fs=ntfs label=\"Windows\"\r\n"
+               << L"assign letter=" << winLetter << L"\r\n";
+
+            auto dpRes = RunDiskpartScript(dp.str());
+            if (dpRes.ExitCode != 0)
+            {
+                outError = L"Could not prepare Partition " + std::to_wstring(target.PartitionNumber) + L" on Disk " + std::to_wstring(target.DiskNumber) + L".";
+                return false;
+            }
+        }
+
+        if (onProgress) onProgress(10, L"Installing Windows files...");
+
+        std::wstring dismCmd = L"dism.exe /English /Apply-Image /ImageFile:\"" + imagePath +
+            L"\" /Index:" + std::to_wstring(editionIndex) + L" /ApplyDir:" + winRoot + L"\\";
+        AppendLog(L"Running: " + dismCmd);
+
+        int lastDismPct = 0;
+        auto dismRes = RunProcessCapture(dismCmd, [&](const std::wstring& line)
+        {
+            size_t pctPos = line.find(L'%');
+            if (pctPos != std::wstring::npos && pctPos > 0)
+            {
+                size_t start = pctPos;
+                while (start > 0 && (iswdigit(line[start - 1]) || line[start - 1] == L'.')) --start;
+                if (start < pctPos)
+                {
+                    double val = wcstod(line.substr(start, pctPos - start).c_str(), nullptr);
+                    int p = static_cast<int>(10.0 + (val * 0.76));
+                    if (p > lastDismPct && p <= 86)
+                    {
+                        lastDismPct = p;
+                        wchar_t msg[128]{};
+                        swprintf_s(msg, L"Copying Windows files (%d%%)...", static_cast<int>(val));
+                        if (onProgress) onProgress(p, msg);
+                    }
+                }
+            }
+        });
+
+        if (dismRes.ExitCode != 0)
+        {
+            AppendLog(L"DISM Apply-Image failed: " + dismRes.StdOut);
+            outError = L"Applying Windows image failed (DISM exit " + std::to_wstring(dismRes.ExitCode) + L"). Verify installation media integrity.";
+            return false;
+        }
+
+        if (onProgress) onProgress(88, L"Transferring Project Zero setup and drivers...");
+        CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$$", winRoot + L"\\Windows");
+        CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$1", winRoot);
+
+        std::wstring unattendSrc = mediaRoot + L"autounattend.xml";
+        if (GetFileAttributesW(unattendSrc.c_str()) != INVALID_FILE_ATTRIBUTES)
+        {
+            EnsureDirectoryTree(winRoot + L"\\Windows\\Panther");
+            CopyFileW(unattendSrc.c_str(), (winRoot + L"\\Windows\\Panther\\Unattend.xml").c_str(), FALSE);
+        }
+
+        if (onProgress) onProgress(94, L"Configuring boot loader...");
+        std::wstring bcdCmd = winRoot + L"\\Windows\\System32\\bcdboot.exe " +
+            winRoot + L"\\Windows /s " + sysRoot + (uefi ? L" /f UEFI" : L" /f BIOS");
+        AppendLog(L"Running: " + bcdCmd);
+        auto bcdRes = RunProcessCapture(bcdCmd);
+        if (bcdRes.ExitCode != 0)
+        {
+            AppendLog(L"bcdboot failed: " + bcdRes.StdOut);
+            outError = L"Boot configuration failed (bcdboot exit " + std::to_wstring(bcdRes.ExitCode) + L").";
+            return false;
+        }
+
+        // Persist installer log onto the installed Windows volume
+        if (GetFileAttributesW(L"X:\\ProjectZero-WinPE.log") != INVALID_FILE_ATTRIBUTES)
+        {
+            EnsureDirectoryTree(winRoot + L"\\Windows\\Panther");
+            CopyFileW(L"X:\\ProjectZero-WinPE.log", (winRoot + L"\\Windows\\Panther\\ProjectZero-WinPE.log").c_str(), FALSE);
+        }
+
+        if (onProgress) onProgress(100, L"Installation complete.");
+        return true;
+    }
+
+    void LaunchCommandPrompt()
+    {
+        STARTUPINFOW si{ sizeof(si) };
+        PROCESS_INFORMATION pi{};
+        std::wstring cmd = L"cmd.exe";
+        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+        {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+    }
+
+    bool LaunchStandardWindowsSetup()
+    {
+        if (GetFileAttributesW(L"X:\\sources\\setup.exe") == INVALID_FILE_ATTRIBUTES)
+            return false;
+        STARTUPINFOW si{ sizeof(si) };
+        PROCESS_INFORMATION pi{};
+        std::wstring cmd = L"X:\\sources\\setup.exe";
+        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+        {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            return true;
+        }
+        return false;
+    }
+
+    void RebootNow()
+    {
+        if (IsRunningInWinPE())
+        {
+            RunProcessCapture(L"wpeutil.exe reboot");
+        }
+        PostQuitMessage(0);
+    }
+
+    std::vector<WimEdition> BuildPreviewEditions()
+    {
+        return {
+            { 6, L"Windows 11 Pro", L"Project Zero target edition", L"24.9 GB", 24.9 },
+            { 1, L"Windows 11 Home", L"Standard consumer edition", L"24.5 GB", 24.5 },
+            { 4, L"Windows 11 Education", L"Academic edition", L"24.9 GB", 24.9 }
+        };
+    }
+
+    std::vector<DiskEntry> BuildPreviewDisks()
+    {
+        DiskEntry d0;
+        d0.DiskNumber = 0;
+        d0.FriendlyName = L"NVMe Samsung 990 PRO 1TB";
+        d0.BusType = L"NVMe";
+        d0.SizeGb = 931.5;
+        d0.FreeGb = 0.0;
+        d0.SizeText = L"932 GB";
+        d0.FreeText = L"0 MB";
+        d0.IsGpt = true;
+        d0.Partitions = {
+            { 0, 1, L"System", L"260 MB", 0.25, L"1024 KB", L"S:", L"FAT32", L"EFI System", false, false },
+            { 0, 2, L"Primary", L"931 GB", 931.2, L"277 MB", L"C:", L"NTFS", L"Host Windows", false, true }
+        };
+
+        DiskEntry d1;
+        d1.DiskNumber = 1;
+        d1.FriendlyName = L"VirtualBox Fixed VDI";
+        d1.BusType = L"SATA";
+        d1.SizeGb = 30.0;
+        d1.FreeGb = 30.0;
+        d1.SizeText = L"30.0 GB";
+        d1.FreeText = L"30.0 GB";
+        d1.IsGpt = true;
+        d1.Partitions = {
+            { 1, 0, L"Unallocated space", L"30.0 GB", 30.0, L"0 KB", L"", L"", L"", true, true }
+        };
+
+        return { d0, d1 };
+    }
+}

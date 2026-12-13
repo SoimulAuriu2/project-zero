@@ -570,19 +570,20 @@ public sealed class OfflineOptimizationEngine
                 File.Move(workingWimPath, Path.Combine(stageSources, "install.wim"), overwrite: true);
 
                 var effectiveStyle = styleSettings ?? new StyleAndOobeSettings();
-                var oobeDir = Path.Combine(stageDir, "sources", "$OEM$", "$$", "Setup", "ProjectZero");
-                Directory.CreateDirectory(oobeDir);
                 bool hasCustomIcons = effectiveStyle.ApplyCustomStyle
                     && effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal
                     && !string.IsNullOrWhiteSpace(customIconsPackDirectory)
                     && Directory.Exists(customIconsPackDirectory);
-                var firstBootScript = FirstBootSetupGenerator.GenerateFirstBootScript(
-                    Array.Empty<EvaluatedModification>(), wallpaperChoice, null, effectiveStyle, hasCustomIcons);
-                await File.WriteAllTextAsync(
-                    Path.Combine(oobeDir, "ProjectZero-Oobe.ps1"),
-                    firstBootScript,
-                    Encoding.UTF8,
-                    ct).ConfigureAwait(false);
+                StageFirstBootSetupAssets(
+                    Path.Combine(stageDir, "sources", "$OEM$", "$$"),
+                    Array.Empty<EvaluatedModification>(),
+                    wallpaperChoice,
+                    null,
+                    effectiveStyle,
+                    hasCustomIcons);
+
+                var stageBootWim = Path.Combine(stageSources, "boot.wim");
+                await TryInjectBootWimAsync(stageBootWim, stageBootWim, workDirectory, warnings, status, ct).ConfigureAwait(false);
 
                 await File.WriteAllTextAsync(
                     Path.Combine(stageDir, "autounattend.xml"),
@@ -764,17 +765,15 @@ public sealed class OfflineOptimizationEngine
                     0));
             }
 
-            var scriptsDir = Path.Combine(overlayDir, "sources", "$OEM$", "$$", "Setup", "Scripts");
+            var oemWindowsDir = Path.Combine(overlayDir, "sources", "$OEM$", "$$");
+            var scriptsDir = Path.Combine(oemWindowsDir, "Setup", "Scripts");
             Directory.CreateDirectory(scriptsDir);
             var specializeScript = SetupScriptGenerator.GenerateSpecializeScript(
                 evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons);
             await File.WriteAllTextAsync(Path.Combine(scriptsDir, "ProjectZero-Specialize.ps1"), specializeScript, Encoding.UTF8, ct).ConfigureAwait(false);
 
-            var oobeDir = Path.Combine(overlayDir, "sources", "$OEM$", "$$", "Setup", "ProjectZero");
-            Directory.CreateDirectory(oobeDir);
-            var firstBootScript = FirstBootSetupGenerator.GenerateFirstBootScript(
-                evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons);
-            await File.WriteAllTextAsync(Path.Combine(oobeDir, "ProjectZero-Oobe.ps1"), firstBootScript, Encoding.UTF8, ct).ConfigureAwait(false);
+            StageFirstBootSetupAssets(
+                oemWindowsDir, evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons);
 
             var autounattendXml = UnattendGenerator.GenerateAutounattendXml(effectiveStyle, includeSpecializeSetupScript: true);
             await File.WriteAllTextAsync(Path.Combine(overlayDir, "autounattend.xml"), autounattendXml, Encoding.UTF8, ct).ConfigureAwait(false);
@@ -790,6 +789,11 @@ public sealed class OfflineOptimizationEngine
             progress?.Report(30);
             await using (var lease = await _isoMounter.MountReadOnlyAsync(iso.IsoPath, ct).ConfigureAwait(false))
             {
+                var sourceBootWim = Path.Combine(lease.RootPath, "sources", "boot.wim");
+                var overlayBootWim = Path.Combine(overlayDir, "sources", "boot.wim");
+                progress?.Report(36);
+                await TryInjectBootWimAsync(sourceBootWim, overlayBootWim, workDirectory, warnings, status, ct).ConfigureAwait(false);
+
                 status?.Report("Writing bootable UEFI ISO directly via IMAPI2...");
                 progress?.Report(45);
                 var isoWriteProgress = new Progress<double>(p => progress?.Report(45.0 + (p * 0.43)));
@@ -960,6 +964,83 @@ public sealed class OfflineOptimizationEngine
         await File.WriteAllTextAsync(mdPath, sb.ToString(), Encoding.UTF8).ConfigureAwait(false);
         await File.WriteAllTextAsync(jsonPath, JsonSerializer.Serialize(report, JsonOptions), Encoding.UTF8).ConfigureAwait(false);
         _logger.Info("Engine", $"Saved servicing report to '{mdPath}' and '{jsonPath}'.");
+    }
+
+    private void StageFirstBootSetupAssets(
+        string oemWindowsDir,
+        IReadOnlyList<EvaluatedModification> evaluated,
+        WallpaperChoice wallpaperChoice,
+        string? stagedWallpaperName,
+        StyleAndOobeSettings effectiveStyle,
+        bool hasCustomIcons)
+    {
+        var oobeDir = Path.Combine(oemWindowsDir, "Setup", "ProjectZero");
+        Directory.CreateDirectory(oobeDir);
+
+        var planJson = FirstBootSetupGenerator.GenerateSetupPlanJson(
+            evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons);
+        File.WriteAllText(Path.Combine(oobeDir, "setup-plan.json"), planJson, new UTF8Encoding(false));
+
+        var assetsSetupDir = BootWimServicer.ResolveAssetsSetupDirectory(_paths.AppRoot);
+        if (string.IsNullOrWhiteSpace(assetsSetupDir))
+        {
+            _logger.Warning("Setup", "Assets\\Setup directory not found; ProjectZeroSetup.exe could not be staged.");
+            return;
+        }
+
+        foreach (var file in new[] { "ProjectZeroSetup.exe", "ProjectZeroSetup.exe.config" })
+        {
+            var src = Path.Combine(assetsSetupDir, file);
+            if (File.Exists(src))
+            {
+                File.Copy(src, Path.Combine(oobeDir, file), overwrite: true);
+            }
+        }
+
+        var oobeAssetsDir = Path.Combine(oobeDir, "Assets");
+        Directory.CreateDirectory(oobeAssetsDir);
+        foreach (var art in Directory.GetFiles(assetsSetupDir, "art-*.png"))
+        {
+            File.Copy(art, Path.Combine(oobeAssetsDir, Path.GetFileName(art)), overwrite: true);
+        }
+    }
+
+    private async Task TryInjectBootWimAsync(
+        string sourceBootWimPath,
+        string destinationBootWimPath,
+        string workDirectory,
+        List<string> warnings,
+        IProgress<string>? status,
+        CancellationToken ct)
+    {
+        var assetsSetupDir = BootWimServicer.ResolveAssetsSetupDirectory(_paths.AppRoot);
+        if (string.IsNullOrWhiteSpace(assetsSetupDir))
+        {
+            warnings.Add("Custom WinPE installer binaries were not found under Assets\\Setup; source boot.wim kept unchanged.");
+            return;
+        }
+
+        var tempCopy = destinationBootWimPath == sourceBootWimPath
+            ? sourceBootWimPath + ".tmp"
+            : destinationBootWimPath;
+
+        var bootServicer = new BootWimServicer(_dismRunner, _logger);
+        var res = await bootServicer.PrepareServicedBootWimAsync(
+            sourceBootWimPath, assetsSetupDir, tempCopy, workDirectory, status, ct).ConfigureAwait(false);
+
+        if (res.Succeeded)
+        {
+            if (tempCopy != destinationBootWimPath)
+            {
+                File.Move(tempCopy, destinationBootWimPath, overwrite: true);
+            }
+        }
+        else
+        {
+            try { if (tempCopy != destinationBootWimPath && File.Exists(tempCopy)) File.Delete(tempCopy); } catch { }
+            warnings.Add($"WinPE boot.wim customization skipped ({res.Detail}); source Windows Setup remains active.");
+            _logger.Warning("BootWim", res.Detail);
+        }
     }
 
     private static bool MatchesPattern(string candidate, string matchPattern)

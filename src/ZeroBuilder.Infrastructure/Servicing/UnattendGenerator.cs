@@ -162,7 +162,7 @@ public static class UnattendGenerator
                     new XElement(UnattendNs + "SynchronousCommand",
                         new XAttribute(WcmNs + "action", "add"),
                         new XElement(UnattendNs + "Order", "1"),
-                        new XElement(UnattendNs + "CommandLine", @"powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\Windows\Setup\ProjectZero\ProjectZero-Oobe.ps1"),
+                        new XElement(UnattendNs + "CommandLine", @"C:\Windows\Setup\ProjectZero\ProjectZeroSetup.exe"),
                         new XElement(UnattendNs + "Description", "Launch PROJECT ZERO Interactive First-Boot Setup"))));
             }
 

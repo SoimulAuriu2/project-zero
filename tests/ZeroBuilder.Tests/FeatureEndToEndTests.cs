@@ -201,12 +201,32 @@ public sealed class FeatureEndToEndTests : IDisposable
         Assert.Contains("<ComputerName>ProjectZero</ComputerName>", xml);
         Assert.Contains("BypassNRO", xml);
         Assert.Contains("HideOnlineAccountScreens", xml);
-        Assert.Contains("ProjectZero-Oobe.ps1", xml);
+        Assert.Contains("ProjectZeroSetup.exe", xml);
 
         var resolver = new PortablePathResolver();
         var catalog = new JsonCatalogLoader().LoadModifications(resolver.CatalogDirectory);
         var evaluated = new ModificationMatcher().Evaluate(catalog, null);
         new ProfilePresetService().ApplyProfile(ConfigurationProfileKind.MinimalSafe, evaluated, hasInventory: false);
+
+        var planJson = FirstBootSetupGenerator.GenerateSetupPlanJson(
+            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", style, hasCustomIcons: true);
+        Assert.Contains("\"DefaultPcName\": \"ProjectZero\"", planJson);
+        Assert.Contains("\"EnableClipboardHistory\": true", planJson);
+        Assert.Contains("\"EnableStorageSenseDaily\": true", planJson);
+        Assert.Contains("\"ApplyCarbonIcons\": true", planJson);
+
+        var winpeshl = BootWimServicer.BuildWinpeshlIniContent();
+        Assert.Contains("wpeinit.exe", winpeshl);
+        Assert.Contains("ProjectZeroWinPE.exe", winpeshl);
+
+        var setupAssetsDir = BootWimServicer.ResolveAssetsSetupDirectory(resolver.AppRoot);
+        Assert.False(string.IsNullOrWhiteSpace(setupAssetsDir));
+        Assert.True(File.Exists(Path.Combine(setupAssetsDir, "ProjectZeroWinPE.exe")));
+        Assert.True(File.Exists(Path.Combine(setupAssetsDir, "ProjectZeroSetup.exe")));
+        foreach (var art in new[] { "art-drive.png", "art-globe.png", "art-keyboard.png", "art-account.png" })
+        {
+            Assert.True(File.Exists(Path.Combine(setupAssetsDir, art)));
+        }
 
         var oobePs1 = FirstBootSetupGenerator.GenerateFirstBootScript(
             evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", style, hasCustomIcons: true);

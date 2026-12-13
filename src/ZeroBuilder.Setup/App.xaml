@@ -1,0 +1,17 @@
+<Application x:Class="ZeroBuilder.Setup.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <SolidColorBrush x:Key="InkPrimary" Color="#171422" />
+        <SolidColorBrush x:Key="InkSecondary" Color="#5C5670" />
+        <SolidColorBrush x:Key="InkMuted" Color="#867FA0" />
+        <SolidColorBrush x:Key="IrisAccent" Color="#5B46D9" />
+        <SolidColorBrush x:Key="IrisHover" Color="#4D38C9" />
+        <SolidColorBrush x:Key="IrisPressed" Color="#412DB8" />
+        <SolidColorBrush x:Key="IrisTint" Color="#F2EFFB" />
+        <SolidColorBrush x:Key="BorderPlum" Color="#DFD9EE" />
+        <SolidColorBrush x:Key="DividerPlum" Color="#EFEBF7" />
+        <SolidColorBrush x:Key="SurfaceSubtle" Color="#FAF9FD" />
+        <SolidColorBrush x:Key="ErrorText" Color="#A4263B" />
+    </Application.Resources>
+</Application>

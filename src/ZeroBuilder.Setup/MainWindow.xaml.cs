@@ -1,0 +1,351 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace ZeroBuilder.Setup
+{
+    public partial class MainWindow : Window
+    {
+        private readonly bool _previewMode;
+        private readonly SetupPlan _plan;
+        private readonly string? _capturePath;
+        private int _currentStep;
+        private bool _setupFinished;
+        private string _currentArtFile = string.Empty;
+
+        public MainWindow(bool previewMode, int initialStep, string? capturePath = null)
+        {
+            InitializeComponent();
+            _previewMode = previewMode;
+            _capturePath = capturePath;
+            _plan = SetupExecutor.LoadPlanOrDefault();
+
+            ConfigureWindowChrome();
+            PopulateInitialState();
+
+            int start = Math.Max(0, Math.Min(4, initialStep));
+            NavigateTo(start, direction: 1, animate: false);
+            if (start == 4)
+            {
+                _ = BeginApplyAsync();
+            }
+
+            if (!string.IsNullOrWhiteSpace(_capturePath))
+            {
+                ContentRendered += OnContentRenderedCapture;
+            }
+        }
+
+        private void OnContentRenderedCapture(object? sender, EventArgs e)
+        {
+            ContentRendered -= OnContentRenderedCapture;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    var dir = Path.GetDirectoryName(_capturePath);
+                    if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                    var dpi = VisualTreeHelper.GetDpi(this);
+                    int pw = Math.Max(1, (int)Math.Round(ActualWidth * dpi.DpiScaleX));
+                    int ph = Math.Max(1, (int)Math.Round(ActualHeight * dpi.DpiScaleY));
+                    var rtb = new RenderTargetBitmap(pw, ph, 96.0 * dpi.DpiScaleX, 96.0 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+                    rtb.Render(this);
+                    var enc = new PngBitmapEncoder();
+                    enc.Frames.Add(BitmapFrame.Create(rtb));
+                    using (var fs = File.Create(_capturePath!))
+                    {
+                        enc.Save(fs);
+                    }
+                }
+                finally
+                {
+                    Close();
+                }
+            }), DispatcherPriority.ApplicationIdle);
+        }
+
+        private void ConfigureWindowChrome()
+        {
+            if (_previewMode)
+            {
+                Width = 1120;
+                Height = 700;
+                Topmost = false;
+                BtnPreviewClose.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                WindowState = WindowState.Maximized;
+                Topmost = true;
+            }
+        }
+
+        private void PopulateInitialState()
+        {
+            ListRegions.ItemsSource = SetupCatalog.Regions;
+            ListRegions.SelectedIndex = 0;
+
+            ListKeyboards.ItemsSource = SetupCatalog.Keyboards;
+            ListKeyboards.SelectedIndex = 0;
+
+            string defaultAccount = string.IsNullOrWhiteSpace(_plan.DefaultAccountName) ||
+                                    _plan.DefaultAccountName.Equals("ZeroUser", StringComparison.OrdinalIgnoreCase)
+                ? "User"
+                : _plan.DefaultAccountName.Trim();
+            TxtAccountName.Text = defaultAccount;
+            TxtPcName.Text = string.IsNullOrWhiteSpace(_plan.DefaultPcName) ? "ProjectZero" : _plan.DefaultPcName.Trim();
+
+            ChkClipboard.IsChecked = _plan.EnableClipboardHistory;
+            ChkStorageSense.IsChecked = _plan.EnableStorageSenseDaily;
+            ChkClassicMenu.IsChecked = _plan.UseClassicContextMenu;
+        }
+
+        private void NavigateTo(int nextStep, int direction, bool animate)
+        {
+            _currentStep = nextStep;
+
+            StepRegion.Visibility = nextStep == 0 ? Visibility.Visible : Visibility.Collapsed;
+            StepKeyboard.Visibility = nextStep == 1 ? Visibility.Visible : Visibility.Collapsed;
+            StepAccount.Visibility = nextStep == 2 ? Visibility.Visible : Visibility.Collapsed;
+            StepDefaults.Visibility = nextStep == 3 ? Visibility.Visible : Visibility.Collapsed;
+            StepApplying.Visibility = nextStep == 4 ? Visibility.Visible : Visibility.Collapsed;
+
+            BtnBack.Visibility = nextStep > 0 && nextStep < 4 ? Visibility.Visible : Visibility.Collapsed;
+            BtnPrimary.Visibility = nextStep < 4 || _setupFinished ? Visibility.Visible : Visibility.Collapsed;
+            BtnPrimary.Content = nextStep == 3 ? "Finish" : (nextStep == 4 ? "Start using Windows" : "Next");
+
+            UpdateStepDots(nextStep);
+            UpdateArtwork(nextStep, animate);
+
+            if (animate)
+            {
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var dur = TimeSpan.FromMilliseconds(240);
+                ContentSlide.BeginAnimation(TranslateTransform.XProperty,
+                    new DoubleAnimation(direction >= 0 ? 24 : -24, 0, dur) { EasingFunction = ease });
+                ContentHost.BeginAnimation(OpacityProperty,
+                    new DoubleAnimation(0.0, 1.0, dur) { EasingFunction = ease });
+            }
+
+            if (nextStep == 1 && ListRegions.SelectedItem is RegionOption reg)
+            {
+                // Auto-select matching default keyboard when user hasn't picked another yet
+                var match = SetupCatalog.Keyboards.FirstOrDefault(k => k.InputTip == reg.DefaultKeyboardInputTip);
+                if (match != null) ListKeyboards.SelectedItem = match;
+            }
+        }
+
+        private void UpdateStepDots(int step)
+        {
+            Border[] dots = { Dot0, Dot1, Dot2, Dot3, Dot4 };
+            var activeBrush = (Brush)FindResource("IrisAccent");
+            var idleBrush = (Brush)FindResource("BorderPlum");
+            for (int i = 0; i < dots.Length; i++)
+            {
+                bool active = i == step;
+                dots[i].Width = active ? 18 : 6;
+                dots[i].Background = active ? activeBrush : idleBrush;
+            }
+        }
+
+        private void UpdateArtwork(int step, bool animate)
+        {
+            string targetFile = step switch
+            {
+                0 => "art-globe.png",
+                1 => "art-keyboard.png",
+                2 => "art-account.png",
+                3 => "art-account.png",
+                _ => _setupFinished ? "art-account.png" : "art-drive.png"
+            };
+
+            if (targetFile == _currentArtFile && StageArtwork.Source != null) return;
+            _currentArtFile = targetFile;
+
+            string[] candidates =
+            {
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, targetFile),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", targetFile),
+                @"C:\Windows\Setup\ProjectZero\Assets\" + targetFile,
+                @"D:\Project Zero\Assets\Setup\" + targetFile
+            };
+
+            string? resolved = candidates.FirstOrDefault(File.Exists);
+            if (resolved == null) return;
+
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.UriSource = new Uri(resolved, UriKind.Absolute);
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.EndInit();
+            StageArtwork.Source = bmp;
+
+            if (animate)
+            {
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var dur = TimeSpan.FromMilliseconds(220);
+                StageArtwork.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1.0, dur) { EasingFunction = ease });
+                ArtworkScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, 1.0, dur) { EasingFunction = ease });
+                ArtworkScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, 1.0, dur) { EasingFunction = ease });
+            }
+        }
+
+        private void TxtRegionSearch_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            string q = (TxtRegionSearch.Text ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(q))
+            {
+                ListRegions.ItemsSource = SetupCatalog.Regions;
+            }
+            else
+            {
+                ListRegions.ItemsSource = SetupCatalog.Regions
+                    .Where(r => r.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                r.Culture.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+                    .ToList();
+            }
+            if (ListRegions.Items.Count > 0 && ListRegions.SelectedIndex < 0)
+            {
+                ListRegions.SelectedIndex = 0;
+            }
+        }
+
+        private bool ValidateAccountStep()
+        {
+            string err = SetupExecutor.ValidateAccountName(TxtAccountName.Text);
+            if (string.IsNullOrEmpty(err)) err = SetupExecutor.ValidatePcName(TxtPcName.Text);
+            if (string.IsNullOrEmpty(err) && PwdPrimary.Password != PwdConfirm.Password)
+            {
+                err = "Passwords do not match.";
+            }
+
+            if (string.IsNullOrEmpty(err))
+            {
+                TxtAccountError.Visibility = Visibility.Collapsed;
+                return true;
+            }
+
+            TxtAccountError.Text = err;
+            TxtAccountError.Visibility = Visibility.Visible;
+            return false;
+        }
+
+        private void IdentityField_Changed(object sender, RoutedEventArgs e)
+        {
+            if (TxtAccountError.Visibility == Visibility.Visible) ValidateAccountStep();
+        }
+
+        private void BtnBack_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentStep > 0 && _currentStep < 4)
+            {
+                NavigateTo(_currentStep - 1, direction: -1, animate: true);
+            }
+        }
+
+        private async void BtnPrimary_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentStep == 0 || _currentStep == 1)
+            {
+                NavigateTo(_currentStep + 1, direction: 1, animate: true);
+                return;
+            }
+            if (_currentStep == 2)
+            {
+                if (!ValidateAccountStep()) return;
+                NavigateTo(3, direction: 1, animate: true);
+                return;
+            }
+            if (_currentStep == 3)
+            {
+                NavigateTo(4, direction: 1, animate: true);
+                await BeginApplyAsync();
+                return;
+            }
+            if (_currentStep == 4 && _setupFinished)
+            {
+                if (!_previewMode) SetupExecutor.RestartExplorer();
+                Close();
+            }
+        }
+
+        private async System.Threading.Tasks.Task BeginApplyAsync()
+        {
+            var region = ListRegions.SelectedItem as RegionOption ?? SetupCatalog.Regions[0];
+            var keyboard = ListKeyboards.SelectedItem as KeyboardOption ?? SetupCatalog.Keyboards[0];
+            string acc = TxtAccountName.Text.Trim();
+            string pc = TxtPcName.Text.Trim();
+            string pwd = PwdPrimary.Password;
+            bool clip = ChkClipboard.IsChecked == true;
+            bool sense = ChkStorageSense.IsChecked == true;
+            bool classic = ChkClassicMenu.IsChecked == true;
+
+            await SetupExecutor.ExecuteAsync(
+                _plan, region, keyboard, acc, pc, pwd, clip, sense, classic, _previewMode,
+                (pct, msg) => Dispatcher.Invoke(() =>
+                {
+                    TxtApplyDetail.Text = msg;
+                    TxtApplyPct.Text = pct + "%";
+                    double maxW = Math.Max(200, ProgressTrack.ActualWidth > 0 ? ProgressTrack.ActualWidth : 440);
+                    double targetW = Math.Max(24, maxW * Math.Max(0, Math.Min(100, pct)) / 100.0);
+                    ProgressFill.BeginAnimation(WidthProperty, new DoubleAnimation(targetW, TimeSpan.FromMilliseconds(260))
+                    {
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    });
+                }));
+
+            _setupFinished = true;
+            TxtApplyHeading.Text = "Your PC is ready";
+            TxtApplyDetail.Text = "Microsoft Defender, Windows Update, and Microsoft Store remain active alongside your preferences.";
+            UpdateArtwork(4, animate: true);
+            BtnPrimary.Content = "Start using Windows";
+            BtnPrimary.MinWidth = 176;
+            BtnPrimary.Visibility = Visibility.Visible;
+        }
+
+        private void Button_PressDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is Button btn && btn.RenderTransform is ScaleTransform st)
+            {
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var dur = TimeSpan.FromMilliseconds(100);
+                st.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, dur) { EasingFunction = ease });
+                st.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, dur) { EasingFunction = ease });
+            }
+        }
+
+        private void Button_PressUp(object sender, MouseEventArgs e)
+        {
+            if (sender is Button btn && btn.RenderTransform is ScaleTransform st)
+            {
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var dur = TimeSpan.FromMilliseconds(140);
+                st.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.0, dur) { EasingFunction = ease });
+                st.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, dur) { EasingFunction = ease });
+            }
+        }
+
+        private void Backdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (_previewMode && e.LeftButton == MouseButtonState.Pressed)
+            {
+                try { DragMove(); } catch { }
+            }
+        }
+
+        private void BtnPreviewClose_Click(object sender, RoutedEventArgs e) => Close();
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape && _previewMode) Close();
+        }
+    }
+}
