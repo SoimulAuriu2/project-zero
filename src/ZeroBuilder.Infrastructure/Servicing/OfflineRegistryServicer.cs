@@ -217,6 +217,23 @@ public sealed class OfflineRegistryServicer
             await SetDwordAndVerifyAsync(advKey, "UseCompactMode", style.UseCompactExplorerView ? 1 : 0, ct).ConfigureAwait(false);
             await SetDwordAndVerifyAsync($@"{advKey}\TaskbarDeveloperSettings", "TaskbarEndTask", style.EnableTaskbarEndTask ? 1 : 0, ct).ConfigureAwait(false);
             await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", style.HideTaskbarSearch ? 0 : 1, ct).ConfigureAwait(false);
+
+            if (style.EnableClipboardHistory)
+            {
+                await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Clipboard", "EnableClipboardHistory", 1, ct).ConfigureAwait(false);
+                details.Add("ClipboardHistory=1");
+            }
+            if (style.EnableStorageSenseDaily)
+            {
+                var ss = $@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy";
+                await SetDwordAndVerifyAsync(ss, "01", 1, ct).ConfigureAwait(false);
+                await SetDwordAndVerifyAsync(ss, "2048", 1, ct).ConfigureAwait(false);
+                await SetDwordAndVerifyAsync(ss, "04", 1, ct).ConfigureAwait(false);
+                await SetDwordAndVerifyAsync(ss, "08", 1, ct).ConfigureAwait(false);
+                await SetDwordAndVerifyAsync(ss, "256", 1, ct).ConfigureAwait(false);
+                await SetDwordAndVerifyAsync(ss, "32", 0, ct).ConfigureAwait(false);
+                details.Add("StorageSense=1Day");
+            }
             details.Add($"Taskbar={style.TaskbarAlignment}");
 
             if (style.UseClassicContextMenu)
@@ -266,55 +283,80 @@ public sealed class OfflineRegistryServicer
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "empty", $@"{winIconsRoot}\recycle-empty.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "full", $@"{winIconsRoot}\recycle-full.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\control-panel.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{26EE0668-A00A-44D7-9371-BEB064C98683}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-desktop.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{d3162b92-9365-467a-956b-92703aca08af}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-documents.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{088e3905-0323-4b02-9826-5d99428e115f}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-downloads.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{24ad3ad4-a569-4530-98e1-ab02f941dfa4}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-pictures.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-music.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-videos.ico,0", ct).ConfigureAwait(false);
-                details.Add("IconPack=ProjectZeroFluidBlue(28)");
+                details.Add("IconPack=ProjectZeroCarbon(29)");
             }
         }).ConfigureAwait(false);
 
-        if (style.IconPack == SystemIconPackChoice.ProjectZeroMinimal &&
-            !string.IsNullOrWhiteSpace(customIconsPackDirectory) &&
-            Directory.Exists(customIconsPackDirectory))
+        var needsSoftwareUpdates = style.EnableClipboardHistory || style.EnableStorageSenseDaily ||
+            (style.IconPack == SystemIconPackChoice.ProjectZeroMinimal &&
+             !string.IsNullOrWhiteSpace(customIconsPackDirectory) &&
+             Directory.Exists(customIconsPackDirectory));
+
+        if (needsSoftwareUpdates)
         {
             var softwareHive = Path.Combine(mountDir, "Windows", "System32", "config", "SOFTWARE");
             await WithLoadedHiveAsync(SoftwareMountKey, softwareHive, async () =>
             {
-                const string shellIcons = $@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons";
-                const string winIconsRoot = @"C:\Windows\Web\ProjectZero\Icons";
-                await SetStringAndVerifyAsync(shellIcons, "0", $@"{winIconsRoot}\file-generic.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "1", $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "2", $@"{winIconsRoot}\app-default.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "3", $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "4", $@"{winIconsRoot}\folder-open.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "7", $@"{winIconsRoot}\drive-usb.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "8", $@"{winIconsRoot}\drive-fixed.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "9", $@"{winIconsRoot}\drive-network.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "10", $@"{winIconsRoot}\drive-network.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "11", $@"{winIconsRoot}\drive-optical.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "15", $@"{winIconsRoot}\drive-network.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "17", $@"{winIconsRoot}\this-pc.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "18", $@"{winIconsRoot}\network.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "31", $@"{winIconsRoot}\recycle-empty.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "32", $@"{winIconsRoot}\recycle-full.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "107", $@"{winIconsRoot}\drive-os.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync(shellIcons, "179", $@"{winIconsRoot}\folder-favorites.ico,0", ct).ConfigureAwait(false);
+                if (style.EnableClipboardHistory)
+                {
+                    await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\System", "AllowClipboardHistory", 1, ct).ConfigureAwait(false);
+                }
 
-                // Safe common file type ProgID DefaultIcon overrides
-                var classes = $@"{SoftwareMountKey}\Classes";
-                await SetStringAndVerifyAsync($@"{classes}\txtfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{classes}\inifile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{classes}\CompressedFolder\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-archive.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{classes}\batfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{classes}\cmdfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{classes}\jpegfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{classes}\pngfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.MP3\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-audio.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{classes}\SoundRec\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-audio.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.MP4\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-video.ico,0", ct).ConfigureAwait(false);
+                if (style.EnableStorageSenseDaily)
+                {
+                    var ssPolicy = $@"{SoftwareMountKey}\Policies\Microsoft\Windows\StorageSense";
+                    await SetDwordAndVerifyAsync(ssPolicy, "AllowStorageSenseGlobal", 1, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync(ssPolicy, "ConfigStorageSenseGlobalCadence", 1, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync(ssPolicy, "AllowStorageSenseTemporaryFilesCleanup", 1, ct).ConfigureAwait(false);
+                }
+
+                if (style.IconPack == SystemIconPackChoice.ProjectZeroMinimal &&
+                    !string.IsNullOrWhiteSpace(customIconsPackDirectory) &&
+                    Directory.Exists(customIconsPackDirectory))
+                {
+                    const string shellIcons = $@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons";
+                    const string winIconsRoot = @"C:\Windows\Web\ProjectZero\Icons";
+                    await SetStringAndVerifyAsync(shellIcons, "0", $@"{winIconsRoot}\file-generic.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "1", $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "2", $@"{winIconsRoot}\app-default.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "3", $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "4", $@"{winIconsRoot}\folder-open.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "7", $@"{winIconsRoot}\drive-usb.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "8", $@"{winIconsRoot}\drive-fixed.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "9", $@"{winIconsRoot}\drive-network.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "10", $@"{winIconsRoot}\drive-network.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "11", $@"{winIconsRoot}\drive-optical.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "15", $@"{winIconsRoot}\drive-network.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "17", $@"{winIconsRoot}\this-pc.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "18", $@"{winIconsRoot}\network.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "21", $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "31", $@"{winIconsRoot}\recycle-empty.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "32", $@"{winIconsRoot}\recycle-full.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "106", $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "107", $@"{winIconsRoot}\drive-os.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "179", $@"{winIconsRoot}\folder-favorites.ico,0", ct).ConfigureAwait(false);
+
+                    // Safe common file type ProgID + Settings URI DefaultIcon overrides
+                    var classes = $@"{SoftwareMountKey}\Classes";
+                    await SetStringAndVerifyAsync($@"{classes}\ms-settings\DefaultIcon", string.Empty, $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\txtfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\inifile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\CompressedFolder\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-archive.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\batfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\cmdfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\jpegfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\pngfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.MP3\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-audio.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\SoundRec\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-audio.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.MP4\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-video.ico,0", ct).ConfigureAwait(false);
+                }
             }).ConfigureAwait(false);
         }
 

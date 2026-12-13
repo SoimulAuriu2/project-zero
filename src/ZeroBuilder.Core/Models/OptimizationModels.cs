@@ -36,8 +36,9 @@ public enum TaskbarAlignmentChoice
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum AccountSetupMode
 {
-    OnlineMicrosoftAccount,
-    PreconfiguredLocalAccount
+    ProjectZeroFirstBootSetup,
+    PreconfiguredLocalAccount,
+    OnlineMicrosoftAccount
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -65,7 +66,7 @@ public sealed record StyleAndOobeSettings(
     string AccentColorHex = "Default",
     WallpaperChoice WallpaperChoice = WallpaperChoice.Wallpaper1,
     string? CustomWallpaperPath = null,
-    AccountSetupMode AccountMode = AccountSetupMode.OnlineMicrosoftAccount,
+    AccountSetupMode AccountMode = AccountSetupMode.ProjectZeroFirstBootSetup,
     string LocalAccountUsername = "",
     string LocalAccountPassword = "",
     bool ShowFileExtensions = true,
@@ -74,7 +75,11 @@ public sealed record StyleAndOobeSettings(
     bool UseClassicContextMenu = false,
     SystemIconPackChoice IconPack = SystemIconPackChoice.WindowsDefault,
     bool ShowHiddenFiles = false,
-    bool EnableTaskbarEndTask = true);
+    bool EnableTaskbarEndTask = true,
+    string ComputerName = "ProjectZero",
+    bool EnableClipboardHistory = true,
+    bool EnableStorageSenseDaily = true,
+    bool BypassHardwareRequirements = false);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum DependencyIssueSeverity

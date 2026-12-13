@@ -180,6 +180,6 @@ public sealed class OptimizationEngineTests : IDisposable
         Assert.EndsWith("2.png", w2, StringComparison.OrdinalIgnoreCase);
 
         var packDir = Path.Combine(repoRoot, "CustomIcons", "pack");
-        Assert.Equal(28, Directory.GetFiles(packDir, "*.ico").Length);
+        Assert.Equal(29, Directory.GetFiles(packDir, "*.ico").Length);
     }
 }

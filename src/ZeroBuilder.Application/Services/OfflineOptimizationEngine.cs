@@ -175,24 +175,24 @@ public sealed class OfflineOptimizationEngine
             throw new InvalidOperationException($"Dependency check blocked execution: {errMsg}");
         }
 
-        if (dryRun)
+            if (dryRun)
         {
-            status?.Report("Running Milestone 2 dry-run simulation...");
+            status?.Report("Running dry-run simulation...");
             var dryItems = BuildDryRunPlan(evaluated, wallpaperChoice, styleSettings).ToList();
 
             string? dryUnattendPath = null;
-            if (styleSettings?.AccountMode == AccountSetupMode.PreconfiguredLocalAccount)
+            if (styleSettings is not null)
             {
                 var baseName = Path.GetFileNameWithoutExtension(iso.IsoFileName);
                 dryUnattendPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{baseName}_autounattend", ".xml", iso.IsoPath);
                 Directory.CreateDirectory(outputDirectory);
-                await File.WriteAllTextAsync(dryUnattendPath, UnattendGenerator.GenerateAutounattendXml(styleSettings), Encoding.UTF8, ct).ConfigureAwait(false);
+                await File.WriteAllTextAsync(dryUnattendPath, UnattendGenerator.GenerateAutounattendXml(styleSettings, includeSpecializeSetupScript: buildMode == IsoBuildMode.FastLightIso), Encoding.UTF8, ct).ConfigureAwait(false);
                 dryItems.Add(new ModificationExecutionItem(
-                    "oobe-local-account",
-                    $"Local Account ({styleSettings.LocalAccountUsername.Trim()})",
+                    "oobe-projectzero-setup",
+                    $"Project Zero Setup ({styleSettings.AccountMode}, PC: {styleSettings.ComputerName})",
                     ModificationTargetType.OfflineRegistry,
                     ModificationExecutionStatus.DryRunPlanned,
-                    $"Generated standards-compliant autounattend.xml at '{dryUnattendPath}'.",
+                    $"Generated autounattend.xml at '{dryUnattendPath}'.",
                     0));
             }
 
@@ -569,14 +569,26 @@ public sealed class OfflineOptimizationEngine
                 Directory.CreateDirectory(stageSources);
                 File.Move(workingWimPath, Path.Combine(stageSources, "install.wim"), overwrite: true);
 
-                if (styleSettings?.AccountMode == AccountSetupMode.PreconfiguredLocalAccount)
-                {
-                    await File.WriteAllTextAsync(
-                        Path.Combine(stageDir, "autounattend.xml"),
-                        UnattendGenerator.GenerateAutounattendXml(styleSettings),
-                        Encoding.UTF8,
-                        ct).ConfigureAwait(false);
-                }
+                var effectiveStyle = styleSettings ?? new StyleAndOobeSettings();
+                var oobeDir = Path.Combine(stageDir, "sources", "$OEM$", "$$", "Setup", "ProjectZero");
+                Directory.CreateDirectory(oobeDir);
+                bool hasCustomIcons = effectiveStyle.ApplyCustomStyle
+                    && effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal
+                    && !string.IsNullOrWhiteSpace(customIconsPackDirectory)
+                    && Directory.Exists(customIconsPackDirectory);
+                var firstBootScript = FirstBootSetupGenerator.GenerateFirstBootScript(
+                    Array.Empty<EvaluatedModification>(), wallpaperChoice, null, effectiveStyle, hasCustomIcons);
+                await File.WriteAllTextAsync(
+                    Path.Combine(oobeDir, "ProjectZero-Oobe.ps1"),
+                    firstBootScript,
+                    Encoding.UTF8,
+                    ct).ConfigureAwait(false);
+
+                await File.WriteAllTextAsync(
+                    Path.Combine(stageDir, "autounattend.xml"),
+                    UnattendGenerator.GenerateAutounattendXml(effectiveStyle, includeSpecializeSetupScript: false, includeFirstBootSetup: true),
+                    Encoding.UTF8,
+                    ct).ConfigureAwait(false);
 
                 var plannedName = Path.GetFileNameWithoutExtension(ReportAndConfigExporter.BuildPlannedOutputIsoFileName(iso.IsoFileName, edition));
                 var targetIso = _paths.BuildNonOverwritingFilePath(outputDirectory, plannedName, ".iso", iso.IsoPath);
@@ -757,6 +769,12 @@ public sealed class OfflineOptimizationEngine
             var specializeScript = SetupScriptGenerator.GenerateSpecializeScript(
                 evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons);
             await File.WriteAllTextAsync(Path.Combine(scriptsDir, "ProjectZero-Specialize.ps1"), specializeScript, Encoding.UTF8, ct).ConfigureAwait(false);
+
+            var oobeDir = Path.Combine(overlayDir, "sources", "$OEM$", "$$", "Setup", "ProjectZero");
+            Directory.CreateDirectory(oobeDir);
+            var firstBootScript = FirstBootSetupGenerator.GenerateFirstBootScript(
+                evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons);
+            await File.WriteAllTextAsync(Path.Combine(oobeDir, "ProjectZero-Oobe.ps1"), firstBootScript, Encoding.UTF8, ct).ConfigureAwait(false);
 
             var autounattendXml = UnattendGenerator.GenerateAutounattendXml(effectiveStyle, includeSpecializeSetupScript: true);
             await File.WriteAllTextAsync(Path.Combine(overlayDir, "autounattend.xml"), autounattendXml, Encoding.UTF8, ct).ConfigureAwait(false);

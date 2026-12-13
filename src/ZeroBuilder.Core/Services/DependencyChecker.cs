@@ -81,7 +81,7 @@ public sealed class DependencyChecker
                 issues.Add(new DependencyIssue(
                     "oobe-account",
                     DependencyIssueSeverity.Error,
-                    "Enter a username for the local account, or switch to 'Choose during installer'."));
+                    "Enter a username for the local account, or switch to 'Project Zero Setup'."));
             }
             else if (user.Length > 20 || user.IndexOfAny(InvalidUsernameChars) >= 0)
             {
@@ -90,6 +90,26 @@ public sealed class DependencyChecker
                     DependencyIssueSeverity.Error,
                     $"Local username '{user}' must be 1-20 characters and cannot contain \\ / \" [ ] : | < > + = ; , ? * @."));
             }
+        }
+
+        if (!string.IsNullOrWhiteSpace(style?.ComputerName))
+        {
+            var pc = style.ComputerName.Trim();
+            if (pc.Length > 15 || !pc.All(c => char.IsLetterOrDigit(c) || c == '-'))
+            {
+                issues.Add(new DependencyIssue(
+                    "computer-name",
+                    DependencyIssueSeverity.Error,
+                    $"PC name '{pc}' must be 1-15 characters using only letters, numbers, and hyphens (-)."));
+            }
+        }
+
+        if (style?.BypassHardwareRequirements == true)
+        {
+            issues.Add(new DependencyIssue(
+                "labconfig-bypass",
+                DependencyIssueSeverity.Info,
+                "Hardware requirement checks (TPM 2.0, Secure Boot, RAM, CPU, Storage) will be bypassed during Setup via LabConfig registry keys."));
         }
 
         var canProceed = !issues.Any(i => i.Severity == DependencyIssueSeverity.Error);

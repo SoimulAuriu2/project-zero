@@ -152,7 +152,7 @@ public sealed class FeatureEndToEndTests : IDisposable
     {
         var packDir = Path.Combine(new PortablePathResolver().AppRoot, "CustomIcons", "pack");
         var files = Directory.GetFiles(packDir, "*.ico");
-        Assert.Equal(28, files.Length);
+        Assert.Equal(29, files.Length);
 
         foreach (var ico in files)
         {
@@ -179,5 +179,53 @@ public sealed class FeatureEndToEndTests : IDisposable
         var nameFallback = ReportAndConfigExporter.BuildPlannedOutputIsoFileName("Win11_26H2.iso");
         Assert.StartsWith("ProjectZero_Win11_26H2_", nameFallback);
         Assert.EndsWith(".iso", nameFallback);
+    }
+
+    [Fact]
+    public void UnattendAndFirstBootGenerators_EmitLabConfigBypassLoopPreventionAndValidWpfScript()
+    {
+        var style = new StyleAndOobeSettings(
+            AccountMode: AccountSetupMode.ProjectZeroFirstBootSetup,
+            ComputerName: "ProjectZero",
+            EnableClipboardHistory: true,
+            EnableStorageSenseDaily: true,
+            BypassHardwareRequirements: true,
+            IconPack: SystemIconPackChoice.ProjectZeroMinimal);
+
+        var xml = UnattendGenerator.GenerateAutounattendXml(style, includeSpecializeSetupScript: true);
+        Assert.Contains("BypassTPMCheck", xml);
+        Assert.Contains("BypassSecureBootCheck", xml);
+        Assert.Contains("BypassRAMCheck", xml);
+        Assert.Contains("BypassCPUCheck", xml);
+        Assert.Contains("BypassStorageCheck", xml);
+        Assert.Contains("<ComputerName>ProjectZero</ComputerName>", xml);
+        Assert.Contains("BypassNRO", xml);
+        Assert.Contains("HideOnlineAccountScreens", xml);
+        Assert.Contains("ProjectZero-Oobe.ps1", xml);
+
+        var resolver = new PortablePathResolver();
+        var catalog = new JsonCatalogLoader().LoadModifications(resolver.CatalogDirectory);
+        var evaluated = new ModificationMatcher().Evaluate(catalog, null);
+        new ProfilePresetService().ApplyProfile(ConfigurationProfileKind.MinimalSafe, evaluated, hasInventory: false);
+
+        var oobePs1 = FirstBootSetupGenerator.GenerateFirstBootScript(
+            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", style, hasCustomIcons: true);
+        Assert.Contains("EnableClipboardHistory", oobePs1);
+        Assert.Contains("StoragePolicy", oobePs1);
+        Assert.Contains("settings.ico,0", oobePs1);
+
+        var scriptPath = Path.Combine(_tempDir, "ProjectZero-Oobe.ps1");
+        File.WriteAllText(scriptPath, oobePs1);
+        var psi = new global::System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = $"-NoProfile -NonInteractive -Command \"$err = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('{scriptPath.Replace("'", "''")}', [ref]$null, [ref]$err); if ($err.Count -gt 0) {{ throw ($err | Out-String) }}\"",
+            UseShellExecute = false,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        using var proc = global::System.Diagnostics.Process.Start(psi)!;
+        proc.WaitForExit();
+        Assert.Equal(0, proc.ExitCode);
     }
 }

@@ -59,9 +59,13 @@ public sealed class MainViewModel : ObservableObject
     private bool _enableTaskbarEndTask = true;
     private SystemIconPackChoice _iconPack = SystemIconPackChoice.WindowsDefault;
     private IsoBuildMode _isoBuildMode = IsoBuildMode.FastLightIso;
-    private AccountSetupMode _accountMode = AccountSetupMode.OnlineMicrosoftAccount;
+    private AccountSetupMode _accountMode = AccountSetupMode.ProjectZeroFirstBootSetup;
     private string _localAccountUsername = string.Empty;
     private string _localAccountPassword = string.Empty;
+    private string _computerName = "ProjectZero";
+    private bool _enableClipboardHistory = true;
+    private bool _enableStorageSenseDaily = true;
+    private bool _bypassHardwareRequirements;
     private ServicingExecutionReport? _lastServicingReport;
     private string _lastServicingSummary = string.Empty;
     private DependencyCheckResult _dependencyCheck = new(true, []);
@@ -769,6 +773,24 @@ public sealed class MainViewModel : ObservableObject
     public bool IsAccentAmber { get => AccentColorHex == "#F59E0B"; set { if (value) AccentColorHex = "#F59E0B"; } }
     public bool IsAccentCrimson { get => AccentColorHex == "#EF4444"; set { if (value) AccentColorHex = "#EF4444"; } }
 
+    public bool IsProjectZeroFirstBoot
+    {
+        get => _accountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
+        set
+        {
+            if (value)
+            {
+                _accountMode = AccountSetupMode.ProjectZeroFirstBootSetup;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsOnlineAccount));
+                OnPropertyChanged(nameof(IsLocalAccount));
+                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+                OnPropertyChanged(nameof(AccountSummaryText));
+                RefreshDependencyChecks();
+            }
+        }
+    }
+
     public bool IsOnlineAccount
     {
         get => _accountMode == AccountSetupMode.OnlineMicrosoftAccount;
@@ -778,8 +800,10 @@ public sealed class MainViewModel : ObservableObject
             {
                 _accountMode = AccountSetupMode.OnlineMicrosoftAccount;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsProjectZeroFirstBoot));
                 OnPropertyChanged(nameof(IsLocalAccount));
                 OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+                OnPropertyChanged(nameof(AccountSummaryText));
                 RefreshDependencyChecks();
             }
         }
@@ -794,8 +818,48 @@ public sealed class MainViewModel : ObservableObject
             {
                 _accountMode = AccountSetupMode.PreconfiguredLocalAccount;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsProjectZeroFirstBoot));
                 OnPropertyChanged(nameof(IsOnlineAccount));
                 OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+                OnPropertyChanged(nameof(AccountSummaryText));
+                RefreshDependencyChecks();
+            }
+        }
+    }
+
+    public string ComputerName
+    {
+        get => _computerName;
+        set
+        {
+            if (SetProperty(ref _computerName, value))
+            {
+                OnPropertyChanged(nameof(LookSummaryText));
+                OnPropertyChanged(nameof(AccountSummaryText));
+                RefreshDependencyChecks();
+            }
+        }
+    }
+
+    public bool EnableClipboardHistory
+    {
+        get => _enableClipboardHistory;
+        set { if (SetProperty(ref _enableClipboardHistory, value)) OnPropertyChanged(nameof(LookSummaryText)); }
+    }
+
+    public bool EnableStorageSenseDaily
+    {
+        get => _enableStorageSenseDaily;
+        set { if (SetProperty(ref _enableStorageSenseDaily, value)) OnPropertyChanged(nameof(LookSummaryText)); }
+    }
+
+    public bool BypassHardwareRequirements
+    {
+        get => _bypassHardwareRequirements;
+        set
+        {
+            if (SetProperty(ref _bypassHardwareRequirements, value))
+            {
                 RefreshDependencyChecks();
             }
         }
@@ -827,9 +891,12 @@ public sealed class MainViewModel : ObservableObject
             var stylePart = ApplyCustomStyle
                 ? $"{_themeMode} theme · {_taskbarAlignment} taskbar · Accent {AccentColorHex} · Wallpaper {WallpaperChoice}"
                 : "Windows default visual style";
-            var acctPart = _accountMode == AccountSetupMode.PreconfiguredLocalAccount
-                ? $"Pre-configured local account '{(string.IsNullOrWhiteSpace(LocalAccountUsername) ? "(missing name)" : LocalAccountUsername.Trim())}'"
-                : "Standard OOBE (online or manual setup during install)";
+            var acctPart = _accountMode switch
+            {
+                AccountSetupMode.ProjectZeroFirstBootSetup => "Project Zero Setup (auto local, no Microsoft login)",
+                AccountSetupMode.PreconfiguredLocalAccount => $"Pre-configured local account '{(string.IsNullOrWhiteSpace(LocalAccountUsername) ? "(missing name)" : LocalAccountUsername.Trim())}'",
+                _ => "Standard OOBE (online or manual setup during install)"
+            };
             return $"{stylePart}  |  {acctPart}";
         }
     }
@@ -854,7 +921,11 @@ public sealed class MainViewModel : ObservableObject
         UseClassicContextMenu: UseClassicContextMenu,
         IconPack: IconPack,
         ShowHiddenFiles: ShowHiddenFiles,
-        EnableTaskbarEndTask: EnableTaskbarEndTask);
+        EnableTaskbarEndTask: EnableTaskbarEndTask,
+        ComputerName: string.IsNullOrWhiteSpace(ComputerName) ? "ProjectZero" : ComputerName.Trim(),
+        EnableClipboardHistory: EnableClipboardHistory,
+        EnableStorageSenseDaily: EnableStorageSenseDaily,
+        BypassHardwareRequirements: BypassHardwareRequirements);
 
     public DependencyCheckResult DependencyCheck
     {
@@ -921,13 +992,18 @@ public sealed class MainViewModel : ObservableObject
               _ => "Windows wallpaper"
           }) +
           (IconPack == SystemIconPackChoice.ProjectZeroMinimal ? ", Project Zero icons" : string.Empty) +
-          (UseClassicContextMenu ? ", classic menu" : string.Empty);
+          (UseClassicContextMenu ? ", classic menu" : string.Empty) +
+          (EnableClipboardHistory ? ", Clipboard History" : string.Empty) +
+          (EnableStorageSenseDaily ? ", Storage Sense (1d)" : string.Empty);
 
-    public string AccountSummaryText => !IsLocalAccount
-        ? "Chosen during Windows setup (online or local)"
-        : string.IsNullOrWhiteSpace(LocalAccountUsername)
+    public string AccountSummaryText => _accountMode switch
+    {
+        AccountSetupMode.ProjectZeroFirstBootSetup => $"Project Zero Setup (no Microsoft login required) · PC name \"{(string.IsNullOrWhiteSpace(ComputerName) ? "ProjectZero" : ComputerName.Trim())}\"",
+        AccountSetupMode.PreconfiguredLocalAccount => string.IsNullOrWhiteSpace(LocalAccountUsername)
             ? "Local account — username missing"
-            : $"Local account \"{LocalAccountUsername.Trim()}\" created automatically";
+            : $"Local account \"{LocalAccountUsername.Trim()}\" · PC name \"{(string.IsNullOrWhiteSpace(ComputerName) ? "ProjectZero" : ComputerName.Trim())}\"",
+        _ => $"Standard OOBE (online account) · PC name \"{(string.IsNullOrWhiteSpace(ComputerName) ? "ProjectZero" : ComputerName.Trim())}\""
+    };
 
     // Logs View
     public ObservableCollection<LogEntry> AllLogEntries { get; } = [];
@@ -1492,6 +1568,11 @@ public sealed class MainViewModel : ObservableObject
                 UseClassicContextMenu = s.UseClassicContextMenu;
                 EnableTaskbarEndTask = s.EnableTaskbarEndTask;
                 IconPack = s.IconPack;
+                ComputerName = string.IsNullOrWhiteSpace(s.ComputerName) ? "ProjectZero" : s.ComputerName;
+                EnableClipboardHistory = s.EnableClipboardHistory;
+                EnableStorageSenseDaily = s.EnableStorageSenseDaily;
+                BypassHardwareRequirements = s.BypassHardwareRequirements;
+                IsProjectZeroFirstBoot = s.AccountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
                 IsOnlineAccount = s.AccountMode == AccountSetupMode.OnlineMicrosoftAccount;
                 IsLocalAccount = s.AccountMode == AccountSetupMode.PreconfiguredLocalAccount;
                 LocalAccountUsername = s.LocalAccountUsername;
@@ -1635,8 +1716,8 @@ public sealed class MainViewModel : ObservableObject
                 ("drive-optical.ico", "Optical Disc"),
                 ("recycle-empty.ico", "Recycle Bin"),
                 ("control-panel.ico", "Control Panel"),
+                ("settings.ico", "Settings"),
                 ("app-default.ico", "Project Zero App"),
-                ("file-archive.ico", "Archive / ZIP"),
                 ("file-code.ico", "Code / Script")
             ];
             foreach (var (file, label) in previewFiles)
@@ -1647,7 +1728,7 @@ public sealed class MainViewModel : ObservableObject
 
             (string File, string Label)[] allFiles =
             [
-                ("this-pc.ico", "This PC"), ("network.ico", "Network"), ("control-panel.ico", "Control Panel"),
+                ("this-pc.ico", "This PC"), ("network.ico", "Network"), ("control-panel.ico", "Control Panel"), ("settings.ico", "Settings"),
                 ("recycle-empty.ico", "Recycle Empty"), ("recycle-full.ico", "Recycle Full"), ("app-default.ico", "Default App"),
                 ("user-folder.ico", "User"), ("folder.ico", "Folder"), ("folder-open.ico", "Open Folder"),
                 ("folder-desktop.ico", "Desktop"), ("folder-documents.ico", "Documents"), ("folder-downloads.ico", "Downloads"),

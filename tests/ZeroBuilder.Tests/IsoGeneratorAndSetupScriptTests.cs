@@ -82,8 +82,11 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
 
         var script = SetupScriptGenerator.GenerateSpecializeScript(
             evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", style, hasCustomIcons: true);
+        var oobeScript = FirstBootSetupGenerator.GenerateFirstBootScript(
+            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", style, hasCustomIcons: true);
 
-        Assert.Contains("$protectedAppx = @('Microsoft.WindowsStore', 'Microsoft.SecHealthUI'", script);
+        Assert.Contains("$protected = @('Microsoft.WindowsStore', 'Microsoft.SecHealthUI'", oobeScript);
+        Assert.Contains("settings.ico,0", script);
         Assert.Contains("[Microsoft.Win32.Registry]::SetValue", script);
         Assert.Contains("AllowGameDVR", script);
         Assert.Contains("DisableSearchBoxSuggestions", script);
@@ -123,7 +126,10 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         var xmlOnline = UnattendGenerator.GenerateAutounattendXml(onlineStyle, includeSpecializeSetupScript: true);
         Assert.Contains("pass=\"specialize\"", xmlOnline);
         Assert.Contains("ProjectZero-Specialize.ps1", xmlOnline);
-        Assert.DoesNotContain("oobeSystem", xmlOnline);
+        Assert.Contains("pass=\"oobeSystem\"", xmlOnline);
+        Assert.Contains("ProjectZero-Oobe.ps1", xmlOnline);
+        Assert.DoesNotContain("<LocalAccounts>", xmlOnline);
+        Assert.DoesNotContain("<HideOnlineAccountScreens>", xmlOnline);
 
         var localStyle = new StyleAndOobeSettings(
             AccountMode: AccountSetupMode.PreconfiguredLocalAccount,
@@ -131,6 +137,7 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         var xmlLocal = UnattendGenerator.GenerateAutounattendXml(localStyle, includeSpecializeSetupScript: true);
         Assert.Contains("pass=\"specialize\"", xmlLocal);
         Assert.Contains("pass=\"oobeSystem\"", xmlLocal);
+        Assert.Contains("<HideOnlineAccountScreens>true</HideOnlineAccountScreens>", xmlLocal);
         Assert.Contains("PlayerZero", xmlLocal);
     }
 }
