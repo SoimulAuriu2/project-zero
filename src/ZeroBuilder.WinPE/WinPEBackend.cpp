@@ -628,9 +628,9 @@ namespace pz::winpe
         }
 
         unsigned long long freeMb = static_cast<unsigned long long>(std::max(0.0, freeGb * 1024.0));
-        unsigned long long overheadMb = uefi ? (hasSysPart ? 710ULL : 980ULL) : (hasSysPart ? 10ULL : 120ULL);
+        unsigned long long overheadMb = uefi ? (hasSysPart ? 768ULL : 1400ULL) : (hasSysPart ? 64ULL : 200ULL);
         unsigned long long targetWinMb = sizeMb;
-        if (targetWinMb > 0 && freeMb > overheadMb + 16384ULL && targetWinMb > freeMb - overheadMb)
+        if (targetWinMb > 0 && freeMb > overheadMb + 4096ULL && targetWinMb > freeMb - overheadMb)
         {
             targetWinMb = freeMb - overheadMb;
         }

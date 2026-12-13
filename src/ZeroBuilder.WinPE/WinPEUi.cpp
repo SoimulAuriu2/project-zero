@@ -458,7 +458,7 @@ namespace pz::winpe
                 }
             }
             bool uefi = IsUefiFirmware();
-            double overheadGb = uefi ? (hasSys ? 0.8 : 1.1) : (hasSys ? 0.1 : 0.2);
+            double overheadGb = uefi ? (hasSys ? 0.9 : 1.4) : (hasSys ? 0.1 : 0.25);
             double usable = std::max(16.0, std::floor((freeGb - overheadGb) * 10.0) / 10.0);
             if (usable > freeGb) usable = std::floor(freeGb * 10.0) / 10.0;
 
@@ -931,6 +931,16 @@ namespace pz::winpe
                 float trackReserve = st.EditionMaxScrollY > 1.0f ? 14.0f * s : 8.0f * s;
 
                 g.SetClip(Gdiplus::RectF(edView.X + 2.0f, edView.Y + 2.0f, edView.Width - 4.0f, edView.Height - 4.0f));
+                if (st.Editions.empty())
+                {
+                    Gdiplus::StringFormat ef;
+                    ef.SetAlignment(Gdiplus::StringAlignmentCenter);
+                    ef.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+                    const wchar_t* emptyMsg = st.BusyWorking
+                        ? L"Initializing hardware and scanning Windows editions..."
+                        : L"No Windows editions loaded. Check installation media and click Rescan media.";
+                    g.DrawString(emptyMsg, -1, st.FontBody.get(), edView, &ef, &brMuted);
+                }
                 float ry = edView.Y + pad - st.EditionScrollY;
                 for (int i = 0; i < static_cast<int>(st.Editions.size()); ++i)
                 {

@@ -202,6 +202,11 @@ namespace ZeroBuilder.Setup
         {
             string err = SetupExecutor.ValidateAccountName(TxtAccountName.Text);
             if (string.IsNullOrEmpty(err)) err = SetupExecutor.ValidatePcName(TxtPcName.Text);
+            if (string.IsNullOrEmpty(err) &&
+                string.Equals(TxtAccountName.Text.Trim(), TxtPcName.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                err = "Account name and PC name cannot be identical on Windows.";
+            }
             if (string.IsNullOrEmpty(err) && PwdPrimary.Password != PwdConfirm.Password)
             {
                 err = "Passwords do not match.";

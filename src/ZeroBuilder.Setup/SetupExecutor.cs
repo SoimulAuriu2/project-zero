@@ -309,6 +309,8 @@ foreach ($p in $targets) {
                 {
                     sb.AppendLine($"$sec = ConvertTo-SecureString '{EscapePs(password)}' -AsPlainText -Force");
                     sb.AppendLine($"Set-LocalUser -Name '{EscapePs(cleanUser)}' -Password $sec -ErrorAction SilentlyContinue");
+                    sb.AppendLine("reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\" /v AutoAdminLogon /t REG_SZ /d 0 /f 2>&1 | Out-Null");
+                    sb.AppendLine("reg delete \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\" /v DefaultPassword /f 2>&1 | Out-Null");
                 }
             }
 
