@@ -578,7 +578,7 @@ public sealed class OfflineOptimizationEngine
                         ct).ConfigureAwait(false);
                 }
 
-                var plannedName = Path.GetFileNameWithoutExtension(ReportAndConfigExporter.BuildPlannedOutputIsoFileName(iso.IsoFileName));
+                var plannedName = Path.GetFileNameWithoutExtension(ReportAndConfigExporter.BuildPlannedOutputIsoFileName(iso.IsoFileName, edition));
                 var targetIso = _paths.BuildNonOverwritingFilePath(outputDirectory, plannedName, ".iso", iso.IsoPath);
                 Directory.CreateDirectory(outputDirectory);
 
@@ -765,7 +765,7 @@ public sealed class OfflineOptimizationEngine
             generatedUnattendPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{isoBase}_autounattend", ".xml", iso.IsoPath);
             await File.WriteAllTextAsync(generatedUnattendPath, autounattendXml, Encoding.UTF8, ct).ConfigureAwait(false);
 
-            var plannedName = Path.GetFileNameWithoutExtension(ReportAndConfigExporter.BuildPlannedOutputIsoFileName(iso.IsoFileName));
+            var plannedName = Path.GetFileNameWithoutExtension(ReportAndConfigExporter.BuildPlannedOutputIsoFileName(iso.IsoFileName, edition));
             var targetIso = _paths.BuildNonOverwritingFilePath(outputDirectory, plannedName, ".iso", iso.IsoPath);
 
             status?.Report("Mounting source ISO read-only...");

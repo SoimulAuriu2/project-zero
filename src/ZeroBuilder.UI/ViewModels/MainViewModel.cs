@@ -299,7 +299,7 @@ public sealed class MainViewModel : ObservableObject
         get
         {
             var isoName = HasSelectedIso ? Path.GetFileName(SelectedIsoPath) : "Win11_26H2_x64.iso";
-            return Path.Combine(ResolvedOutputDirectoryPreview, ReportAndConfigExporter.BuildPlannedOutputIsoFileName(isoName));
+            return Path.Combine(ResolvedOutputDirectoryPreview, ReportAndConfigExporter.BuildPlannedOutputIsoFileName(isoName, SelectedEdition, ServicingResult));
         }
     }
 
@@ -362,6 +362,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 ServicingResult = value is not null ? _releaseEvaluator.Evaluate(value, _releaseCatalog) : null;
                 OnPropertyChanged(nameof(HasSelectedEdition));
+                OnPropertyChanged(nameof(PlannedOutputIsoPreview));
                 RaiseCommandStates();
             }
         }

@@ -166,4 +166,18 @@ public sealed class FeatureEndToEndTests : IDisposable
             Assert.Equal((ushort)5, count); // 16, 32, 48, 64, 256
         }
     }
+
+    [Fact]
+    public void BuildPlannedOutputIsoFileName_StartsWithProjectZeroAndIncludesReleaseAndEdition()
+    {
+        var ed = new WindowsEditionInfo(6, "Windows 11 Pro", "Windows 11 Pro", "x64", "10.0.26300", 26300, 9457, 24_000_000_000, "Client", ["en-US"]);
+        var nameWithEdition = ReportAndConfigExporter.BuildPlannedOutputIsoFileName("Windows11_Client_x64_en-us_26300_9457.iso", ed);
+
+        Assert.StartsWith("ProjectZero_Windows11_26H2_Pro_x64_26300_", nameWithEdition);
+        Assert.EndsWith(".iso", nameWithEdition);
+
+        var nameFallback = ReportAndConfigExporter.BuildPlannedOutputIsoFileName("Win11_26H2.iso");
+        Assert.StartsWith("ProjectZero_Win11_26H2_", nameFallback);
+        Assert.EndsWith(".iso", nameFallback);
+    }
 }

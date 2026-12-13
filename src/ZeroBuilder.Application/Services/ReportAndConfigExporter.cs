@@ -33,14 +33,59 @@ public sealed class ReportAndConfigExporter
         _logger = logger;
     }
 
-    public static string BuildPlannedOutputIsoFileName(string sourceIsoFileName)
+    public static string BuildPlannedOutputIsoFileName(
+        string sourceIsoFileName,
+        WindowsEditionInfo? edition = null,
+        ServicingCheckResult? servicing = null)
     {
+        var stamp = DateTime.Now.ToString("yyyyMMdd");
+        if (edition is not null)
+        {
+            var release = servicing?.DetectedDisplayVersion;
+            if (string.IsNullOrWhiteSpace(release) || release.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+            {
+                release = edition.MajorBuild switch
+                {
+                    >= 26300 => "26H2",
+                    >= 26200 => "25H2",
+                    >= 26100 => "24H2",
+                    >= 22631 => "23H2",
+                    >= 22621 => "22H2",
+                    _ => string.Empty
+                };
+            }
+
+            var shortEdition = SanitizeToken(edition.Name
+                .Replace("Windows 11 ", "", StringComparison.OrdinalIgnoreCase)
+                .Replace("Windows ", "", StringComparison.OrdinalIgnoreCase));
+            var arch = SanitizeToken(edition.Architecture);
+            var buildPart = edition.MajorBuild > 0 ? edition.MajorBuild.ToString() : string.Empty;
+
+            var parts = new List<string> { "ProjectZero", "Windows11" };
+            if (!string.IsNullOrWhiteSpace(release)) parts.Add(SanitizeToken(release));
+            if (!string.IsNullOrWhiteSpace(shortEdition)) parts.Add(shortEdition);
+            if (!string.IsNullOrWhiteSpace(arch) && !arch.Equals("Unknown", StringComparison.OrdinalIgnoreCase)) parts.Add(arch);
+            if (!string.IsNullOrWhiteSpace(buildPart)) parts.Add(buildPart);
+            parts.Add(stamp);
+
+            return string.Join("_", parts) + ".iso";
+        }
+
         var baseName = Path.GetFileNameWithoutExtension(sourceIsoFileName);
         if (string.IsNullOrWhiteSpace(baseName))
         {
             baseName = "Windows11";
         }
-        return $"{baseName}_ProjectZero_{DateTime.Now:yyyyMMdd}.iso";
+        return $"ProjectZero_{SanitizeToken(baseName)}_{stamp}.iso";
+    }
+
+    private static string SanitizeToken(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var chars = raw.Trim().Replace(' ', '_')
+            .Where(c => char.IsLetterOrDigit(c) || c is '_' or '-')
+            .ToArray();
+        return new string(chars).Trim('_');
     }
 
     public BuildProfileConfig CreateConfig(
@@ -77,7 +122,7 @@ public sealed class ReportAndConfigExporter
             WindowsVersion: edition.Version,
             Architecture: edition.Architecture,
             OutputPathMode: outputMode,
-            PlannedOutputIsoFileName: BuildPlannedOutputIsoFileName(iso.IsoFileName),
+            PlannedOutputIsoFileName: BuildPlannedOutputIsoFileName(iso.IsoFileName, edition),
             WorkDirectory: workDirectory,
             CatalogVersion: catalogVersion,
             Decisions: decisions,
@@ -230,7 +275,7 @@ public sealed class ReportAndConfigExporter
         sb.AppendLine($"- **Image Format:** `{iso.ImageRelativePath ?? "Unknown"}` ({iso.ImageSourceKind})");
         sb.AppendLine($"- **Selected Edition:** Index {edition.Index} — {edition.Name} (`{edition.Architecture}`, Build `{edition.Version}`, SP `{edition.ServicePackBuild}`)");
         sb.AppendLine($"- **Servicing Check:** {servicing.Summary}");
-        sb.AppendLine($"- **Output Strategy:** `{outputMode}` (Planned M3 ISO: `{BuildPlannedOutputIsoFileName(iso.IsoFileName)}`)");
+        sb.AppendLine($"- **Output Strategy:** `{outputMode}` (Planned ISO: `{BuildPlannedOutputIsoFileName(iso.IsoFileName, edition, servicing)}`)");
         sb.AppendLine();
 
         if (servicing.Warnings.Count > 0)
