@@ -333,7 +333,7 @@ namespace pz::winpe
             Gdiplus::Bitmap backBuf(winW, winH, PixelFormat32bppPARGB);
             Gdiplus::Graphics g(&backBuf);
             g.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
-            g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+            g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
             g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
 
             // Outer daylight mist-lavender backdrop (#ECE8F6 -> #F5F3FB -> #E6E0F5)
@@ -408,20 +408,21 @@ namespace pz::winpe
                 g.DrawLine(&divPen, rightX, cardY, rightX, cardY + cardH);
             }
 
-            // Typography setup
-            Gdiplus::FontFamily ff(L"Segoe UI Variable Display");
-            if (ff.GetLastStatus() != Gdiplus::Ok) { /* fallback handled by GDI+ to Segoe UI */ }
+            // Typography setup — optical weight hierarchy (Semibold headings/selected, Regular body/tools)
+            Gdiplus::FontFamily uiSemi(L"Segoe UI Semibold");
             Gdiplus::FontFamily uiFamily(L"Segoe UI");
-            const Gdiplus::FontFamily& activeFamily = ff.IsAvailable() ? ff : uiFamily;
+            const Gdiplus::FontFamily& semiFamily = uiSemi.IsAvailable() ? uiSemi : uiFamily;
 
-            Gdiplus::Font fontBrand(&activeFamily, 13.0f * s, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-            Gdiplus::Font fontHeading(&activeFamily, 26.0f * s, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-            Gdiplus::Font fontBody(&activeFamily, 13.5f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontLabel(&activeFamily, 12.5f * s, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-            Gdiplus::Font fontRowTitle(&activeFamily, 13.5f * s, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-            Gdiplus::Font fontRowSub(&activeFamily, 12.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontBtn(&activeFamily, 13.5f * s, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-            Gdiplus::Font fontSmallLink(&activeFamily, 12.5f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontBrand(&semiFamily, 13.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontHeading(&semiFamily, 25.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontBody(&uiFamily, 13.5f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontLabel(&semiFamily, 12.5f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontRowTitle(&semiFamily, 13.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontRowTitleIdle(&uiFamily, 13.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontRowSub(&uiFamily, 12.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontBtnPrimary(&semiFamily, 13.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontBtnSecondary(&uiFamily, 12.5f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::Font fontSmallLink(&uiFamily, 12.5f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
 
             Gdiplus::SolidBrush brInk(Gdiplus::Color(255, 23, 20, 34));
             Gdiplus::SolidBrush brSec(Gdiplus::Color(255, 92, 86, 112));
@@ -528,7 +529,7 @@ namespace pz::winpe
                 sf.SetAlignment(Gdiplus::StringAlignmentCenter);
                 sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
                 Gdiplus::SolidBrush fgb(fg);
-                g.DrawString(text.c_str(), -1, &fontBtn, rc, &sf, &fgb);
+                g.DrawString(text.c_str(), -1, (primary || danger) ? &fontBtnPrimary : &fontBtnSecondary, rc, &sf, &fgb);
                 st.HitControls.push_back({ id, Gdiplus::RectF(bx, by, bw, bh), enabled });
             };
 
@@ -564,7 +565,7 @@ namespace pz::winpe
                     Gdiplus::Pen rbp(brd, sel ? 1.5f * s : 1.0f * s);
                     g.DrawPath(&rbp, &rp);
 
-                    g.DrawString(ed.Name.c_str(), -1, &fontRowTitle, Gdiplus::PointF(rc.X + 16.0f * s, rc.Y + 10.0f * s), &brInk);
+                        g.DrawString(ed.Name.c_str(), -1, sel ? &fontRowTitle : &fontRowTitleIdle, Gdiplus::PointF(rc.X + 16.0f * s, rc.Y + 10.0f * s), &brInk);
                     std::wstring sub = ed.Description.empty() ? L"Windows 11 x64" : ed.Description;
                     g.DrawString(sub.c_str(), -1, &fontRowSub, Gdiplus::PointF(rc.X + 16.0f * s, rc.Y + 31.0f * s), &brSec);
 
@@ -643,7 +644,7 @@ namespace pz::winpe
                         Gdiplus::Pen rbp(brd, sel ? 1.5f * s : 1.0f * s);
                         g.DrawPath(&rbp, &rp);
 
-                        g.DrawString(row.Title.c_str(), -1, &fontRowTitle, Gdiplus::PointF(rc.X + 12.0f * s, rc.Y + 7.0f * s), &brInk);
+                        g.DrawString(row.Title.c_str(), -1, (sel || row.IsDiskHeader) ? &fontRowTitle : &fontRowTitleIdle, Gdiplus::PointF(rc.X + 12.0f * s, rc.Y + 7.0f * s), &brInk);
                         g.DrawString(row.Subtitle.c_str(), -1, &fontRowSub, Gdiplus::PointF(rc.X + 12.0f * s, rc.Y + 26.0f * s), &brSec);
 
                         Gdiplus::StringFormat rf;
@@ -666,11 +667,13 @@ namespace pz::winpe
                 bool hasRow = st.SelectedDriveRow >= 0 && st.SelectedDriveRow < static_cast<int>(st.DriveRows.size());
                 const DriveRow* selRow = hasRow ? &st.DriveRows[st.SelectedDriveRow] : nullptr;
                 bool isPart = selRow && !selRow->IsDiskHeader && !selRow->IsUnallocated && selRow->PartitionNumber > 0;
-                bool isUnalloc = selRow && selRow->IsUnallocated;
+                bool diskHasFree = selRow && selRow->IsDiskHeader && selRow->DiskIndex >= 0
+                    && selRow->DiskIndex < static_cast<int>(st.Disks.size()) && st.Disks[selRow->DiskIndex].FreeGb >= 1.0;
+                bool canNew = (selRow && selRow->IsUnallocated) || diskHasFree;
 
                 drawBtn(L"act_format", L"Format", cx, toolY, 76.0f * s, 32.0f * s, false, isPart);
                 drawBtn(L"act_delete", L"Delete", cx + 82.0f * s, toolY, 76.0f * s, 32.0f * s, false, isPart);
-                drawBtn(L"act_new", L"New", cx + 164.0f * s, toolY, 64.0f * s, 32.0f * s, false, isUnalloc);
+                drawBtn(L"act_new", L"New", cx + 164.0f * s, toolY, 64.0f * s, 32.0f * s, false, canNew);
                 drawBtn(L"act_driver", L"Load driver", cx + cw - 178.0f * s, toolY, 96.0f * s, 32.0f * s, false, true);
                 drawBtn(L"act_refresh", L"Refresh", cx + cw - 76.0f * s, toolY, 76.0f * s, 32.0f * s, false, true);
 
@@ -881,11 +884,19 @@ namespace pz::winpe
             }
             if (ctl.Id == L"act_refresh")
             {
-                if (!st.PreviewMode)
+                st.ShowConfirmBar = false;
+                if (st.PreviewMode)
+                {
+                    st.Disks = BuildPreviewDisks();
+                    RebuildDriveRows(st);
+                    st.StatusNotice = L"Storage list refreshed.";
+                    st.StatusIsError = false;
+                }
+                else
                 {
                     std::wstring err;
                     st.Disks = QueryDisksAndPartitions(err);
-                    st.StatusNotice = err;
+                    st.StatusNotice = err.empty() ? L"Storage devices refreshed." : err;
                     st.StatusIsError = !err.empty();
                     RebuildDriveRows(st);
                 }

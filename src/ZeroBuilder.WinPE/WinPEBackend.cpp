@@ -391,7 +391,7 @@ namespace pz::winpe
         outError.clear();
         std::vector<DiskEntry> disks;
 
-        auto listRes = RunDiskpartScript(L"list disk\r\n");
+        auto listRes = RunDiskpartScript(L"rescan\r\nlist disk\r\n");
         if (listRes.ExitCode != 0)
         {
             outError = L"Failed to query storage devices via diskpart.";

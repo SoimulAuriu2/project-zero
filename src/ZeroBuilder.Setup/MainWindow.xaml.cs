@@ -198,26 +198,6 @@ namespace ZeroBuilder.Setup
             }
         }
 
-        private void TxtRegionSearch_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            string q = (TxtRegionSearch.Text ?? string.Empty).Trim();
-            if (string.IsNullOrEmpty(q))
-            {
-                ListRegions.ItemsSource = SetupCatalog.Regions;
-            }
-            else
-            {
-                ListRegions.ItemsSource = SetupCatalog.Regions
-                    .Where(r => r.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                r.Culture.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
-                    .ToList();
-            }
-            if (ListRegions.Items.Count > 0 && ListRegions.SelectedIndex < 0)
-            {
-                ListRegions.SelectedIndex = 0;
-            }
-        }
-
         private bool ValidateAccountStep()
         {
             string err = SetupExecutor.ValidateAccountName(TxtAccountName.Text);

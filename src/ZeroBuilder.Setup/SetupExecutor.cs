@@ -149,9 +149,11 @@ namespace ZeroBuilder.Setup
             RunProcess("tzutil.exe", $"/s \"{region.TimeZoneId}\"", log);
             var ps = new StringBuilder();
             ps.AppendLine($"Set-WinHomeLocation -GeoId {region.GeoId} -ErrorAction SilentlyContinue");
-            ps.AppendLine($"$list = New-WinUserLanguageList '{region.Culture}'");
+            ps.AppendLine($"Set-Culture '{region.Culture}' -ErrorAction SilentlyContinue");
+            ps.AppendLine("Set-WinUILanguageOverride -Language en-US -ErrorAction SilentlyContinue");
+            ps.AppendLine($"$list = New-WinUserLanguageList '{keyboard.LanguageTag}'");
             ps.AppendLine($"$list[0].InputMethodTips.Clear(); $list[0].InputMethodTips.Add('{keyboard.InputTip}')");
-            if (!string.Equals(region.Culture, "en-US", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(keyboard.LanguageTag, "en-US", StringComparison.OrdinalIgnoreCase))
             {
                 ps.AppendLine("$en = New-WinUserLanguageList 'en-US'; $list.Add($en[0])");
             }

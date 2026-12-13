@@ -6,12 +6,48 @@
         AllowsTransparency="False"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
-        FontFamily="Segoe UI Variable Display, Segoe UI"
+        FontFamily="Segoe UI"
         TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType"
         UseLayoutRounding="True"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
+        <!-- Sleek Minimalist ScrollBar -->
+        <Style x:Key="SubtleScrollBar" TargetType="ScrollBar">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="MinWidth" Value="8" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent" Margin="2,4,0,4">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.LineUpCommand" Opacity="0" IsHitTestVisible="False" />
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Cursor="Hand">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border x:Name="ThumbBd" Background="#D3CCE5" CornerRadius="3" />
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbBd" Property="Background" Value="#B4A9D6" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.LineDownCommand" Opacity="0" IsHitTestVisible="False" />
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Tactile Primary Button (#5B46D9) -->
         <Style x:Key="PrimaryActionButton" TargetType="Button">
             <Setter Property="Background" Value="#5B46D9" />
@@ -31,7 +67,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" MinHeight="38" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -57,7 +93,7 @@
             <Setter Property="BorderBrush" Value="#DFD9EE" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="13.5" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Height" Value="38" />
             <Setter Property="MinWidth" Value="84" />
             <Setter Property="Padding" Value="18,0" />
@@ -71,7 +107,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" MinHeight="38" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -145,7 +181,8 @@
 
         <!-- List Row Style (zero motion on keyboard navigation) -->
         <Style x:Key="SetupListItem" TargetType="ListBoxItem">
-            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -159,6 +196,7 @@
                                 <Setter TargetName="Row" Property="Background" Value="#F5F3FA" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="FontWeight" Value="SemiBold" />
                                 <Setter TargetName="Row" Property="Background" Value="#F2EFFB" />
                                 <Setter TargetName="Row" Property="BorderBrush" Value="#5B46D9" />
                                 <Setter TargetName="Row" Property="BorderThickness" Value="1.5" />
@@ -291,7 +329,6 @@
                         <Grid x:Name="StepRegion" Visibility="Visible">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
@@ -300,22 +337,22 @@
                                 <TextBlock Text="Select where you live to configure regional formats and time zone." FontSize="13.5" Foreground="#5C5670" Margin="0,6,0,18" TextWrapping="Wrap" />
                             </StackPanel>
 
-                            <StackPanel Grid.Row="1" Margin="0,0,0,10">
-                                <TextBlock Text="Search region" FontSize="12.5" FontWeight="SemiBold" Foreground="#171422" Margin="0,0,0,6" />
-                                <TextBox x:Name="TxtRegionSearch" Style="{StaticResource SetupInputBox}" TextChanged="TxtRegionSearch_TextChanged" />
-                            </StackPanel>
-
                             <ListBox x:Name="ListRegions"
-                                     Grid.Row="2"
+                                     Grid.Row="1"
                                      BorderThickness="0"
                                      Background="Transparent"
+                                     IsTextSearchEnabled="True"
+                                     TextSearch.TextPath="Name"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      ItemContainerStyle="{StaticResource SetupListItem}">
+                                <ListBox.Resources>
+                                    <Style TargetType="ScrollBar" BasedOn="{StaticResource SubtleScrollBar}" />
+                                </ListBox.Resources>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid>
-                                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#171422" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding Culture}" FontSize="12" Foreground="#867FA0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="#171422" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Culture}" FontSize="12" FontWeight="Normal" Foreground="#867FA0" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -339,13 +376,18 @@
                                      Grid.Row="1"
                                      BorderThickness="0"
                                      Background="Transparent"
+                                     IsTextSearchEnabled="True"
+                                     TextSearch.TextPath="Name"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      ItemContainerStyle="{StaticResource SetupListItem}">
+                                <ListBox.Resources>
+                                    <Style TargetType="ScrollBar" BasedOn="{StaticResource SubtleScrollBar}" />
+                                </ListBox.Resources>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="#171422" />
-                                            <TextBlock Text="{Binding LayoutHint}" FontSize="12" Foreground="#5C5670" Margin="0,2,0,0" />
+                                            <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="#171422" />
+                                            <TextBlock Text="{Binding LayoutHint}" FontSize="12" FontWeight="Normal" Foreground="#5C5670" Margin="0,2,0,0" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>

@@ -39,15 +39,17 @@ namespace ZeroBuilder.Setup
 
     public sealed class KeyboardOption
     {
-        public KeyboardOption(string name, string inputTip, string layoutHint)
+        public KeyboardOption(string name, string inputTip, string languageTag, string layoutHint)
         {
             Name = name;
             InputTip = inputTip;
+            LanguageTag = languageTag;
             LayoutHint = layoutHint;
         }
 
         public string Name { get; }
         public string InputTip { get; }
+        public string LanguageTag { get; }
         public string LayoutHint { get; }
     }
 
@@ -57,12 +59,12 @@ namespace ZeroBuilder.Setup
         {
             new RegionOption("United States", 244, "en-US", "Pacific Standard Time", "0409:00000409"),
             new RegionOption("United Kingdom", 242, "en-GB", "GMT Standard Time", "0809:00000809"),
-            new RegionOption("Romania", 200, "ro-RO", "GTB Standard Time", "0418:00010418"),
+            new RegionOption("Romania", 200, "ro-RO", "GTB Standard Time", "0418:00020418"),
             new RegionOption("Canada", 39, "en-CA", "Eastern Standard Time", "1009:00000409"),
             new RegionOption("Germany", 94, "de-DE", "W. Europe Standard Time", "0407:00000407"),
             new RegionOption("France", 84, "fr-FR", "Romance Standard Time", "040C:0000040C"),
             new RegionOption("Australia", 12, "en-AU", "AUS Eastern Standard Time", "0C09:00000409"),
-            new RegionOption("Netherlands", 176, "nl-NL", "W. Europe Standard Time", "0413:00020409"),
+            new RegionOption("Netherlands", 176, "nl-NL", "W. Europe Standard Time", "0413:00000413"),
             new RegionOption("Spain", 217, "es-ES", "Romance Standard Time", "0C0A:0000040A"),
             new RegionOption("Italy", 118, "it-IT", "W. Europe Standard Time", "0410:00000410"),
             new RegionOption("Poland", 191, "pl-PL", "Central European Standard Time", "0415:00000415"),
@@ -85,20 +87,20 @@ namespace ZeroBuilder.Setup
 
         public static IReadOnlyList<KeyboardOption> Keyboards { get; } = new[]
         {
-            new KeyboardOption("US QWERTY", "0409:00000409", "Standard ANSI layout"),
-            new KeyboardOption("United Kingdom", "0809:00000809", "ISO layout with pound currency"),
-            new KeyboardOption("Romanian (Programmers)", "0418:00020418", "US base with AltGr diacritics"),
-            new KeyboardOption("Romanian (Standard)", "0418:00010418", "Dedicated diacritic keys"),
-            new KeyboardOption("US International", "0409:00020409", "Dead keys for European accents"),
-            new KeyboardOption("German QWERTZ", "0407:00000407", "Standard German ISO layout"),
-            new KeyboardOption("French AZERTY", "040C:0000040C", "Standard French layout"),
-            new KeyboardOption("Spanish", "0C0A:0000040A", "Standard Spanish ISO layout"),
-            new KeyboardOption("Italian", "0410:00000410", "Standard Italian ISO layout"),
-            new KeyboardOption("Polish (Programmers)", "0415:00000415", "US base with AltGr Polish keys"),
-            new KeyboardOption("Portuguese (Portugal)", "0816:00000816", "Standard Portuguese ISO layout"),
-            new KeyboardOption("Portuguese (Brazil ABNT2)", "0416:00010416", "Standard Brazilian layout"),
-            new KeyboardOption("Swedish", "041D:0000041D", "Nordic ISO layout"),
-            new KeyboardOption("Dutch", "0413:00000413", "Standard Dutch ISO layout")
+            new KeyboardOption("US QWERTY", "0409:00000409", "en-US", "Standard ANSI layout"),
+            new KeyboardOption("United Kingdom", "0809:00000809", "en-GB", "ISO layout with pound currency"),
+            new KeyboardOption("Romanian (Programmers)", "0418:00020418", "ro-RO", "US base with AltGr diacritics"),
+            new KeyboardOption("Romanian (Standard)", "0418:00010418", "ro-RO", "Dedicated diacritic keys"),
+            new KeyboardOption("US International", "0409:00020409", "en-US", "Dead keys for European accents"),
+            new KeyboardOption("German QWERTZ", "0407:00000407", "de-DE", "Standard German ISO layout"),
+            new KeyboardOption("French AZERTY", "040C:0000040C", "fr-FR", "Standard French layout"),
+            new KeyboardOption("Spanish", "0C0A:0000040A", "es-ES", "Standard Spanish ISO layout"),
+            new KeyboardOption("Italian", "0410:00000410", "it-IT", "Standard Italian ISO layout"),
+            new KeyboardOption("Polish (Programmers)", "0415:00000415", "pl-PL", "US base with AltGr Polish keys"),
+            new KeyboardOption("Portuguese (Portugal)", "0816:00000816", "pt-PT", "Standard Portuguese ISO layout"),
+            new KeyboardOption("Portuguese (Brazil ABNT2)", "0416:00010416", "pt-BR", "Standard Brazilian layout"),
+            new KeyboardOption("Swedish", "041D:0000041D", "sv-SE", "Nordic ISO layout"),
+            new KeyboardOption("Dutch", "0413:00000413", "nl-NL", "Standard Dutch ISO layout")
         };
     }
 }
