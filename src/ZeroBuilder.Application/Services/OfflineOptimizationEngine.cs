@@ -818,10 +818,11 @@ public sealed class OfflineOptimizationEngine
                         status?.Report($"Exporting single edition '{edition.Name}' (removing other editions)...");
                         progress?.Report(32);
                         var trimmedWim = Path.Combine(overlaySourcesDir, "install.wim");
-                        var exportRes = await _dismRunner.ExportEsdToWimAsync(srcImgPath, edition.Index, trimmedWim, ct).ConfigureAwait(false);
-                        if (!exportRes.Succeeded && File.Exists(trimmedWim))
+                        var exportRes = await _dismRunner.ExportSingleEditionWimAsync(srcImgPath, edition.Index, trimmedWim, ct).ConfigureAwait(false);
+                        var exportedOk = exportRes.Succeeded && File.Exists(trimmedWim) && new FileInfo(trimmedWim).Length > 1_000_000_000L;
+                        if (!exportedOk)
                         {
-                            try { File.Delete(trimmedWim); } catch { }
+                            try { if (File.Exists(trimmedWim)) File.Delete(trimmedWim); } catch { }
                             warnings.Add($"Could not export single-edition WIM (DISM exit {exportRes.ExitCode}); keeping all editions.");
                             await File.WriteAllTextAsync(Path.Combine(overlaySourcesDir, "pz-edition.txt"), edition.Index.ToString(), Encoding.ASCII, ct).ConfigureAwait(false);
                         }

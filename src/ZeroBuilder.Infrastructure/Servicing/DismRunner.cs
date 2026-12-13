@@ -47,6 +47,9 @@ public sealed class DismRunner
     public Task<DismResult> ExportEsdToWimAsync(string sourceEsdPath, int index, string destinationWimPath, CancellationToken ct) =>
         RunAsync($"/English /Export-Image /SourceImageFile:\"{sourceEsdPath}\" /SourceIndex:{index} /DestinationImageFile:\"{destinationWimPath}\" /Compress:fast /CheckIntegrity", ct);
 
+    public Task<DismResult> ExportSingleEditionWimAsync(string sourcePath, int index, string destinationWimPath, CancellationToken ct) =>
+        RunAsync($"/English /Export-Image /SourceImageFile:\"{sourcePath}\" /SourceIndex:{index} /DestinationImageFile:\"{destinationWimPath}\" /Compress:max /CheckIntegrity", ct);
+
     public Task<DismResult> MountImageReadOnlyAsync(string wimPath, int index, string mountDir, CancellationToken ct) =>
         RunAsync($"/English /Mount-Image /ImageFile:\"{wimPath}\" /Index:{index} /MountDir:\"{mountDir}\" /ReadOnly", ct);
 

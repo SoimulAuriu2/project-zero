@@ -204,6 +204,28 @@ using System.Runtime.InteropServices.ComTypes;
 
 public static class ProjectZeroImapiWriter
 {{
+    [DllImport(""shlwapi.dll"", CharSet = CharSet.Unicode, PreserveSig = true)]
+    private static extern int SHCreateStreamOnFileEx(
+        string pszFile,
+        uint grfMode,
+        uint dwAttributes,
+        bool fCreate,
+        IntPtr pstmTemplate,
+        out IStream ppstm);
+
+    public static object OpenReadOnlyFileStream(string path)
+    {{
+        const uint STGM_READ = 0x00000000;
+        const uint STGM_SHARE_DENY_WRITE = 0x00000020;
+        IStream stream;
+        int hr = SHCreateStreamOnFileEx(path, STGM_READ | STGM_SHARE_DENY_WRITE, 0x80, false, IntPtr.Zero, out stream);
+        if (hr != 0 || stream == null)
+        {{
+            Marshal.ThrowExceptionForHR(hr != 0 ? hr : -2147467259);
+        }}
+        return stream;
+    }}
+
     public static void WriteStreamToFile(object comStreamObj, string outputPath, long totalBytes)
     {{
         var stream = (IStream)comStreamObj;
@@ -273,10 +295,7 @@ function Merge-FsiOverlay($fsiDir, [string]$localDir) {{
                 if ($null -ne $esd) {{ $fsiDir.Remove('install.esd') }}
             }} catch {{}}
         }}
-        $st = New-Object -ComObject ADODB.Stream
-        $st.Type = 1
-        $st.Open()
-        $st.LoadFromFile($file)
+        $st = [ProjectZeroImapiWriter]::OpenReadOnlyFileStream($file)
         $fsiDir.AddFile($name, $st)
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($st)
     }}
@@ -287,10 +306,7 @@ $boot.Manufacturer = 'Microsoft'
 $boot.PlatformId = 0xEF
 $boot.Emulation = 0
 
-$bStream = New-Object -ComObject ADODB.Stream
-$bStream.Type = 1
-$bStream.Open()
-$bStream.LoadFromFile($bootImg)
+$bStream = [ProjectZeroImapiWriter]::OpenReadOnlyFileStream($bootImg)
 $boot.AssignBootImage($bStream)
 
 $fsi = New-Object -ComObject IMAPI2FS.MsftFileSystemImage

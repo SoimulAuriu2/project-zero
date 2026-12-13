@@ -217,7 +217,6 @@ public sealed class FeatureEndToEndTests : IDisposable
         Assert.Contains("\"ApplyCarbonIcons\": true", planJson);
 
         var winpeshl = BootWimServicer.BuildWinpeshlIniContent();
-        Assert.Contains("wpeinit.exe", winpeshl);
         Assert.Contains("ProjectZeroWinPE.exe", winpeshl);
 
         var setupAssetsDir = BootWimServicer.ResolveAssetsSetupDirectory(resolver.AppRoot);

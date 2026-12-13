@@ -1816,7 +1816,16 @@ namespace pz::winpe
         state.ArtDriveScaled = LoadAndPrescaleArt(L"art-drive.png", artPx);
         state.ArtAccountScaled = LoadAndPrescaleArt(L"art-account.png", artPx);
 
-        RefreshStorageAndMediaSync(state);
+        if (state.PreviewMode)
+        {
+            RefreshStorageAndMediaSync(state);
+        }
+        else
+        {
+            state.BusyWorking = true;
+            state.StatusNotice = L"Initializing devices and scanning installation media...";
+            state.StatusIsError = false;
+        }
 
         if (initialStep == 11)
         {
@@ -1867,6 +1876,44 @@ namespace pz::winpe
 
         ShowWindow(state.Hwnd, SW_SHOW);
         UpdateWindow(state.Hwnd);
+
+        if (!state.PreviewMode)
+        {
+            HWND hwnd = state.Hwnd;
+            std::thread([&state, hwnd]()
+            {
+                RunProcessCapture(L"wpeinit.exe");
+                std::wstring mRoot, imgPath, edErr, dErr;
+                mRoot = FindInstallMediaRoot(imgPath);
+                std::vector<WimEdition> eds;
+                if (!imgPath.empty()) eds = QueryWimEditions(imgPath, edErr);
+                else edErr = L"Insert USB media containing Windows installation files, then click Rescan media.";
+
+                int pref = FindPreferredEditionIndex(mRoot);
+                auto disks = QueryDisksAndPartitions(dErr);
+
+                std::wstring notice;
+                bool ok = edErr.empty() && !eds.empty() && dErr.empty();
+                if (!edErr.empty()) notice = edErr;
+                else if (!dErr.empty()) notice = dErr;
+                else notice = L"Media ready (" + mRoot + L")";
+
+                {
+                    std::lock_guard<std::mutex> lk(state.AsyncMutex);
+                    state.AsyncSuccess = ok;
+                    state.AsyncReloadEditions = true;
+                    state.AsyncReloadDisks = true;
+                    state.AsyncMediaRoot = mRoot;
+                    state.AsyncImagePath = imgPath;
+                    state.AsyncEditions = std::move(eds);
+                    state.AsyncPreferredIndex = pref;
+                    state.AsyncDisks = std::move(disks);
+                    state.AsyncNotice = notice;
+                    state.AsyncSelectFirstPrimaryOnDisk = false;
+                }
+                PostMessageW(hwnd, WM_APP + 11, 0, 0);
+            }).detach();
+        }
 
         MSG msg;
         while (GetMessageW(&msg, nullptr, 0, 0) > 0)

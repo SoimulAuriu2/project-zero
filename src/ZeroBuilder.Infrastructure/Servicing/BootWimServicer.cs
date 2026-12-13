@@ -19,7 +19,7 @@ public sealed class BootWimServicer
     }
 
     public static string BuildWinpeshlIniContent() =>
-        "[LaunchApps]\r\n%SYSTEMDRIVE%\\Windows\\System32\\wpeinit.exe\r\n%SYSTEMDRIVE%\\Windows\\System32\\ProjectZero\\ProjectZeroWinPE.exe\r\n";
+        "[LaunchApps]\r\n%SYSTEMDRIVE%\\Windows\\System32\\ProjectZero\\ProjectZeroWinPE.exe\r\n";
 
     public static string ResolveAssetsSetupDirectory(string appRoot)
     {
@@ -104,6 +104,21 @@ public sealed class BootWimServicer
 
             var winpeshlPath = Path.Combine(mountDir, "Windows", "System32", "winpeshl.ini");
             await File.WriteAllTextAsync(winpeshlPath, BuildWinpeshlIniContent(), new UTF8Encoding(false), ct).ConfigureAwait(false);
+
+            var bgSrc = Path.Combine(assetsSetupDir, "winpe-bg.jpg");
+            var bgDst = Path.Combine(mountDir, "Windows", "System32", "winpe.jpg");
+            if (File.Exists(bgSrc))
+            {
+                try
+                {
+                    if (File.Exists(bgDst)) File.SetAttributes(bgDst, FileAttributes.Normal);
+                    File.Copy(bgSrc, bgDst, overwrite: true);
+                }
+                catch
+                {
+                    // TrustedInstaller ACL may protect winpe.jpg on some builds; ProjectZeroWinPE covers screen immediately anyway.
+                }
+            }
 
             status?.Report("Saving boot.wim changes...");
             var commitRes = await _dismRunner.UnmountImageCommitAsync(mountDir).ConfigureAwait(false);
