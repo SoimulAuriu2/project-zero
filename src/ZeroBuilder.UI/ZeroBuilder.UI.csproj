@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>ZeroBuilder.UI</RootNamespace>
+    <AssemblyName>ZeroBuilder</AssemblyName>
+    <ApplicationIcon>Assets\zero-builder.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\zero-builder.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ZeroBuilder.Core\ZeroBuilder.Core.csproj" />
+    <ProjectReference Include="..\ZeroBuilder.Infrastructure\ZeroBuilder.Infrastructure.csproj" />
+    <ProjectReference Include="..\ZeroBuilder.Application\ZeroBuilder.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\catalog\**\*.json">
+      <Link>catalog\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\wallpapers\*.png">
+      <Link>wallpapers\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\CustomIcons\pack\*.ico">
+      <Link>CustomIcons\pack\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,177 @@
+using System.Diagnostics;
+using System.Text;
+using ZeroBuilder.Infrastructure.Logging;
+
+namespace ZeroBuilder.Infrastructure.Servicing;
+
+public sealed record DismResult(
+    int ExitCode,
+    string StdOut,
+    string StdErr)
+{
+    public bool Succeeded => ExitCode == 0;
+    public bool RequiresElevation => ExitCode == 740;
+}
+
+/// <summary>
+/// Safe wrapper around C:\Windows\System32\Dism.exe.
+/// Always forces /English and read-only operations in Milestone 1.
+/// </summary>
+public sealed class DismRunner
+{
+    private const string DismExePath = @"C:\Windows\System32\Dism.exe";
+    private readonly StructuredLogger _logger;
+
+    public DismRunner(StructuredLogger logger)
+    {
+        _logger = logger;
+    }
+
+    private static readonly global::System.Text.RegularExpressions.Regex ProgressRegex =
+        new(@"(\d{1,3}(?:\.\d+)?)%", global::System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Raised with DISM's own percentage (0-100) while a long operation runs.</summary>
+    public event Action<double>? ProgressReported;
+
+    public bool IsDismAvailable() => File.Exists(DismExePath);
+
+    public Task<DismResult> CleanupMountpointsAsync(CancellationToken ct) =>
+        RunAsync("/English /Cleanup-Mountpoints", ct);
+
+    public Task<DismResult> GetWimInfoSummaryAsync(string imagePath, CancellationToken ct) =>
+        RunAsync($"/English /Get-WimInfo /WimFile:\"{imagePath}\"", ct);
+
+    public Task<DismResult> GetWimInfoDetailAsync(string imagePath, int index, CancellationToken ct) =>
+        RunAsync($"/English /Get-WimInfo /WimFile:\"{imagePath}\" /Index:{index}", ct);
+
+    public Task<DismResult> ExportEsdToWimAsync(string sourceEsdPath, int index, string destinationWimPath, CancellationToken ct) =>
+        RunAsync($"/English /Export-Image /SourceImageFile:\"{sourceEsdPath}\" /SourceIndex:{index} /DestinationImageFile:\"{destinationWimPath}\" /Compress:fast /CheckIntegrity", ct);
+
+    public Task<DismResult> MountImageReadOnlyAsync(string wimPath, int index, string mountDir, CancellationToken ct) =>
+        RunAsync($"/English /Mount-Image /ImageFile:\"{wimPath}\" /Index:{index} /MountDir:\"{mountDir}\" /ReadOnly", ct);
+
+    public Task<DismResult> MountImageReadWriteAsync(string wimPath, int index, string mountDir, CancellationToken ct) =>
+        RunAsync($"/English /Mount-Image /ImageFile:\"{wimPath}\" /Index:{index} /MountDir:\"{mountDir}\"", ct);
+
+    public Task<DismResult> UnmountImageDiscardAsync(string mountDir) =>
+        RunAsync($"/English /Unmount-Image /MountDir:\"{mountDir}\" /Discard", CancellationToken.None);
+
+    public Task<DismResult> UnmountImageCommitAsync(string mountDir) =>
+        RunAsync($"/English /Unmount-Image /MountDir:\"{mountDir}\" /Commit", CancellationToken.None);
+
+    public Task<DismResult> RemoveProvisionedAppxPackageAsync(string mountDir, string packageName, CancellationToken ct) =>
+        RunAsync($"/English /Image:\"{mountDir}\" /Remove-ProvisionedAppxPackage /PackageName:\"{packageName}\"", ct);
+
+    public Task<DismResult> RemoveCapabilityAsync(string mountDir, string capabilityIdentity, CancellationToken ct) =>
+        RunAsync($"/English /Image:\"{mountDir}\" /Remove-Capability /CapabilityName:\"{capabilityIdentity}\"", ct);
+
+    public Task<DismResult> DisableFeatureAsync(string mountDir, string featureName, CancellationToken ct) =>
+        RunAsync($"/English /Image:\"{mountDir}\" /Disable-Feature /FeatureName:\"{featureName}\" /NoRestart", ct);
+
+    public Task<DismResult> GetProvisionedAppxPackagesAsync(string mountDir, CancellationToken ct) =>
+        RunAsync($"/English /Image:\"{mountDir}\" /Get-ProvisionedAppxPackages", ct);
+
+    public Task<DismResult> GetFeaturesAsync(string mountDir, CancellationToken ct) =>
+        RunAsync($"/English /Image:\"{mountDir}\" /Get-Features", ct);
+
+    public Task<DismResult> GetCapabilitiesAsync(string mountDir, CancellationToken ct) =>
+        RunAsync($"/English /Image:\"{mountDir}\" /Get-Capabilities", ct);
+
+    public Task<DismResult> GetPackagesAsync(string mountDir, CancellationToken ct) =>
+        RunAsync($"/English /Image:\"{mountDir}\" /Get-Packages", ct);
+
+    public Task<DismResult> GetMountedWimInfoAsync(CancellationToken ct) =>
+        RunAsync("/English /Get-MountedWimInfo", ct);
+
+    private async Task<DismResult> RunAsync(string arguments, CancellationToken ct)
+    {
+        if (!IsDismAvailable())
+        {
+            return new DismResult(-1, string.Empty, $"DISM executable not found at '{DismExePath}'.");
+        }
+
+        _logger.Info("DISM", $"Executing: dism.exe {arguments}");
+
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = DismExePath,
+                Arguments = arguments,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            },
+            EnableRaisingEvents = true
+        };
+
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is not null)
+            {
+                stdout.AppendLine(e.Data);
+                if (e.Data.Contains('%'))
+                {
+                    var m = ProgressRegex.Match(e.Data);
+                    if (m.Success && double.TryParse(m.Groups[1].Value, global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out var pct))
+                    {
+                        ProgressReported?.Invoke(pct);
+                    }
+                }
+            }
+        };
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is not null)
+            {
+                stderr.AppendLine(e.Data);
+            }
+        };
+
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        try
+        {
+            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                // Best effort process termination on cancel.
+            }
+            throw;
+        }
+
+        var result = new DismResult(process.ExitCode, stdout.ToString(), stderr.ToString());
+        if (result.RequiresElevation)
+        {
+            _logger.Warning("DISM", "DISM returned exit code 740 (Administrator privileges required).");
+        }
+        else if (!result.Succeeded)
+        {
+            _logger.Error("DISM", $"DISM failed with exit code {result.ExitCode}. {result.StdErr}".Trim());
+        }
+        else
+        {
+            _logger.Debug("DISM", "DISM command completed with exit code 0.");
+        }
+
+        return result;
+    }
+}

@@ -1,0 +1,21 @@
+# Build outputs
+bin/
+obj/
+.vs/
+ZeroBuilder/
+*.user
+*.suo
+*.cache
+TestResults/
+
+# Large binary media, working mounts, logs, and outputs
+sources/
+work/
+logs/
+output/
+*.iso
+*.wim
+*.esd
+*.vhdx
+*.vhd
+*.swm

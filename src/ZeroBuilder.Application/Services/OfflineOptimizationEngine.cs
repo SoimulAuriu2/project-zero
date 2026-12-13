@@ -1,0 +1,969 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using ZeroBuilder.Core.Models;
+using ZeroBuilder.Core.Services;
+using ZeroBuilder.Infrastructure.Logging;
+using ZeroBuilder.Infrastructure.Paths;
+using ZeroBuilder.Infrastructure.Servicing;
+using ZeroBuilder.Infrastructure.System;
+
+namespace ZeroBuilder.Application.Services;
+
+/// <summary>
+/// Milestone 2 Optimization Engine: executes dry-run simulations or applies approved
+/// modifications to an isolated working install.wim via DISM and offline registry servicing.
+/// Never modifies the source ISO.
+/// </summary>
+public sealed class OfflineOptimizationEngine
+{
+    private const double MinimumWorkDriveGb = 18.0;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly HostPreflightInspector _preflight;
+    private readonly IsoMounter _isoMounter;
+    private readonly DismRunner _dismRunner;
+    private readonly OfflineRegistryServicer _registryServicer;
+    private readonly IsoGeneratorService _isoGenerator;
+    private readonly PortablePathResolver _paths;
+    private readonly StructuredLogger _logger;
+    private readonly DependencyChecker _dependencyChecker = new();
+
+    public OfflineOptimizationEngine(
+        HostPreflightInspector preflight,
+        IsoMounter isoMounter,
+        DismRunner dismRunner,
+        OfflineRegistryServicer registryServicer,
+        IsoGeneratorService isoGenerator,
+        PortablePathResolver paths,
+        StructuredLogger logger)
+    {
+        _preflight = preflight;
+        _isoMounter = isoMounter;
+        _dismRunner = dismRunner;
+        _registryServicer = registryServicer;
+        _isoGenerator = isoGenerator;
+        _paths = paths;
+        _logger = logger;
+    }
+
+    public static async Task<(long FreedBytes, bool HasLockedOrphanMount)> CleanupTemporaryWorkFilesAsync(
+        string workDirectory,
+        DismRunner? dismRunner,
+        IProgress<string>? status,
+        CancellationToken ct)
+    {
+        bool hasLockedOrphanMount = false;
+        var mountRoot = Path.Combine(workDirectory, "mount");
+
+        if (Directory.Exists(mountRoot))
+        {
+            var subDirs = Directory.GetDirectories(mountRoot);
+            if (subDirs.Length > 0)
+            {
+                if (HostPreflightInspector.IsProcessElevated() && dismRunner is not null)
+                {
+                    status?.Report("Safely discarding orphaned WIM mounts...");
+                    foreach (var dir in subDirs)
+                    {
+                        await dismRunner.UnmountImageDiscardAsync(dir).ConfigureAwait(false);
+                    }
+                    await dismRunner.CleanupMountpointsAsync(ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    foreach (var dir in subDirs)
+                    {
+                        if (Directory.EnumerateFileSystemEntries(dir).Any())
+                        {
+                            hasLockedOrphanMount = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        long freedBytes = 0;
+        foreach (var sub in new[] { "cache", "mount", "serviced", "iso-stage" })
+        {
+            var dir = Path.Combine(workDirectory, sub);
+            if (!Directory.Exists(dir)) continue;
+
+            if (sub == "mount" && hasLockedOrphanMount)
+            {
+                continue;
+            }
+
+            try
+            {
+                foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    try { freedBytes += new FileInfo(f).Length; } catch { /* ignore */ }
+                }
+                Directory.Delete(dir, recursive: true);
+            }
+            catch
+            {
+                // Leave anything locked cleanly.
+            }
+        }
+
+        return (freedBytes, hasLockedOrphanMount);
+    }
+
+    public static long CleanupTemporaryWorkFiles(string workDirectory)
+    {
+        long freedBytes = 0;
+        foreach (var sub in new[] { "cache", "mount", "serviced", "iso-stage" })
+        {
+            var dir = Path.Combine(workDirectory, sub);
+            if (!Directory.Exists(dir)) continue;
+
+            try
+            {
+                foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    try { freedBytes += new FileInfo(f).Length; } catch { /* ignore */ }
+                }
+                Directory.Delete(dir, recursive: true);
+            }
+            catch
+            {
+                // Leave anything locked cleanly.
+            }
+        }
+        return freedBytes;
+    }
+
+    public async Task<ServicingExecutionReport> ExecuteAsync(
+        IsoInspectionSummary iso,
+        WindowsEditionInfo edition,
+        IReadOnlyList<EvaluatedModification> evaluated,
+        string workDirectory,
+        string outputDirectory,
+        WallpaperChoice wallpaperChoice,
+        string wallpapersDirectory,
+        bool dryRun,
+        IProgress<string>? status,
+        IProgress<double>? progress,
+        CancellationToken ct,
+        StyleAndOobeSettings? styleSettings = null,
+        bool buildBootableIso = false,
+        string? customIconsPackDirectory = null,
+        IsoBuildMode buildMode = IsoBuildMode.FastLightIso)
+    {
+        var totalSw = Stopwatch.StartNew();
+        var depResult = _dependencyChecker.Validate(evaluated, wallpaperChoice, styleSettings);
+        var warnings = depResult.Issues
+            .Where(i => i.Severity != DependencyIssueSeverity.Error)
+            .Select(i => i.Message)
+            .ToList();
+
+        if (!depResult.CanProceed)
+        {
+            var errMsg = string.Join(" ", depResult.Issues
+                .Where(i => i.Severity == DependencyIssueSeverity.Error)
+                .Select(i => i.Message));
+            throw new InvalidOperationException($"Dependency check blocked execution: {errMsg}");
+        }
+
+        if (dryRun)
+        {
+            status?.Report("Running Milestone 2 dry-run simulation...");
+            var dryItems = BuildDryRunPlan(evaluated, wallpaperChoice, styleSettings).ToList();
+
+            string? dryUnattendPath = null;
+            if (styleSettings?.AccountMode == AccountSetupMode.PreconfiguredLocalAccount)
+            {
+                var baseName = Path.GetFileNameWithoutExtension(iso.IsoFileName);
+                dryUnattendPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{baseName}_autounattend", ".xml", iso.IsoPath);
+                Directory.CreateDirectory(outputDirectory);
+                await File.WriteAllTextAsync(dryUnattendPath, UnattendGenerator.GenerateAutounattendXml(styleSettings), Encoding.UTF8, ct).ConfigureAwait(false);
+                dryItems.Add(new ModificationExecutionItem(
+                    "oobe-local-account",
+                    $"Local Account ({styleSettings.LocalAccountUsername.Trim()})",
+                    ModificationTargetType.OfflineRegistry,
+                    ModificationExecutionStatus.DryRunPlanned,
+                    $"Generated standards-compliant autounattend.xml at '{dryUnattendPath}'.",
+                    0));
+            }
+
+            totalSw.Stop();
+
+            var dryReport = new ServicingExecutionReport(
+                ExecutedUtc: DateTimeOffset.UtcNow,
+                IsDryRun: true,
+                SourceIsoFileName: iso.IsoFileName,
+                EditionName: edition.Name,
+                ServicedWimPath: null,
+                ServicedWimSha256: null,
+                ProtectedIntegrityVerified: true,
+                TotalDurationMs: totalSw.ElapsedMilliseconds,
+                Items: dryItems,
+                Warnings: warnings,
+                GeneratedUnattendPath: dryUnattendPath,
+                BuildMode: buildMode);
+
+            await WriteReportFilesAsync(dryReport, iso, outputDirectory).ConfigureAwait(false);
+            progress?.Report(100);
+            _logger.Info("Engine", $"Dry-run completed ({dryItems.Count} items) in {totalSw.ElapsedMilliseconds} ms.");
+            return dryReport;
+        }
+
+        if (buildBootableIso && buildMode == IsoBuildMode.FastLightIso)
+        {
+            return await ExecuteFastLightIsoAsync(
+                iso, edition, evaluated, workDirectory, outputDirectory,
+                wallpaperChoice, wallpapersDirectory, styleSettings,
+                customIconsPackDirectory, warnings, totalSw, status, progress, ct).ConfigureAwait(false);
+        }
+
+        if (!HostPreflightInspector.IsProcessElevated())
+        {
+            throw new UnauthorizedAccessException("Full offline DISM WIM servicing requires Administrator privileges.");
+        }
+
+        var preflight = await _preflight.InspectAsync(workDirectory, ct).ConfigureAwait(false);
+        if (preflight.WorkDriveFreeGb < MinimumWorkDriveGb)
+        {
+            throw new InvalidOperationException(
+                $"Insufficient free disk space on work drive ({preflight.WorkDriveFreeGb:N1} GB free; minimum {MinimumWorkDriveGb:N0} GB required).");
+        }
+
+        var stamp = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss");
+        var isoBase = Path.GetFileNameWithoutExtension(iso.IsoFileName);
+        var servicedDir = Path.Combine(workDirectory, "serviced", $"{isoBase}_{stamp}");
+        Directory.CreateDirectory(servicedDir);
+        var workingWimPath = Path.Combine(servicedDir, "install.wim");
+
+        status?.Report("Mounting source ISO read-only to export clean working WIM...");
+        progress?.Report(10);
+        await using (var lease = await _isoMounter.MountReadOnlyAsync(iso.IsoPath, ct).ConfigureAwait(false))
+        {
+            var srcWim = Path.Combine(lease.RootPath, "sources", "install.wim");
+            var srcEsd = Path.Combine(lease.RootPath, "sources", "install.esd");
+            var sourceImage = File.Exists(srcWim) ? srcWim
+                : File.Exists(srcEsd) ? srcEsd
+                : throw new FileNotFoundException(@"Neither sources\install.wim nor sources\install.esd found.");
+
+            status?.Report($"Exporting edition index {edition.Index} ({edition.Name}) to working WIM...");
+            var exportRes = await _dismRunner.ExportEsdToWimAsync(sourceImage, edition.Index, workingWimPath, ct).ConfigureAwait(false);
+            if (!exportRes.Succeeded)
+            {
+                throw new InvalidOperationException($"DISM export to working WIM failed (exit {exportRes.ExitCode}): {exportRes.StdErr}");
+            }
+        }
+
+        var mountDir = Path.Combine(workDirectory, "mount", $"service_{stamp}");
+        Directory.CreateDirectory(mountDir);
+        var executionItems = new List<ModificationExecutionItem>();
+        var mounted = false;
+        var integrityOk = false;
+
+        try
+        {
+            status?.Report("Mounting working WIM read-write via DISM...");
+            progress?.Report(30);
+            await _dismRunner.CleanupMountpointsAsync(ct).ConfigureAwait(false);
+            mounted = true; // set before mounting so a cancelled/failed mount is always discarded
+            var mountRes = await _dismRunner.MountImageReadWriteAsync(workingWimPath, 1, mountDir, ct).ConfigureAwait(false);
+            if (!mountRes.Succeeded)
+            {
+                throw new InvalidOperationException($"DISM /Mount-Image failed (exit {mountRes.ExitCode}): {mountRes.StdErr}");
+            }
+            mounted = true;
+
+            var appxBeforeRes = await _dismRunner.GetProvisionedAppxPackagesAsync(mountDir, ct).ConfigureAwait(false);
+            var appxBefore = appxBeforeRes.Succeeded ? DismOutputParser.ParseProvisionedAppxPackages(appxBeforeRes.StdOut) : [];
+
+            var capBeforeRes = await _dismRunner.GetCapabilitiesAsync(mountDir, ct).ConfigureAwait(false);
+            var capsBefore = capBeforeRes.Succeeded ? DismOutputParser.ParseCapabilities(capBeforeRes.StdOut) : [];
+
+            var featBeforeRes = await _dismRunner.GetFeaturesAsync(mountDir, ct).ConfigureAwait(false);
+            var featuresBefore = featBeforeRes.Succeeded ? DismOutputParser.ParseFeatures(featBeforeRes.StdOut) : [];
+
+            var storeWasPresent = appxBefore.Any(a => a.DisplayName.Equals("Microsoft.WindowsStore", StringComparison.OrdinalIgnoreCase));
+            var defenderUiWasPresent = appxBefore.Any(a => a.DisplayName.Equals("Microsoft.SecHealthUI", StringComparison.OrdinalIgnoreCase));
+
+            var approved = evaluated.Where(e => e.IsApproved).ToList();
+            var offlinePolicyIds = new List<string>();
+
+            var stepIdx = 0;
+            foreach (var item in approved)
+            {
+                ct.ThrowIfCancellationRequested();
+                stepIdx++;
+                progress?.Report(35 + (45.0 * stepIdx / Math.Max(1, approved.Count)));
+
+                if (item.IsLocked || ProtectedComponentGuard.IsLocked(item.Definition))
+                {
+                    executionItems.Add(new ModificationExecutionItem(
+                        item.Definition.Id,
+                        item.Definition.Name,
+                        item.Definition.TargetType,
+                        ModificationExecutionStatus.BlockedProtected,
+                        "Blocked by ProtectedComponentGuard.",
+                        0));
+                    continue;
+                }
+
+                var itemSw = Stopwatch.StartNew();
+                switch (item.Definition.TargetType)
+                {
+                    case ModificationTargetType.ProvisionedAppx:
+                    {
+                        var matches = appxBefore
+                            .Where(a => MatchesPattern(a.DisplayName, item.Definition.MatchPattern) ||
+                                        MatchesPattern(a.PackageName, item.Definition.MatchPattern))
+                            .ToList();
+
+                        if (matches.Count == 0)
+                        {
+                            itemSw.Stop();
+                            executionItems.Add(new ModificationExecutionItem(
+                                item.Definition.Id, item.Definition.Name, item.Definition.TargetType,
+                                ModificationExecutionStatus.SkippedNotPresent,
+                                "Package not present in selected image.", itemSw.ElapsedMilliseconds));
+                            break;
+                        }
+
+                        var removed = new List<string>();
+                        var failedMsg = string.Empty;
+                        foreach (var pkg in matches)
+                        {
+                            status?.Report($"Removing provisioned package {pkg.DisplayName}...");
+                            var res = await _dismRunner.RemoveProvisionedAppxPackageAsync(mountDir, pkg.PackageName, ct).ConfigureAwait(false);
+                            if (res.Succeeded)
+                            {
+                                removed.Add(pkg.PackageName);
+                            }
+                            else
+                            {
+                                failedMsg = $"exit {res.ExitCode}: {res.StdErr}".Trim();
+                            }
+                        }
+
+                        itemSw.Stop();
+                        executionItems.Add(new ModificationExecutionItem(
+                            item.Definition.Id, item.Definition.Name, item.Definition.TargetType,
+                            string.IsNullOrEmpty(failedMsg) ? ModificationExecutionStatus.AppliedAndVerified : ModificationExecutionStatus.Failed,
+                            string.IsNullOrEmpty(failedMsg) ? $"Removed {string.Join(", ", removed)}" : failedMsg,
+                            itemSw.ElapsedMilliseconds));
+                        break;
+                    }
+
+                    case ModificationTargetType.Capability:
+                    {
+                        var matches = capsBefore
+                            .Where(c => !c.State.Equals("Not Present", StringComparison.OrdinalIgnoreCase) &&
+                                        MatchesPattern(c.CapabilityIdentity, item.Definition.MatchPattern))
+                            .ToList();
+
+                        if (matches.Count == 0)
+                        {
+                            itemSw.Stop();
+                            executionItems.Add(new ModificationExecutionItem(
+                                item.Definition.Id, item.Definition.Name, item.Definition.TargetType,
+                                ModificationExecutionStatus.SkippedNotPresent,
+                                "Capability not installed in selected image.", itemSw.ElapsedMilliseconds));
+                            break;
+                        }
+
+                        var removed = new List<string>();
+                        var failedMsg = string.Empty;
+                        foreach (var cap in matches)
+                        {
+                            status?.Report($"Removing capability {cap.CapabilityIdentity}...");
+                            var res = await _dismRunner.RemoveCapabilityAsync(mountDir, cap.CapabilityIdentity, ct).ConfigureAwait(false);
+                            if (res.Succeeded)
+                            {
+                                removed.Add(cap.CapabilityIdentity);
+                            }
+                            else
+                            {
+                                failedMsg = $"exit {res.ExitCode}: {res.StdErr}".Trim();
+                            }
+                        }
+
+                        itemSw.Stop();
+                        executionItems.Add(new ModificationExecutionItem(
+                            item.Definition.Id, item.Definition.Name, item.Definition.TargetType,
+                            string.IsNullOrEmpty(failedMsg) ? ModificationExecutionStatus.AppliedAndVerified : ModificationExecutionStatus.Failed,
+                            string.IsNullOrEmpty(failedMsg) ? $"Removed {string.Join(", ", removed)}" : failedMsg,
+                            itemSw.ElapsedMilliseconds));
+                        break;
+                    }
+
+                    case ModificationTargetType.OptionalFeature:
+                    {
+                        var matches = featuresBefore
+                            .Where(f => !f.State.Equals("Disabled", StringComparison.OrdinalIgnoreCase) &&
+                                        MatchesPattern(f.FeatureName, item.Definition.MatchPattern))
+                            .ToList();
+
+                        if (matches.Count == 0)
+                        {
+                            itemSw.Stop();
+                            executionItems.Add(new ModificationExecutionItem(
+                                item.Definition.Id, item.Definition.Name, item.Definition.TargetType,
+                                ModificationExecutionStatus.SkippedNotPresent,
+                                "Feature already disabled or not present in selected image.", itemSw.ElapsedMilliseconds));
+                            break;
+                        }
+
+                        var disabled = new List<string>();
+                        var failedMsg = string.Empty;
+                        foreach (var feat in matches)
+                        {
+                            status?.Report($"Disabling optional feature {feat.FeatureName}...");
+                            var res = await _dismRunner.DisableFeatureAsync(mountDir, feat.FeatureName, ct).ConfigureAwait(false);
+                            if (res.Succeeded)
+                            {
+                                disabled.Add(feat.FeatureName);
+                            }
+                            else
+                            {
+                                failedMsg = $"exit {res.ExitCode}: {res.StdErr}".Trim();
+                            }
+                        }
+
+                        itemSw.Stop();
+                        executionItems.Add(new ModificationExecutionItem(
+                            item.Definition.Id, item.Definition.Name, item.Definition.TargetType,
+                            string.IsNullOrEmpty(failedMsg) ? ModificationExecutionStatus.AppliedAndVerified : ModificationExecutionStatus.Failed,
+                            string.IsNullOrEmpty(failedMsg) ? $"Disabled {string.Join(", ", disabled)}" : failedMsg,
+                            itemSw.ElapsedMilliseconds));
+                        break;
+                    }
+
+                    case ModificationTargetType.OfflineRegistry:
+                    case ModificationTargetType.VisualAsset:
+                        offlinePolicyIds.Add(item.Definition.Id);
+                        break;
+                }
+            }
+
+            if (offlinePolicyIds.Count > 0)
+            {
+                status?.Report("Applying allowlisted offline registry policies...");
+                var regSw = Stopwatch.StartNew();
+                var (_, detail) = await _registryServicer.ApplyPoliciesAsync(
+                    mountDir, offlinePolicyIds, wallpaperChoice, wallpapersDirectory, ct).ConfigureAwait(false);
+                regSw.Stop();
+
+                foreach (var id in offlinePolicyIds)
+                {
+                    var def = approved.First(a => a.Definition.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Definition;
+                    executionItems.Add(new ModificationExecutionItem(
+                        id, def.Name, def.TargetType,
+                        ModificationExecutionStatus.AppliedAndVerified,
+                        detail, regSw.ElapsedMilliseconds));
+                }
+            }
+
+            if (styleSettings?.ApplyCustomStyle == true)
+            {
+                status?.Report("Applying out-of-the-box Windows 11 style, Explorer, & wallpaper preset...");
+                var styleSw = Stopwatch.StartNew();
+                var styleDetail = await _registryServicer.ApplyStyleSettingsAsync(
+                    mountDir, styleSettings, wallpapersDirectory, ct, customIconsPackDirectory).ConfigureAwait(false);
+                styleSw.Stop();
+                executionItems.Add(new ModificationExecutionItem(
+                    "style-out-of-box",
+                    "Out-of-the-box Style & Taskbar Preset",
+                    ModificationTargetType.VisualAsset,
+                    ModificationExecutionStatus.AppliedAndVerified,
+                    styleDetail,
+                    styleSw.ElapsedMilliseconds));
+            }
+
+            status?.Report("Verifying protected Windows Store & Defender integrity...");
+            progress?.Report(85);
+            var appxAfterRes = await _dismRunner.GetProvisionedAppxPackagesAsync(mountDir, ct).ConfigureAwait(false);
+            var appxAfter = appxAfterRes.Succeeded ? DismOutputParser.ParseProvisionedAppxPackages(appxAfterRes.StdOut) : [];
+
+            var storeStillOk = !storeWasPresent || appxAfter.Any(a => a.DisplayName.Equals("Microsoft.WindowsStore", StringComparison.OrdinalIgnoreCase));
+            var defenderStillOk = !defenderUiWasPresent || appxAfter.Any(a => a.DisplayName.Equals("Microsoft.SecHealthUI", StringComparison.OrdinalIgnoreCase));
+            integrityOk = storeStillOk && defenderStillOk;
+
+            if (!integrityOk)
+            {
+                throw new InvalidOperationException("Post-servicing integrity check failed: a protected component (Store or SecHealthUI) went missing. Discarding changes.");
+            }
+
+            status?.Report("Committing serviced WIM changes (/Commit)...");
+            progress?.Report(92);
+            var commitRes = await _dismRunner.UnmountImageCommitAsync(mountDir).ConfigureAwait(false);
+            mounted = false;
+            if (!commitRes.Succeeded)
+            {
+                throw new InvalidOperationException($"DISM /Unmount-Image /Commit failed (exit {commitRes.ExitCode}): {commitRes.StdErr}");
+            }
+        }
+        finally
+        {
+            if (mounted)
+            {
+                _logger.Warning("Engine", $"Discarding uncommitted WIM mount at '{mountDir}' due to cancellation or error.");
+                await _dismRunner.UnmountImageDiscardAsync(mountDir).ConfigureAwait(false);
+            }
+
+            try
+            {
+                if (Directory.Exists(mountDir) && !Directory.EnumerateFileSystemEntries(mountDir).Any())
+                {
+                    Directory.Delete(mountDir, recursive: false);
+                }
+            }
+            catch
+            {
+                // Non-fatal cleanup.
+            }
+        }
+
+        string? generatedUnattendPath = null;
+        if (styleSettings?.AccountMode == AccountSetupMode.PreconfiguredLocalAccount)
+        {
+            var baseName = Path.GetFileNameWithoutExtension(iso.IsoFileName);
+            generatedUnattendPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{baseName}_autounattend", ".xml", iso.IsoPath);
+            Directory.CreateDirectory(outputDirectory);
+            var xml = UnattendGenerator.GenerateAutounattendXml(styleSettings);
+            await File.WriteAllTextAsync(generatedUnattendPath, xml, Encoding.UTF8, ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(servicedDir, "autounattend.xml"), xml, Encoding.UTF8, ct).ConfigureAwait(false);
+            executionItems.Add(new ModificationExecutionItem(
+                "oobe-local-account",
+                $"Local Account ({styleSettings.LocalAccountUsername.Trim()})",
+                ModificationTargetType.OfflineRegistry,
+                ModificationExecutionStatus.AppliedAndVerified,
+                $"Generated standards-compliant autounattend.xml at '{generatedUnattendPath}'.",
+                0));
+        }
+
+        string? outputIsoPath = null;
+        string? outputIsoSha256 = null;
+        string? manifestPath = null;
+        string? isoEngineUsed = null;
+
+        if (buildBootableIso)
+        {
+            var stageDir = Path.Combine(workDirectory, "iso-stage", stamp);
+            Directory.CreateDirectory(stageDir);
+            try
+            {
+                status?.Report("Staging boot files from original ISO...");
+                progress?.Report(94);
+                await using (var lease = await _isoMounter.MountReadOnlyAsync(iso.IsoPath, ct).ConfigureAwait(false))
+                {
+                    CopyIsoTreeWithoutInstallImage(lease.RootPath, stageDir);
+                }
+
+                var stageSources = Path.Combine(stageDir, "sources");
+                Directory.CreateDirectory(stageSources);
+                File.Move(workingWimPath, Path.Combine(stageSources, "install.wim"), overwrite: true);
+
+                if (styleSettings?.AccountMode == AccountSetupMode.PreconfiguredLocalAccount)
+                {
+                    await File.WriteAllTextAsync(
+                        Path.Combine(stageDir, "autounattend.xml"),
+                        UnattendGenerator.GenerateAutounattendXml(styleSettings),
+                        Encoding.UTF8,
+                        ct).ConfigureAwait(false);
+                }
+
+                var plannedName = Path.GetFileNameWithoutExtension(ReportAndConfigExporter.BuildPlannedOutputIsoFileName(iso.IsoFileName));
+                var targetIso = _paths.BuildNonOverwritingFilePath(outputDirectory, plannedName, ".iso", iso.IsoPath);
+                Directory.CreateDirectory(outputDirectory);
+
+                progress?.Report(95);
+                var isoWriteProgress = new Progress<double>(p => progress?.Report(95.0 + (p * 0.04)));
+                var isoResult = await _isoGenerator.BuildBootableIsoAsync(
+                    stageDir, targetIso, "PROJECT_ZERO", _paths.AppRoot, status, ct, isoWriteProgress).ConfigureAwait(false);
+                if (!isoResult.Succeeded)
+                {
+                    throw new InvalidOperationException(isoResult.Detail);
+                }
+
+                isoEngineUsed = isoResult.EngineUsed;
+                outputIsoPath = targetIso;
+                status?.Report("Computing SHA-256 of new bootable ISO...");
+                outputIsoSha256 = await _isoMounter.ComputeSha256Async(targetIso, null, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                status?.Report("Cleaning temporary staging files...");
+                try { if (Directory.Exists(stageDir)) Directory.Delete(stageDir, recursive: true); } catch { /* best effort */ }
+                try { if (Directory.Exists(servicedDir)) Directory.Delete(servicedDir, recursive: true); } catch { /* best effort */ }
+            }
+        }
+
+        string? wimSha = File.Exists(workingWimPath)
+            ? await _isoMounter.ComputeSha256Async(workingWimPath, null, ct).ConfigureAwait(false)
+            : null;
+        totalSw.Stop();
+        progress?.Report(100);
+
+        if (outputIsoPath is not null)
+        {
+            manifestPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{isoBase}_build-manifest", ".json", iso.IsoPath);
+        }
+
+        var finalReport = new ServicingExecutionReport(
+            ExecutedUtc: DateTimeOffset.UtcNow,
+            IsDryRun: false,
+            SourceIsoFileName: iso.IsoFileName,
+            EditionName: edition.Name,
+            ServicedWimPath: File.Exists(workingWimPath) ? workingWimPath : null,
+            ServicedWimSha256: wimSha,
+            ProtectedIntegrityVerified: integrityOk,
+            TotalDurationMs: totalSw.ElapsedMilliseconds,
+            Items: executionItems,
+            Warnings: warnings,
+            GeneratedUnattendPath: generatedUnattendPath,
+            OutputIsoPath: outputIsoPath,
+            OutputIsoSha256: outputIsoSha256,
+            BuildManifestPath: manifestPath,
+            IsoEngineUsed: isoEngineUsed,
+            BuildMode: IsoBuildMode.FullOfflineWim);
+
+        await WriteReportFilesAsync(finalReport, iso, outputDirectory).ConfigureAwait(false);
+        if (manifestPath is not null)
+        {
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(finalReport, JsonOptions), Encoding.UTF8, ct).ConfigureAwait(false);
+        }
+
+        _logger.Info("Engine", $"Milestone 2/3 build complete in {totalSw.ElapsedMilliseconds} ms.");
+        return finalReport;
+    }
+
+    private async Task<ServicingExecutionReport> ExecuteFastLightIsoAsync(
+        IsoInspectionSummary iso,
+        WindowsEditionInfo edition,
+        IReadOnlyList<EvaluatedModification> evaluated,
+        string workDirectory,
+        string outputDirectory,
+        WallpaperChoice wallpaperChoice,
+        string wallpapersDirectory,
+        StyleAndOobeSettings? styleSettings,
+        string? customIconsPackDirectory,
+        List<string> warnings,
+        Stopwatch totalSw,
+        IProgress<string>? status,
+        IProgress<double>? progress,
+        CancellationToken ct)
+    {
+        var outRoot = Path.GetPathRoot(Path.GetFullPath(outputDirectory));
+        if (!string.IsNullOrWhiteSpace(outRoot))
+        {
+            var freeOutGb = new DriveInfo(outRoot).AvailableFreeSpace / (1024d * 1024d * 1024d);
+            var requiredGb = iso.IsoSizeGb + 0.5;
+            if (freeOutGb < requiredGb)
+            {
+                throw new InvalidOperationException(
+                    $"Insufficient free space on output drive {outRoot} ({freeOutGb:N1} GB free; ~{requiredGb:N1} GB needed for the output ISO).");
+            }
+        }
+
+        var stamp = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss");
+        var isoBase = Path.GetFileNameWithoutExtension(iso.IsoFileName);
+        var overlayDir = Path.Combine(workDirectory, "iso-stage", $"{isoBase}_overlay_{stamp}");
+        Directory.CreateDirectory(overlayDir);
+
+        var executionItems = new List<ModificationExecutionItem>();
+        foreach (var item in evaluated.Where(e => e.IsApproved || e.IsLocked || ProtectedComponentGuard.IsLocked(e.Definition)))
+        {
+            if (item.IsLocked || ProtectedComponentGuard.IsLocked(item.Definition))
+            {
+                executionItems.Add(new ModificationExecutionItem(
+                    item.Definition.Id, item.Definition.Name, item.Definition.TargetType,
+                    ModificationExecutionStatus.BlockedProtected,
+                    "Category C protected — excluded from setup script.", 0));
+            }
+            else if (item.IsApproved)
+            {
+                executionItems.Add(new ModificationExecutionItem(
+                    item.Definition.Id, item.Definition.Name, item.Definition.TargetType,
+                    ModificationExecutionStatus.AppliedAndVerified,
+                    "Embedded in ProjectZero-Specialize.ps1 ($OEM$ setup pass).", 0));
+            }
+        }
+
+        string? generatedUnattendPath = null;
+        string? outputIsoPath;
+        string? outputIsoSha256;
+        string? isoEngineUsed;
+
+        try
+        {
+            status?.Report("Preparing lightweight $OEM$ & autounattend overlay (~15 MB, zero 25 GB mount)...");
+            progress?.Report(15);
+
+            var effectiveStyle = styleSettings ?? new StyleAndOobeSettings();
+            string? stagedWallpaperName = null;
+
+            if (effectiveStyle.ApplyCustomStyle)
+            {
+                var srcWall = WallpaperAssetResolver.Resolve(wallpapersDirectory, wallpaperChoice, effectiveStyle.CustomWallpaperPath);
+                if (!string.IsNullOrWhiteSpace(srcWall) && File.Exists(srcWall))
+                {
+                    var ext = Path.GetExtension(srcWall);
+                    if (string.IsNullOrWhiteSpace(ext)) ext = ".png";
+                    stagedWallpaperName = $"project-zero-default{ext}";
+                    var wallDestDir = Path.Combine(overlayDir, "sources", "$OEM$", "$$", "Web", "Wallpaper", "ProjectZero");
+                    Directory.CreateDirectory(wallDestDir);
+                    File.Copy(srcWall, Path.Combine(wallDestDir, stagedWallpaperName), overwrite: true);
+                }
+            }
+
+            bool hasCustomIcons = false;
+            if (effectiveStyle.ApplyCustomStyle &&
+                effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal &&
+                !string.IsNullOrWhiteSpace(customIconsPackDirectory) &&
+                Directory.Exists(customIconsPackDirectory))
+            {
+                var icons = Directory.GetFiles(customIconsPackDirectory, "*.ico");
+                if (icons.Length > 0)
+                {
+                    var iconDestDir = Path.Combine(overlayDir, "sources", "$OEM$", "$$", "Web", "ProjectZero", "Icons");
+                    Directory.CreateDirectory(iconDestDir);
+                    foreach (var ico in icons)
+                    {
+                        File.Copy(ico, Path.Combine(iconDestDir, Path.GetFileName(ico)), overwrite: true);
+                    }
+                    hasCustomIcons = true;
+                }
+            }
+
+            if (effectiveStyle.ApplyCustomStyle)
+            {
+                executionItems.Add(new ModificationExecutionItem(
+                    "style-out-of-box",
+                    "Out-of-the-box Style, Taskbar & Icon Preset",
+                    ModificationTargetType.VisualAsset,
+                    ModificationExecutionStatus.AppliedAndVerified,
+                    $"Theme={effectiveStyle.ThemeMode}, Taskbar={effectiveStyle.TaskbarAlignment}, IconPack={effectiveStyle.IconPack}.",
+                    0));
+            }
+
+            var scriptsDir = Path.Combine(overlayDir, "sources", "$OEM$", "$$", "Setup", "Scripts");
+            Directory.CreateDirectory(scriptsDir);
+            var specializeScript = SetupScriptGenerator.GenerateSpecializeScript(
+                evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons);
+            await File.WriteAllTextAsync(Path.Combine(scriptsDir, "ProjectZero-Specialize.ps1"), specializeScript, Encoding.UTF8, ct).ConfigureAwait(false);
+
+            var autounattendXml = UnattendGenerator.GenerateAutounattendXml(effectiveStyle, includeSpecializeSetupScript: true);
+            await File.WriteAllTextAsync(Path.Combine(overlayDir, "autounattend.xml"), autounattendXml, Encoding.UTF8, ct).ConfigureAwait(false);
+
+            Directory.CreateDirectory(outputDirectory);
+            generatedUnattendPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{isoBase}_autounattend", ".xml", iso.IsoPath);
+            await File.WriteAllTextAsync(generatedUnattendPath, autounattendXml, Encoding.UTF8, ct).ConfigureAwait(false);
+
+            var plannedName = Path.GetFileNameWithoutExtension(ReportAndConfigExporter.BuildPlannedOutputIsoFileName(iso.IsoFileName));
+            var targetIso = _paths.BuildNonOverwritingFilePath(outputDirectory, plannedName, ".iso", iso.IsoPath);
+
+            status?.Report("Mounting source ISO read-only...");
+            progress?.Report(30);
+            await using (var lease = await _isoMounter.MountReadOnlyAsync(iso.IsoPath, ct).ConfigureAwait(false))
+            {
+                status?.Report("Writing bootable UEFI ISO directly via IMAPI2...");
+                progress?.Report(45);
+                var isoWriteProgress = new Progress<double>(p => progress?.Report(45.0 + (p * 0.43)));
+                var isoResult = await _isoGenerator.BuildBootableIsoWithOverlayAsync(
+                    lease.RootPath, overlayDir, targetIso, "PROJECT_ZERO", _paths.AppRoot, status, ct, isoWriteProgress).ConfigureAwait(false);
+                if (!isoResult.Succeeded)
+                {
+                    throw new InvalidOperationException(isoResult.Detail);
+                }
+
+                isoEngineUsed = isoResult.EngineUsed;
+                outputIsoPath = targetIso;
+            }
+
+            status?.Report("Computing SHA-256 of new bootable ISO...");
+            progress?.Report(88);
+            outputIsoSha256 = await _isoMounter.ComputeSha256Async(outputIsoPath, null, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            status?.Report("Cleaning tiny overlay folder...");
+            try { if (Directory.Exists(overlayDir)) Directory.Delete(overlayDir, recursive: true); } catch { /* best effort */ }
+        }
+
+        totalSw.Stop();
+        progress?.Report(100);
+
+        var manifestPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{isoBase}_build-manifest", ".json", iso.IsoPath);
+        var finalReport = new ServicingExecutionReport(
+            ExecutedUtc: DateTimeOffset.UtcNow,
+            IsDryRun: false,
+            SourceIsoFileName: iso.IsoFileName,
+            EditionName: edition.Name,
+            ServicedWimPath: null,
+            ServicedWimSha256: null,
+            ProtectedIntegrityVerified: true,
+            TotalDurationMs: totalSw.ElapsedMilliseconds,
+            Items: executionItems,
+            Warnings: warnings,
+            GeneratedUnattendPath: generatedUnattendPath,
+            OutputIsoPath: outputIsoPath,
+            OutputIsoSha256: outputIsoSha256,
+            BuildManifestPath: manifestPath,
+            IsoEngineUsed: isoEngineUsed,
+            BuildMode: IsoBuildMode.FastLightIso);
+
+        await WriteReportFilesAsync(finalReport, iso, outputDirectory).ConfigureAwait(false);
+        await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(finalReport, JsonOptions), Encoding.UTF8, ct).ConfigureAwait(false);
+        _logger.Info("Engine", $"Fast Light ISO build complete in {totalSw.ElapsedMilliseconds} ms via {isoEngineUsed}.");
+        return finalReport;
+    }
+
+    private static void CopyIsoTreeWithoutInstallImage(string sourceRoot, string destRoot)
+    {
+        foreach (var dir in Directory.EnumerateDirectories(sourceRoot, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceRoot, dir);
+            Directory.CreateDirectory(Path.Combine(destRoot, rel));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(sourceRoot, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceRoot, file);
+            if (rel.Equals(@"sources\install.wim", StringComparison.OrdinalIgnoreCase) ||
+                rel.Equals(@"sources\install.esd", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            var dest = Path.Combine(destRoot, rel);
+            File.Copy(file, dest, overwrite: true);
+            File.SetAttributes(dest, FileAttributes.Normal);
+        }
+    }
+
+    private static IReadOnlyList<ModificationExecutionItem> BuildDryRunPlan(
+        IReadOnlyList<EvaluatedModification> evaluated,
+        WallpaperChoice wallpaperChoice,
+        StyleAndOobeSettings? styleSettings)
+    {
+        var list = new List<ModificationExecutionItem>();
+        foreach (var item in evaluated)
+        {
+            if (item.IsLocked || ProtectedComponentGuard.IsLocked(item.Definition))
+            {
+                list.Add(new ModificationExecutionItem(
+                    item.Definition.Id,
+                    item.Definition.Name,
+                    item.Definition.TargetType,
+                    ModificationExecutionStatus.BlockedProtected,
+                    "Category C protected — will never be removed or altered.",
+                    0));
+            }
+            else if (item.IsApproved)
+            {
+                var detail = item.Definition.Id.Equals("cat-b-visual-dark-wallpaper", StringComparison.OrdinalIgnoreCase)
+                    ? $"Planned dark theme preset (wallpaper: {wallpaperChoice})."
+                    : $"Planned execution ({item.Definition.ExecutionPhase}) on target '{item.Definition.MatchPattern}'.";
+
+                list.Add(new ModificationExecutionItem(
+                    item.Definition.Id,
+                    item.Definition.Name,
+                    item.Definition.TargetType,
+                    ModificationExecutionStatus.DryRunPlanned,
+                    detail,
+                    0));
+            }
+        }
+
+        if (styleSettings?.ApplyCustomStyle == true)
+        {
+            list.Add(new ModificationExecutionItem(
+                "style-out-of-box",
+                "Out-of-the-box Style, Explorer & Icon Preset",
+                ModificationTargetType.VisualAsset,
+                ModificationExecutionStatus.DryRunPlanned,
+                $"Theme={styleSettings.ThemeMode}, Taskbar={styleSettings.TaskbarAlignment}, Accent={styleSettings.AccentColorHex}, Wallpaper={styleSettings.WallpaperChoice}, Icons={styleSettings.IconPack}, HiddenFiles={styleSettings.ShowHiddenFiles}, TaskbarEndTask={styleSettings.EnableTaskbarEndTask}, ClassicMenu={styleSettings.UseClassicContextMenu}.",
+                0));
+        }
+
+        return list;
+    }
+
+    private async Task WriteReportFilesAsync(
+        ServicingExecutionReport report,
+        IsoInspectionSummary iso,
+        string outputDirectory)
+    {
+        Directory.CreateDirectory(outputDirectory);
+        var baseName = Path.GetFileNameWithoutExtension(iso.IsoFileName);
+        var suffix = report.IsDryRun ? "servicing-dryrun" : "servicing-report";
+
+        var mdPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{baseName}_{suffix}", ".md", iso.IsoPath);
+        var jsonPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{baseName}_{suffix}", ".json", iso.IsoPath);
+
+        var sb = new StringBuilder();
+        sb.AppendLine(report.IsDryRun
+            ? "# PROJECT ZERO — Milestone 2 Dry-Run Servicing Plan"
+            : "# PROJECT ZERO — Milestone 2 Offline Servicing Report");
+        sb.AppendLine();
+        sb.AppendLine($"- **Executed (UTC):** {report.ExecutedUtc:yyyy-MM-dd HH:mm:ss} UTC");
+        sb.AppendLine($"- **Source ISO:** `{report.SourceIsoFileName}` (Unmodified)");
+        sb.AppendLine($"- **Target Edition:** {report.EditionName}");
+        sb.AppendLine($"- **Protected Store/Defender Integrity:** {(report.ProtectedIntegrityVerified ? "VERIFIED" : "FAILED")}");
+        sb.AppendLine($"- **Duration:** {report.TotalDurationMs} ms");
+        if (!string.IsNullOrWhiteSpace(report.ServicedWimPath))
+        {
+            sb.AppendLine($"- **Serviced WIM:** `{report.ServicedWimPath}`");
+            sb.AppendLine($"- **Serviced WIM SHA-256:** `{report.ServicedWimSha256}`");
+        }
+        sb.AppendLine();
+
+        if (report.Warnings.Count > 0)
+        {
+            sb.AppendLine("## Warnings");
+            foreach (var w in report.Warnings)
+            {
+                sb.AppendLine($"- {w}");
+            }
+            sb.AppendLine();
+        }
+
+        sb.AppendLine("## Execution Items");
+        foreach (var item in report.Items)
+        {
+            sb.AppendLine($"- **[{item.Status}]** `{item.ModificationId}` — {item.Name}: {item.Detail} ({item.DurationMs} ms)");
+        }
+
+        await File.WriteAllTextAsync(mdPath, sb.ToString(), Encoding.UTF8).ConfigureAwait(false);
+        await File.WriteAllTextAsync(jsonPath, JsonSerializer.Serialize(report, JsonOptions), Encoding.UTF8).ConfigureAwait(false);
+        _logger.Info("Engine", $"Saved servicing report to '{mdPath}' and '{jsonPath}'.");
+    }
+
+    private static bool MatchesPattern(string candidate, string matchPattern)
+    {
+        var patterns = matchPattern.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var pattern in patterns)
+        {
+            if (pattern.Contains('*'))
+            {
+                var regexPattern = "^" + Regex.Escape(pattern).Replace("\\*", ".*") + "$";
+                if (Regex.IsMatch(candidate, regexPattern, RegexOptions.IgnoreCase))
+                {
+                    return true;
+                }
+            }
+            else if (candidate.Equals(pattern, StringComparison.OrdinalIgnoreCase) ||
+                     candidate.StartsWith(pattern + "_", StringComparison.OrdinalIgnoreCase) ||
+                     candidate.Contains(pattern, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}

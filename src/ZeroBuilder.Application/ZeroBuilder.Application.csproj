@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>ZeroBuilder.Application</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ZeroBuilder.Core\ZeroBuilder.Core.csproj" />
+    <ProjectReference Include="..\ZeroBuilder.Infrastructure\ZeroBuilder.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

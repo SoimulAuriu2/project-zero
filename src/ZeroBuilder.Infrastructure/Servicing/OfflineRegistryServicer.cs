@@ -1,0 +1,467 @@
+using System.Diagnostics;
+using System.Globalization;
+using ZeroBuilder.Core.Models;
+using ZeroBuilder.Infrastructure.Logging;
+using ZeroBuilder.Infrastructure.Paths;
+
+namespace ZeroBuilder.Infrastructure.Servicing;
+
+/// <summary>
+/// Safely loads offline Windows registry hives from a mounted WIM, writes strictly allowlisted
+/// Microsoft policy and out-of-the-box style keys, verifies each write, and guarantees hive unload.
+/// </summary>
+public sealed class OfflineRegistryServicer
+{
+    private const string RegExe = @"C:\Windows\System32\reg.exe";
+    private const string SoftwareMountKey = @"HKLM\PZ_OFFLINE_SOFTWARE";
+    private const string DefaultUserMountKey = @"HKLM\PZ_OFFLINE_DEFAULT";
+
+    private readonly StructuredLogger _logger;
+
+    public OfflineRegistryServicer(StructuredLogger logger)
+    {
+        _logger = logger;
+    }
+
+    public static bool IsSupportedOfflineModification(string modificationId) =>
+        modificationId is "cat-b-privacy-diag-required"
+            or "cat-b-privacy-advertising-id"
+            or "cat-b-privacy-consumer-features"
+            or "cat-b-perm-location"
+            or "cat-b-perm-camera"
+            or "cat-b-perm-microphone"
+            or "cat-b-privacy-bg-apps"
+            or "cat-b-privacy-activity-history"
+            or "cat-b-privacy-copilot-policy"
+            or "cat-b-privacy-widgets-policy"
+            or "cat-b-gaming-disable-gamedvr"
+            or "cat-b-privacy-start-websearch"
+            or "cat-b-privacy-lockscreen-tips"
+            or "cat-b-privacy-delivery-opt"
+            or "cat-b-privacy-remote-assist"
+            or "cat-b-visual-dark-wallpaper";
+
+    public async Task<(bool Succeeded, string Detail)> ApplyPoliciesAsync(
+        string mountDir,
+        IReadOnlyList<string> modificationIds,
+        WallpaperChoice wallpaperChoice,
+        string wallpapersDirectory,
+        CancellationToken ct)
+    {
+        var ids = modificationIds.Where(IsSupportedOfflineModification).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (ids.Count == 0)
+        {
+            return (true, "No offline registry or visual asset changes requested.");
+        }
+
+        var needsSoftwareHive = ids.Any(id => !id.Equals("cat-b-visual-dark-wallpaper", StringComparison.OrdinalIgnoreCase));
+        var needsDefaultUserHive = ids.Contains("cat-b-visual-dark-wallpaper", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-gaming-disable-gamedvr", StringComparer.OrdinalIgnoreCase);
+
+        var appliedDetails = new List<string>();
+
+        if (needsSoftwareHive)
+        {
+            var softwareHive = Path.Combine(mountDir, "Windows", "System32", "config", "SOFTWARE");
+            await WithLoadedHiveAsync(SoftwareMountKey, softwareHive, async () =>
+            {
+                foreach (var id in ids)
+                {
+                    switch (id)
+                    {
+                        case "cat-b-privacy-diag-required":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1, ct).ConfigureAwait(false);
+                            appliedDetails.Add("AllowTelemetry=1");
+                            break;
+
+                        case "cat-b-privacy-advertising-id":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\AdvertisingInfo", "DisabledByGroupPolicy", 1, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\CloudContent", "DisableTailoredExperiencesWithDiagnosticData", 1, ct).ConfigureAwait(false);
+                            appliedDetails.Add("AdvertisingInfo=Disabled");
+                            break;
+
+                        case "cat-b-privacy-consumer-features":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\CloudContent", "DisableWindowsConsumerFeatures", 1, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\CloudContent", "DisableSoftLanding", 1, ct).ConfigureAwait(false);
+                            appliedDetails.Add("ConsumerFeatures=Disabled");
+                            break;
+
+                        case "cat-b-perm-location":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\LocationAndSensors", "DisableLocation", 1, ct).ConfigureAwait(false);
+                            appliedDetails.Add("DisableLocation=1");
+                            break;
+
+                        case "cat-b-perm-camera":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessCamera", 2, ct).ConfigureAwait(false);
+                            appliedDetails.Add("LetAppsAccessCamera=2");
+                            break;
+
+                        case "cat-b-perm-microphone":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessMicrophone", 2, ct).ConfigureAwait(false);
+                            appliedDetails.Add("LetAppsAccessMicrophone=2");
+                            break;
+
+                        case "cat-b-privacy-bg-apps":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\AppPrivacy", "LetAppsRunInBackground", 2, ct).ConfigureAwait(false);
+                            appliedDetails.Add("LetAppsRunInBackground=2");
+                            break;
+
+                        case "cat-b-privacy-activity-history":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\System", "EnableActivityFeed", 0, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\System", "PublishUserActivities", 0, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\System", "UploadUserActivities", 0, ct).ConfigureAwait(false);
+                            appliedDetails.Add("ActivityHistory=Disabled");
+                            break;
+
+                        case "cat-b-privacy-copilot-policy":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, ct).ConfigureAwait(false);
+                            appliedDetails.Add("TurnOffWindowsCopilot=1");
+                            break;
+
+                        case "cat-b-privacy-widgets-policy":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, ct).ConfigureAwait(false);
+                            appliedDetails.Add("AllowNewsAndInterests=0");
+                            break;
+
+                        case "cat-b-gaming-disable-gamedvr":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR", 0, ct).ConfigureAwait(false);
+                            appliedDetails.Add("AllowGameDVR=0");
+                            break;
+
+                        case "cat-b-privacy-start-websearch":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, ct).ConfigureAwait(false);
+                            appliedDetails.Add("DisableSearchBoxSuggestions=1");
+                            break;
+
+                        case "cat-b-privacy-lockscreen-tips":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\CloudContent", "DisableWindowsSpotlightFeatures", 1, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\CloudContent", "DisableThirdPartySuggestions", 1, ct).ConfigureAwait(false);
+                            appliedDetails.Add("LockScreenTips=Disabled");
+                            break;
+
+                        case "cat-b-privacy-delivery-opt":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", 1, ct).ConfigureAwait(false);
+                            appliedDetails.Add("DODownloadMode=1");
+                            break;
+
+                        case "cat-b-privacy-remote-assist":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows NT\Terminal Services", "fAllowToGetHelp", 0, ct).ConfigureAwait(false);
+                            appliedDetails.Add("fAllowToGetHelp=0");
+                            break;
+                    }
+                }
+            }).ConfigureAwait(false);
+        }
+
+        if (needsDefaultUserHive)
+        {
+            var defaultHive = Path.Combine(mountDir, "Users", "Default", "NTUSER.DAT");
+            await WithLoadedHiveAsync(DefaultUserMountKey, defaultHive, async () =>
+            {
+                if (ids.Contains("cat-b-visual-dark-wallpaper", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0, ct).ConfigureAwait(false);
+                    appliedDetails.Add("DefaultDarkTheme=Enabled");
+
+                    var wallRes = ApplyWallpaperFile(mountDir, wallpaperChoice, null, wallpapersDirectory);
+                    if (wallRes is { } w)
+                    {
+                        await SetStringAndVerifyAsync($@"{DefaultUserMountKey}\Control Panel\Desktop", "WallPaper", w.InstalledWindowsPath, ct).ConfigureAwait(false);
+                        appliedDetails.Add($"Wallpaper={w.SourceName}");
+                    }
+                }
+
+                if (ids.Contains("cat-b-gaming-disable-gamedvr", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\System\GameConfigStore", "GameDVR_Enabled", 0, ct).ConfigureAwait(false);
+                    appliedDetails.Add("GameDVR_Enabled=0");
+                }
+            }).ConfigureAwait(false);
+        }
+
+        return (true, string.Join("; ", appliedDetails));
+    }
+
+    public async Task<string> ApplyStyleSettingsAsync(
+        string mountDir,
+        StyleAndOobeSettings style,
+        string wallpapersDirectory,
+        CancellationToken ct,
+        string? customIconsPackDirectory = null)
+    {
+        if (!style.ApplyCustomStyle)
+        {
+            return "Out-of-the-box style customization disabled.";
+        }
+
+        var defaultHive = Path.Combine(mountDir, "Users", "Default", "NTUSER.DAT");
+        var details = new List<string>();
+
+        await WithLoadedHiveAsync(DefaultUserMountKey, defaultHive, async () =>
+        {
+            var isLight = style.ThemeMode == ThemeModeChoice.Light ? 1 : 0;
+            await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", isLight, ct).ConfigureAwait(false);
+            await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", isLight, ct).ConfigureAwait(false);
+            details.Add($"Theme={style.ThemeMode}");
+
+            var alignVal = style.TaskbarAlignment == TaskbarAlignmentChoice.Left ? 0 : 1;
+            var advKey = $@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+            await SetDwordAndVerifyAsync(advKey, "TaskbarAl", alignVal, ct).ConfigureAwait(false);
+            await SetDwordAndVerifyAsync(advKey, "ShowTaskViewButton", style.HideTaskViewButton ? 0 : 1, ct).ConfigureAwait(false);
+            await SetDwordAndVerifyAsync(advKey, "TaskbarDa", style.HideWidgetsButton ? 0 : 1, ct).ConfigureAwait(false);
+            await SetDwordAndVerifyAsync(advKey, "TaskbarMn", style.HideChatButton ? 0 : 1, ct).ConfigureAwait(false);
+            await SetDwordAndVerifyAsync(advKey, "HideFileExt", style.ShowFileExtensions ? 0 : 1, ct).ConfigureAwait(false);
+            await SetDwordAndVerifyAsync(advKey, "Hidden", style.ShowHiddenFiles ? 1 : 2, ct).ConfigureAwait(false);
+            await SetDwordAndVerifyAsync(advKey, "LaunchTo", style.OpenExplorerToThisPc ? 1 : 2, ct).ConfigureAwait(false);
+            await SetDwordAndVerifyAsync(advKey, "UseCompactMode", style.UseCompactExplorerView ? 1 : 0, ct).ConfigureAwait(false);
+            await SetDwordAndVerifyAsync($@"{advKey}\TaskbarDeveloperSettings", "TaskbarEndTask", style.EnableTaskbarEndTask ? 1 : 0, ct).ConfigureAwait(false);
+            await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", style.HideTaskbarSearch ? 0 : 1, ct).ConfigureAwait(false);
+            details.Add($"Taskbar={style.TaskbarAlignment}");
+
+            if (style.UseClassicContextMenu)
+            {
+                await SetStringAndVerifyAsync(
+                    $@"{DefaultUserMountKey}\Software\Classes\CLSID\{{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}}\InprocServer32",
+                    string.Empty,
+                    string.Empty,
+                    ct).ConfigureAwait(false);
+                details.Add("ClassicContextMenu=Enabled");
+            }
+
+            if (TryHexToAbgrDword(style.AccentColorHex, out var abgr))
+            {
+                await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\DWM", "AccentColor", abgr, ct).ConfigureAwait(false);
+                await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\DWM", "ColorizationColor", abgr, ct).ConfigureAwait(false);
+                await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentColorMenu", abgr, ct).ConfigureAwait(false);
+                details.Add($"Accent={style.AccentColorHex}");
+            }
+
+            var wallRes = ApplyWallpaperFile(mountDir, style.WallpaperChoice, style.CustomWallpaperPath, wallpapersDirectory);
+            if (wallRes is { } w)
+            {
+                await SetStringAndVerifyAsync($@"{DefaultUserMountKey}\Control Panel\Desktop", "WallPaper", w.InstalledWindowsPath, ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{DefaultUserMountKey}\Control Panel\Desktop", "WallpaperStyle", "10", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{DefaultUserMountKey}\Control Panel\Desktop", "TileWallpaper", "0", ct).ConfigureAwait(false);
+                details.Add($"Wallpaper={w.SourceName}");
+            }
+
+            if (style.IconPack == SystemIconPackChoice.ProjectZeroMinimal &&
+                !string.IsNullOrWhiteSpace(customIconsPackDirectory) &&
+                Directory.Exists(customIconsPackDirectory))
+            {
+                var iconsDest = Path.Combine(mountDir, "Windows", "Web", "ProjectZero", "Icons");
+                Directory.CreateDirectory(iconsDest);
+                foreach (var ico in Directory.GetFiles(customIconsPackDirectory, "*.ico"))
+                {
+                    File.Copy(ico, Path.Combine(iconsDest, Path.GetFileName(ico)), overwrite: true);
+                }
+
+                const string winIconsRoot = @"C:\Windows\Web\ProjectZero\Icons";
+                var clsidRoot = $@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID";
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{20D04FE0-3AEA-1069-A2D8-08002B30309D}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\this-pc.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{59031A47-3F72-44A7-89C5-5595FE6B30EE}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\user-folder.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\network.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\recycle-empty.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "empty", $@"{winIconsRoot}\recycle-empty.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "full", $@"{winIconsRoot}\recycle-full.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\control-panel.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-desktop.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{d3162b92-9365-467a-956b-92703aca08af}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-documents.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{088e3905-0323-4b02-9826-5d99428e115f}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-downloads.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{24ad3ad4-a569-4530-98e1-ab02f941dfa4}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-pictures.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-music.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-videos.ico,0", ct).ConfigureAwait(false);
+                details.Add("IconPack=ProjectZeroFluidBlue(28)");
+            }
+        }).ConfigureAwait(false);
+
+        if (style.IconPack == SystemIconPackChoice.ProjectZeroMinimal &&
+            !string.IsNullOrWhiteSpace(customIconsPackDirectory) &&
+            Directory.Exists(customIconsPackDirectory))
+        {
+            var softwareHive = Path.Combine(mountDir, "Windows", "System32", "config", "SOFTWARE");
+            await WithLoadedHiveAsync(SoftwareMountKey, softwareHive, async () =>
+            {
+                const string shellIcons = $@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons";
+                const string winIconsRoot = @"C:\Windows\Web\ProjectZero\Icons";
+                await SetStringAndVerifyAsync(shellIcons, "0", $@"{winIconsRoot}\file-generic.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "1", $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "2", $@"{winIconsRoot}\app-default.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "3", $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "4", $@"{winIconsRoot}\folder-open.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "7", $@"{winIconsRoot}\drive-usb.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "8", $@"{winIconsRoot}\drive-fixed.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "9", $@"{winIconsRoot}\drive-network.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "10", $@"{winIconsRoot}\drive-network.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "11", $@"{winIconsRoot}\drive-optical.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "15", $@"{winIconsRoot}\drive-network.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "17", $@"{winIconsRoot}\this-pc.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "18", $@"{winIconsRoot}\network.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "31", $@"{winIconsRoot}\recycle-empty.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "32", $@"{winIconsRoot}\recycle-full.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "107", $@"{winIconsRoot}\drive-os.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync(shellIcons, "179", $@"{winIconsRoot}\folder-favorites.ico,0", ct).ConfigureAwait(false);
+
+                // Safe common file type ProgID DefaultIcon overrides
+                var classes = $@"{SoftwareMountKey}\Classes";
+                await SetStringAndVerifyAsync($@"{classes}\txtfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{classes}\inifile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{classes}\CompressedFolder\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-archive.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{classes}\batfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{classes}\cmdfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{classes}\jpegfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{classes}\pngfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.MP3\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-audio.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{classes}\SoundRec\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-audio.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.MP4\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-video.ico,0", ct).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+
+        return string.Join("; ", details);
+    }
+
+    public static bool TryHexToAbgrDword(string? hex, out int abgr)
+    {
+        abgr = 0;
+        if (string.IsNullOrWhiteSpace(hex) || hex.Equals("Default", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var clean = hex.Trim().TrimStart('#');
+        if (clean.Length != 6 ||
+            !byte.TryParse(clean[..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var r) ||
+            !byte.TryParse(clean[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var g) ||
+            !byte.TryParse(clean[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b))
+        {
+            return false;
+        }
+
+        uint val = (0xFFu << 24) | ((uint)b << 16) | ((uint)g << 8) | r;
+        abgr = unchecked((int)val);
+        return true;
+    }
+
+    private static (string InstalledWindowsPath, string SourceName)? ApplyWallpaperFile(
+        string mountDir,
+        WallpaperChoice choice,
+        string? customPath,
+        string wallpapersDirectory)
+    {
+        var src = WallpaperAssetResolver.Resolve(wallpapersDirectory, choice, customPath);
+
+        if (string.IsNullOrWhiteSpace(src) || !File.Exists(src))
+        {
+            return null;
+        }
+
+        var ext = Path.GetExtension(src);
+        if (string.IsNullOrWhiteSpace(ext)) ext = ".jpg";
+        var fileName = $"project-zero-default{ext}";
+        var destDir = Path.Combine(mountDir, "Windows", "Web", "Wallpaper", "ProjectZero");
+        Directory.CreateDirectory(destDir);
+        File.Copy(src, Path.Combine(destDir, fileName), overwrite: true);
+
+        return ($@"C:\Windows\Web\Wallpaper\ProjectZero\{fileName}", Path.GetFileName(src));
+    }
+
+    private async Task WithLoadedHiveAsync(string mountKey, string hiveFilePath, Func<Task> action)
+    {
+        if (!File.Exists(hiveFilePath))
+        {
+            throw new FileNotFoundException($"Offline registry hive not found at '{hiveFilePath}'.", hiveFilePath);
+        }
+
+        _logger.Info("Registry", $"Loading offline hive '{hiveFilePath}' at {mountKey}...");
+        var load = await RunRegAsync($"load {mountKey} \"{hiveFilePath}\"", CancellationToken.None).ConfigureAwait(false);
+        if (load.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Failed to load hive '{hiveFilePath}': {load.StdErr} {load.StdOut}".Trim());
+        }
+
+        try
+        {
+            await action().ConfigureAwait(false);
+        }
+        finally
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+
+            for (var attempt = 1; attempt <= 3; attempt++)
+            {
+                var unload = await RunRegAsync($"unload {mountKey}", CancellationToken.None).ConfigureAwait(false);
+                if (unload.ExitCode == 0)
+                {
+                    _logger.Info("Registry", $"Unloaded offline hive {mountKey}.");
+                    break;
+                }
+
+                if (attempt == 3)
+                {
+                    _logger.Error("Registry", $"Could not unload hive {mountKey}: {unload.StdErr}");
+                }
+                else
+                {
+                    await Task.Delay(300).ConfigureAwait(false);
+                }
+            }
+        }
+    }
+
+    private async Task SetDwordAndVerifyAsync(string keyPath, string valueName, int data, CancellationToken ct)
+    {
+        var hexValue = $"0x{unchecked((uint)data):x}";
+        var add = await RunRegAsync($"add \"{keyPath}\" /v \"{valueName}\" /t REG_DWORD /d {hexValue} /f", ct).ConfigureAwait(false);
+        if (add.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"reg add failed for {keyPath}\\{valueName}: {add.StdErr}");
+        }
+
+        var query = await RunRegAsync($"query \"{keyPath}\" /v \"{valueName}\"", ct).ConfigureAwait(false);
+        if (query.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Verification reg query failed for {keyPath}\\{valueName}.");
+        }
+    }
+
+    private async Task SetStringAndVerifyAsync(string keyPath, string valueName, string data, CancellationToken ct)
+    {
+        var valArg = string.IsNullOrEmpty(valueName) ? "/ve" : $"/v \"{valueName}\"";
+        var add = await RunRegAsync($"add \"{keyPath}\" {valArg} /t REG_SZ /d \"{data}\" /f", ct).ConfigureAwait(false);
+        if (add.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"reg add failed for {keyPath}\\{valueName}: {add.StdErr}");
+        }
+
+        var query = await RunRegAsync($"query \"{keyPath}\" {valArg}", ct).ConfigureAwait(false);
+        if (query.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Verification reg query failed for {keyPath}\\{valueName}.");
+        }
+    }
+
+    private static async Task<(int ExitCode, string StdOut, string StdErr)> RunRegAsync(string arguments, CancellationToken ct)
+    {
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = RegExe,
+                Arguments = arguments,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            }
+        };
+
+        process.Start();
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = process.StandardError.ReadToEndAsync(ct);
+        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+
+        return (process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));
+    }
+}

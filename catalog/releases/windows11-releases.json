@@ -1,0 +1,35 @@
+{
+  "catalogVersion": "1.0.0",
+  "lastVerifiedDate": "2026-12-12",
+  "officialReferenceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+  "releases": [
+    {
+      "displayVersion": "23H2",
+      "osBuild": 22631,
+      "servicingStatus": "EndOfServicingPro",
+      "isSupportedForPro": false,
+      "notes": "Windows 11 23H2 Home/Pro reached end of servicing. Upgrade to a currently supported release before building."
+    },
+    {
+      "displayVersion": "24H2",
+      "osBuild": 26100,
+      "servicingStatus": "Supported",
+      "isSupportedForPro": true,
+      "notes": "Windows 11 24H2 (LTSC / General Availability channel). Verify latest monthly cumulative update before final ISO build."
+    },
+    {
+      "displayVersion": "25H2",
+      "osBuild": 26200,
+      "servicingStatus": "Supported",
+      "isSupportedForPro": true,
+      "notes": "Windows 11 25H2 General Availability release. Verify servicing status on Microsoft Learn before final ISO build."
+    },
+    {
+      "displayVersion": "26H2",
+      "osBuild": 26300,
+      "servicingStatus": "Supported",
+      "isSupportedForPro": true,
+      "notes": "Windows 11 26H2 General Availability release. Verify latest cumulative update and servicing end dates on Microsoft Learn."
+    }
+  ]
+}

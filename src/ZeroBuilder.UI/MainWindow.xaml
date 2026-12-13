@@ -1,0 +1,1283 @@
+<Window x:Class="ZeroBuilder.UI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Project Zero — Zero Builder"
+        Icon="pack://application:,,,/Assets/zero-builder.ico"
+        Width="1240"
+        Height="800"
+        MinWidth="960"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        AllowDrop="True"
+        Drop="Window_Drop"
+        DragOver="Window_DragOver"
+        DragLeave="Window_DragLeave">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="42"
+                            CornerRadius="10"
+                            GlassFrameThickness="0"
+                            ResizeBorderThickness="6"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Border x:Name="RootFrame"
+            Background="{StaticResource CanvasBrush}"
+            BorderBrush="{StaticResource BorderHairlineBrush}"
+            BorderThickness="1"
+            TextElement.Foreground="{StaticResource InkPrimaryBrush}"
+            TextElement.FontFamily="Segoe UI Variable Display, Segoe UI"
+            TextElement.FontSize="13.5">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="42" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="34" />
+            </Grid.RowDefinitions>
+
+            <!-- Custom Dark Titlebar -->
+            <Border Grid.Row="0"
+                    Background="{StaticResource SidebarBrush}"
+                    BorderBrush="{StaticResource BorderHairlineBrush}"
+                    BorderThickness="0,0,0,1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Brand Mark -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <Grid Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <Rectangle Width="13" Height="16" RadiusX="6" RadiusY="6" Stroke="{StaticResource InkPrimaryBrush}" StrokeThickness="1.8" />
+                            <Line X1="4" Y1="14" X2="14" Y2="4" Stroke="{StaticResource SidebarBrush}" StrokeThickness="3.2" />
+                            <Line X1="4.5" Y1="13.5" X2="13.5" Y2="4.5" Stroke="{StaticResource SapphireBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Grid>
+                        <TextBlock Text="Project Zero" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="Zero Builder" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Right Chrome Controls -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
+                        <Button shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                Command="{Binding RestartAsAdminCommand}"
+                                Visibility="{Binding ShowRestartAsAdminButton, Converter={StaticResource BoolToVis}}"
+                                Background="{StaticResource AmberTintBrush}"
+                                BorderBrush="#4A3916"
+                                BorderThickness="1"
+                                Padding="10,4"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                Cursor="Hand"
+                                ToolTip="Restart elevated to enable DISM image inspection">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Fill="{StaticResource AmberBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Run as Administrator" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Border Visibility="{Binding IsElevated, Converter={StaticResource BoolToVis}}"
+                                Background="{StaticResource EmeraldTintBrush}"
+                                BorderBrush="#1C4234"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,4"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Fill="{StaticResource EmeraldBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Administrator" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource EmeraldBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Button shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                Style="{StaticResource CaptionButtonStyle}"
+                                Click="MinimizeButton_Click"
+                                ToolTip="Minimize">
+                            <Path Data="M 0,5 L 10,5"
+                                  Width="10" Height="10"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.1"
+                                  SnapsToDevicePixels="True" />
+                        </Button>
+                        <Button shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                Style="{StaticResource CaptionButtonStyle}"
+                                Click="MaximizeButton_Click"
+                                ToolTip="Maximize / Restore">
+                            <Grid Width="10" Height="10">
+                                <Rectangle x:Name="MaximizeGlyph"
+                                           Width="10" Height="10" RadiusX="1.2" RadiusY="1.2"
+                                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                           StrokeThickness="1.1"
+                                           SnapsToDevicePixels="True" />
+                                <Path x:Name="RestoreGlyph"
+                                      Data="M 2,2.5 L 2,0.5 L 9.5,0.5 L 9.5,8 L 7.5,8 M 0.5,2.5 L 7.5,2.5 L 7.5,9.5 L 0.5,9.5 Z"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.1"
+                                      SnapsToDevicePixels="True"
+                                      Visibility="Collapsed" />
+                            </Grid>
+                        </Button>
+                        <Button shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                Style="{StaticResource CloseCaptionButtonStyle}"
+                                Click="CloseButton_Click"
+                                ToolTip="Close">
+                            <Path Data="M 0.5,0.5 L 9.5,9.5 M 9.5,0.5 L 0.5,9.5"
+                                  Width="10" Height="10"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.15"
+                                  SnapsToDevicePixels="True" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Body: Sidebar + Main Canvas -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Slim Navigation Rail -->
+                <Border Grid.Column="0"
+                        Background="{StaticResource SidebarBrush}"
+                        BorderBrush="{StaticResource BorderHairlineBrush}"
+                        BorderThickness="0,0,1,0"
+                        Padding="12,20">
+                    <DockPanel LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Top">
+                            <TextBlock Text="Build steps"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource InkMutedBrush}"
+                                       Margin="12,0,0,8" />
+
+                            <RadioButton Style="{StaticResource SidebarNavRadioStyle}"
+                                         IsChecked="{Binding SelectedNavIndex, Converter={StaticResource IndexEquals}, ConverterParameter=0}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="1" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Width="18" VerticalAlignment="Center" />
+                                    <TextBlock Text="Source ISO" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton Style="{StaticResource SidebarNavRadioStyle}"
+                                         IsChecked="{Binding SelectedNavIndex, Converter={StaticResource IndexEquals}, ConverterParameter=1}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="2" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Width="18" VerticalAlignment="Center" />
+                                    <TextBlock Text="Apps" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton Style="{StaticResource SidebarNavRadioStyle}"
+                                         IsChecked="{Binding SelectedNavIndex, Converter={StaticResource IndexEquals}, ConverterParameter=2}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="3" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Width="18" VerticalAlignment="Center" />
+                                    <TextBlock Text="Privacy &amp; features" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton Style="{StaticResource SidebarNavRadioStyle}"
+                                         IsChecked="{Binding SelectedNavIndex, Converter={StaticResource IndexEquals}, ConverterParameter=3}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="4" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Width="18" VerticalAlignment="Center" />
+                                    <TextBlock Text="Style &amp; account" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton Style="{StaticResource SidebarNavRadioStyle}"
+                                         IsChecked="{Binding SelectedNavIndex, Converter={StaticResource IndexEquals}, ConverterParameter=4}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="5" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Width="18" VerticalAlignment="Center" />
+                                    <TextBlock Text="Review &amp; build" />
+                                </StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+
+                        <StackPanel DockPanel.Dock="Bottom">
+                            <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="10,0,10,12" />
+                            <TextBlock Text="Tools"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource InkMutedBrush}"
+                                       Margin="12,0,0,6" />
+                            <RadioButton Style="{StaticResource SidebarNavRadioStyle}"
+                                         Content="Image inventory"
+                                         IsChecked="{Binding SelectedNavIndex, Converter={StaticResource IndexEquals}, ConverterParameter=5}" />
+                            <RadioButton Style="{StaticResource SidebarNavRadioStyle}"
+                                         Content="Settings &amp; logs"
+                                         IsChecked="{Binding SelectedNavIndex, Converter={StaticResource IndexEquals}, ConverterParameter=6}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Main Workspace Canvas -->
+                <Grid Grid.Column="1">
+
+                    <!-- VIEW 0: SOURCE ISO -->
+                    <ScrollViewer x:Name="View0Panel"
+                                  Visibility="{Binding SelectedNavIndex, Converter={StaticResource IndexToVis}, ConverterParameter=0}"
+                                  VerticalScrollBarVisibility="Auto">
+                        <Grid Margin="40,32" MaxWidth="780" HorizontalAlignment="Stretch">
+
+                            <!-- Empty Hero Drop Zone -->
+                            <StackPanel Visibility="{Binding IsEmptyIsoState, Converter={StaticResource BoolToVis}}"
+                                        VerticalAlignment="Center"
+                                        HorizontalAlignment="Center"
+                                        Width="620"
+                                        Margin="0,44,0,0">
+                                <Border x:Name="DropZoneBorder"
+                                        Background="{StaticResource HeroSurfaceBrush}"
+                                        BorderBrush="{StaticResource HeroBorderBrush}"
+                                        BorderThickness="1.25"
+                                        CornerRadius="16"
+                                        Padding="44,50">
+                                    <StackPanel HorizontalAlignment="Center" MaxWidth="460">
+                                        <Border Width="54" Height="54"
+                                                CornerRadius="16"
+                                                Background="{StaticResource ElevatedBrush}"
+                                                BorderBrush="{StaticResource BorderStrongBrush}"
+                                                BorderThickness="1"
+                                                HorizontalAlignment="Center"
+                                                Margin="0,0,0,22">
+                                            <Grid Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Rectangle Width="18" Height="22" RadiusX="8.5" RadiusY="8.5" Stroke="{StaticResource InkPrimaryBrush}" StrokeThickness="2.4" />
+                                                <Line X1="6" Y1="20" X2="20" Y2="6" Stroke="{StaticResource ElevatedBrush}" StrokeThickness="4.2" />
+                                                <Line X1="7" Y1="19" X2="19" Y2="7" Stroke="{StaticResource SapphireBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                            </Grid>
+                                        </Border>
+
+                                        <TextBlock Text="Select a Windows 11 ISO"
+                                                   FontSize="27"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource InkPrimaryBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   TextAlignment="Center" />
+                                        <TextBlock Text="Drop an official Microsoft Windows 11 ISO file here, or browse your computer. Your original ISO is never modified."
+                                                   Style="{StaticResource PageSubtitleStyle}"
+                                                   TextWrapping="Wrap"
+                                                   TextAlignment="Center"
+                                                   LineHeight="21"
+                                                   Margin="0,10,0,28" />
+
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Button Style="{StaticResource PrimaryButtonStyle}"
+                                                    Content="Browse for ISO"
+                                                    Command="{Binding BrowseIsoCommand}"
+                                                    Padding="24,11" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Clean Capability Strip -->
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
+                                    <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,0,8,0">
+                                        <TextBlock Text="Read-only source" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" />
+                                    </Border>
+                                    <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,0,8,0">
+                                        <TextBlock Text="Offline DISM servicing" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" />
+                                    </Border>
+                                    <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,5">
+                                        <TextBlock Text="Defender &amp; Store protected" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" />
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Loaded ISO State -->
+                            <StackPanel Visibility="{Binding HasSelectedIso, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Source ISO" Style="{StaticResource PageTitleStyle}" />
+                                <TextBlock Text="Inspect the image editions and optionally run a deep read-only scan before customizing."
+                                           Style="{StaticResource PageSubtitleStyle}"
+                                           Margin="0,4,0,22" />
+
+                                <!-- Selected ISO Card -->
+                                <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,16">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="{Binding SelectedIsoFileName}" FontSize="16" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding SelectedIsoFolder}" Style="{StaticResource CaptionTextStyle}" Margin="0,3,0,8" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Background="{StaticResource ElevatedBrush}" CornerRadius="5" Padding="8,4" Margin="0,0,8,0">
+                                                    <TextBlock Text="{Binding IsoMetaLine}" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" />
+                                                </Border>
+                                                <Border Background="{StaticResource ElevatedBrush}" CornerRadius="5" Padding="8,4"
+                                                        Visibility="{Binding HasIsoSummary, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="{Binding IsoShaShort}" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" />
+                                                </Border>
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource GhostButtonStyle}" Content="Change" Command="{Binding BrowseIsoCommand}" Margin="0,0,4,0" />
+                                            <Button Style="{StaticResource GhostButtonStyle}" Content="Clear" Command="{Binding ClearIsoCommand}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Inline Elevation Banner (only when not elevated) -->
+                                <Border Visibility="{Binding NeedsElevationBanner, Converter={StaticResource BoolToVis}}"
+                                        Background="{StaticResource AmberTintBrush}"
+                                        BorderBrush="#4A3916"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="16,12"
+                                        Margin="0,0,0,16">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Text="Administrator access is required to read Windows images" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" />
+                                            <TextBlock Text="Restart elevated to unlock DISM edition scanning and deep component inventory. Your selected ISO will stay loaded."
+                                                       FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Restart as Admin" Command="{Binding RestartAsAdminCommand}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+
+                                <!-- Prompt to inspect when ISO just selected -->
+                                <Border Visibility="{Binding NeedsInspection, Converter={StaticResource BoolToVis}}"
+                                        Style="{StaticResource SurfaceCardStyle}"
+                                        Margin="0,0,0,16">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                            <TextBlock Text="Ready to inspect ISO" Style="{StaticResource SectionTitleStyle}" />
+                                            <TextBlock Text="Mounts the ISO read-only, checks boot files, computes SHA-256, and lists available Windows editions."
+                                                       Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Style="{StaticResource PrimaryButtonStyle}" Content="Inspect ISO" Command="{Binding InspectIsoCommand}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+
+                                <!-- Editions List -->
+                                <StackPanel Visibility="{Binding HasEditions, Converter={StaticResource BoolToVis}}">
+                                    <Grid Margin="0,4,0,10">
+                                        <TextBlock Text="Select target edition" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                        <Button Style="{StaticResource GhostButtonStyle}" Content="Re-inspect ISO" Command="{Binding InspectIsoCommand}" HorizontalAlignment="Right" />
+                                    </Grid>
+
+                                    <ListBox ItemsSource="{Binding Editions}" SelectedItem="{Binding SelectedEdition}" MaxHeight="250" Margin="0,0,0,14">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" />
+                                                            <Border Visibility="{Binding IsWindows11ProX64, Converter={StaticResource BoolToVis}}"
+                                                                    Background="{StaticResource SapphireTintBrush}"
+                                                                    CornerRadius="5"
+                                                                    Padding="7,2"
+                                                                    Margin="10,0,0,0"
+                                                                    VerticalAlignment="Center">
+                                                                <TextBlock Text="Recommended" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SapphireBrush}" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock Style="{StaticResource CaptionTextStyle}" Margin="0,3,0,0">
+                                                            <Run Text="Index " />
+                                                            <Run Text="{Binding Index, Mode=OneWay}" />
+                                                            <Run Text=" · " />
+                                                            <Run Text="{Binding Architecture, Mode=OneWay}" />
+                                                            <Run Text=" · Build " />
+                                                            <Run Text="{Binding Version, Mode=OneWay}" />
+                                                            <Run Text=" · " />
+                                                            <Run Text="{Binding SizeGb, Mode=OneWay}" />
+                                                            <Run Text=" GB" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+
+                                    <!-- Servicing Summary + Deep Scan -->
+                                    <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,18"
+                                            Visibility="{Binding HasSelectedEdition, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding ServicingResult.Summary}" TextWrapping="Wrap" FontSize="13" />
+                                            <TextBlock Text="{Binding ServicingWarningsText}"
+                                                       Visibility="{Binding HasServicingWarnings, Converter={StaticResource BoolToVis}}"
+                                                       Foreground="{StaticResource AmberBrush}"
+                                                       FontSize="12"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,6,0,0" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Grid>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                            <Button Content="Run deep component scan"
+                                                    Command="{Binding RunDeepInventoryCommand}"
+                                                    ToolTip="Optional: mounts the selected edition read-only with DISM to detect exact installed AppX packages and capabilities." />
+                                            <TextBlock Text="Scan complete — inventory loaded"
+                                                       Visibility="{Binding HasInventory, Converter={StaticResource BoolToVis}}"
+                                                       Foreground="{StaticResource EmeraldBrush}"
+                                                       FontSize="12.5"
+                                                       VerticalAlignment="Center"
+                                                       Margin="14,0,0,0" />
+                                        </StackPanel>
+
+                                        <Button Style="{StaticResource PrimaryButtonStyle}"
+                                                Content="Continue to Customize"
+                                                Command="{Binding ContinueToCustomizeCommand}"
+                                                HorizontalAlignment="Right" />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- VIEW 1: CUSTOMIZE -->
+                    <Grid x:Name="View1Panel"
+                          Visibility="{Binding SelectedNavIndex, Converter={StaticResource IndexToVis}, ConverterParameter=1}"
+                          Margin="36,28">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Header + Bulk Actions -->
+                        <Grid Grid.Row="0" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="Apps to remove" Style="{StaticResource PageTitleStyle}" />
+                                <TextBlock Style="{StaticResource PageSubtitleStyle}" Margin="0,4,0,0">
+                                    <Run Text="{Binding ApprovedCount, Mode=OneWay}" Foreground="{StaticResource SapphireBrush}" FontWeight="SemiBold" />
+                                    <Run Text=" selected to remove or apply · " />
+                                    <Run Text="{Binding KeptCount, Mode=OneWay}" FontWeight="SemiBold" />
+                                    <Run Text=" kept · " />
+                                    <Run Text="{Binding ProtectedCount, Mode=OneWay}" Foreground="{StaticResource RoseBrush}" FontWeight="SemiBold" />
+                                    <Run Text=" protected" />
+                                </TextBlock>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostButtonStyle}" Content="Load..." Command="{Binding LoadConfigCommand}" Margin="0,0,6,0" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Minimal safe" Command="{Binding ApplySafeDefaultsCommand}" Margin="0,0,6,0" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Balanced privacy" Command="{Binding ApplyBalancedPrivacyCommand}" Margin="0,0,6,0" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Gaming clean" Command="{Binding ApplyGamingCleanCommand}" Margin="0,0,6,0" />
+                                <Button Style="{StaticResource GhostButtonStyle}" Content="Keep all" Command="{Binding RejectAllCommand}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Search + Segmented Filter Pills -->
+                        <Grid Grid.Row="1" Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="280" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding ModSearch, UpdateSourceTrigger=PropertyChanged}"
+                                     Tag="Search apps, features, policies..." />
+
+                            <Border Grid.Column="1"
+                                    HorizontalAlignment="Right"
+                                    Background="{StaticResource SurfaceBrush}"
+                                    BorderBrush="{StaticResource BorderHairlineBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="9"
+                                    Padding="4">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="All" IsChecked="{Binding IsFilterAll}" />
+                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Safe" IsChecked="{Binding IsFilterSafe}" />
+                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Protected" IsChecked="{Binding IsFilterProtected}" />
+                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Detected" IsChecked="{Binding IsFilterDetected}" Margin="0" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Split Master / Detail -->
+                        <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.05*" />
+                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="1*" />
+                            </Grid.ColumnDefinitions>
+
+                            <ListBox Grid.Column="0"
+                                     ItemsSource="{Binding FilteredModifications}"
+                                     SelectedItem="{Binding SelectedModification}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                                                    <Border Background="{Binding Category, Converter={StaticResource CategoryToBadgeBg}}"
+                                                            CornerRadius="4"
+                                                            Padding="6,2"
+                                                            Margin="8,0,0,0"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding CategoryLabel}"
+                                                                   FontSize="10.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{Binding Category, Converter={StaticResource CategoryToBadgeFg}}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding ShortSubtitle}"
+                                                           Style="{StaticResource CaptionTextStyle}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Margin="0,3,0,0" />
+                                            </StackPanel>
+
+                                            <Grid Grid.Column="1" VerticalAlignment="Center">
+                                                <CheckBox Style="{StaticResource ToggleSwitchStyle}"
+                                                          IsChecked="{Binding IsApproved}"
+                                                          Visibility="{Binding CanToggle, Converter={StaticResource BoolToVis}}" />
+                                                <Border Visibility="{Binding IsLocked, Converter={StaticResource BoolToVis}}"
+                                                        Background="{StaticResource RoseTintBrush}"
+                                                        CornerRadius="6"
+                                                        Padding="9,4">
+                                                    <TextBlock Text="Locked" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource RoseBrush}" />
+                                                </Border>
+                                            </Grid>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <!-- Detail Inspector -->
+                            <Border x:Name="ModInspectorCard" Grid.Column="2" Style="{StaticResource SurfaceCardStyle}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel DataContext="{Binding SelectedModification}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                            <Border Background="{Binding Category, Converter={StaticResource CategoryToBadgeBg}}"
+                                                    CornerRadius="5"
+                                                    Padding="8,3"
+                                                    Margin="0,0,8,0">
+                                                <TextBlock Text="{Binding CategoryLabel}"
+                                                           FontSize="11.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{Binding Category, Converter={StaticResource CategoryToBadgeFg}}" />
+                                            </Border>
+                                            <Border Background="{StaticResource ElevatedBrush}" CornerRadius="5" Padding="8,3">
+                                                <TextBlock Text="{Binding RiskBadgeText}" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" />
+                                            </Border>
+                                        </StackPanel>
+
+                                        <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,14" />
+
+                                        <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,12">
+                                            <StackPanel>
+                                                <TextBlock Text="What changes" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" />
+                                                <TextBlock Text="{Binding Def.ProposedConfiguration}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                                <TextBlock Text="{Binding MatchedItemsDisplay, StringFormat=Image match: {0}}" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <TextBlock Text="Why &amp; expected benefit" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" />
+                                        <TextBlock Text="{Binding Def.TechnicalExplanation}" TextWrapping="Wrap" Margin="0,4,0,6" LineHeight="19" />
+                                        <TextBlock Text="{Binding Def.ExpectedBenefit}" TextWrapping="Wrap" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,0,0,14" LineHeight="19" />
+
+                                        <TextBlock Text="Compatibility &amp; risks" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" />
+                                        <TextBlock Text="{Binding Def.CompatibilityRisks}" TextWrapping="Wrap" Foreground="{StaticResource AmberBrush}" Margin="0,4,0,14" LineHeight="19" />
+
+                                        <TextBlock Text="Reversibility" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" />
+                                        <TextBlock Text="{Binding Def.Reversibility}" TextWrapping="Wrap" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,4,0,14" LineHeight="19" />
+
+                                        <TextBlock Text="Verification notes" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" />
+                                        <TextBlock Text="{Binding Def.TestingRequirements}" TextWrapping="Wrap" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,4,0,16" LineHeight="19" />
+
+                                        <Button Style="{StaticResource GhostButtonStyle}"
+                                                Content="Read Microsoft documentation"
+                                                Command="{Binding DataContext.OpenDocsUrlCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                HorizontalAlignment="Left"
+                                                Padding="0,4" />
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+                        </Grid>
+
+                        <!-- Footer Step Navigation -->
+                        <Grid Grid.Row="3" Margin="0,16,0,0">
+                            <Button Style="{StaticResource GhostButtonStyle}" Content="Back to Source" Command="{Binding BackToSourceCommand}" HorizontalAlignment="Left" />
+                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="Continue to Privacy &amp; features" Command="{Binding ContinueToPrivacyCommand}" HorizontalAlignment="Right" />
+                        </Grid>
+                    </Grid>
+
+                    <!-- VIEW PRIVACY: PRIVACY & FEATURES -->
+                    <Grid x:Name="ViewPrivacyPanel"
+                          Visibility="{Binding SelectedNavIndex, Converter={StaticResource IndexToVis}, ConverterParameter=2}"
+                          Margin="36,28">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,18">
+                            <StackPanel HorizontalAlignment="Left" MaxWidth="600">
+                                <TextBlock Text="Privacy &amp; features" Style="{StaticResource PageTitleStyle}" />
+                                <TextBlock Style="{StaticResource PageSubtitleStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           Text="Limit tracking, device access and unused Windows features. Everything starts off, and every setting can be reversed later." />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                <TextBlock VerticalAlignment="Center" Margin="0,0,12,0" Style="{StaticResource CaptionTextStyle}">
+                                    <Run Text="{Binding PrivacyEnabledCount, Mode=OneWay}" Foreground="{StaticResource SapphireBrush}" FontWeight="SemiBold" />
+                                    <Run Text=" on" />
+                                </TextBlock>
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Use recommended" Command="{Binding PrivacyRecommendedCommand}" Margin="0,0,6,0" />
+                                <Button Style="{StaticResource GhostButtonStyle}" Content="Turn all off" Command="{Binding PrivacyAllOffCommand}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding PrivacyModifications}" Margin="0,0,8,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,13" Margin="0,0,0,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Margin="0,0,20,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                                        <Border Background="{StaticResource ElevatedBrush}" CornerRadius="4" Padding="6,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding GroupLabel}" FontSize="10.5" Foreground="{StaticResource InkSecondaryBrush}" />
+                                                        </Border>
+                                                        <Border Visibility="{Binding IsMediumRisk, Converter={StaticResource BoolToVis}}" Background="{StaticResource AmberTintBrush}" CornerRadius="4" Padding="6,2" Margin="6,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="Read first" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Def.ExpectedBenefit}" FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                                    <TextBlock Text="{Binding Def.CompatibilityRisks}" FontSize="12" Foreground="{StaticResource InkMutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding IsApproved}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <Grid Grid.Row="2" Margin="0,16,0,0">
+                            <Button Style="{StaticResource GhostButtonStyle}" Content="Back to Apps" Command="{Binding BackToCustomizeCommand}" HorizontalAlignment="Left" />
+                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="Continue to Style &amp; account" Command="{Binding ContinueToStyleCommand}" HorizontalAlignment="Right" />
+                        </Grid>
+                    </Grid>
+
+                    <!-- VIEW 2: STYLE & ACCOUNT STUDIO -->
+                    <ScrollViewer x:Name="View2Panel"
+                                  Visibility="{Binding SelectedNavIndex, Converter={StaticResource IndexToVis}, ConverterParameter=3}"
+                                  VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="40,32" MaxWidth="780">
+                            <TextBlock Text="Style &amp; account defaults" Style="{StaticResource PageTitleStyle}" />
+                            <TextBlock Text="Choose out-of-the-box appearance and Windows Setup account preferences. Everything remains changeable later in Windows Settings."
+                                       Style="{StaticResource PageSubtitleStyle}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,4,0,22" />
+
+                            <!-- Appearance & Taskbar Card -->
+                            <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,14">
+                                        <TextBlock Text="Appearance &amp; taskbar" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                        <CheckBox Content="Apply out-of-the-box style" IsChecked="{Binding ApplyCustomStyle}" HorizontalAlignment="Right" />
+                                    </Grid>
+
+                                    <StackPanel IsEnabled="{Binding ApplyCustomStyle}">
+                                        <!-- Theme + Taskbar alignment -->
+                                        <Grid Margin="0,0,0,16">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="20" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="Default Windows theme" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,6" />
+                                                <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4" HorizontalAlignment="Left">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Dark" IsChecked="{Binding IsDarkTheme}" />
+                                                        <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Light" IsChecked="{Binding IsLightTheme}" Margin="0" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="Taskbar alignment" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,6" />
+                                                <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4" HorizontalAlignment="Left">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Centered (Win11)" IsChecked="{Binding IsTaskbarCenter}" />
+                                                        <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Left" IsChecked="{Binding IsTaskbarLeft}" Margin="0" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- Taskbar clutter toggles -->
+                                        <TextBlock Text="Taskbar buttons out of the box" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,8" />
+                                        <UniformGrid Columns="2" Margin="0,0,0,16">
+                                            <CheckBox Content="Hide Search box" IsChecked="{Binding HideTaskbarSearch}" Margin="0,0,0,8" />
+                                            <CheckBox Content="Hide Task View button" IsChecked="{Binding HideTaskViewButton}" Margin="0,0,0,8" />
+                                            <CheckBox Content="Hide Widgets button" IsChecked="{Binding HideWidgetsButton}" />
+                                            <CheckBox Content="Hide Chat button" IsChecked="{Binding HideChatButton}" />
+                                        </UniformGrid>
+
+                                        <!-- Accent color swatches -->
+                                        <TextBlock Text="{Binding AccentColorHex, StringFormat=Default accent color ({0})}" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,8" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+                                            <RadioButton Style="{StaticResource AccentSwatchStyle}" Background="#242936" IsChecked="{Binding IsAccentDefault}" ToolTip="Windows Default" />
+                                            <RadioButton Style="{StaticResource AccentSwatchStyle}" Background="#3B82F6" IsChecked="{Binding IsAccentSapphire}" ToolTip="Sapphire Blue (#3B82F6)" />
+                                            <RadioButton Style="{StaticResource AccentSwatchStyle}" Background="#64748B" IsChecked="{Binding IsAccentSlate}" ToolTip="Neutral Slate (#64748B)" />
+                                            <RadioButton Style="{StaticResource AccentSwatchStyle}" Background="#10B981" IsChecked="{Binding IsAccentEmerald}" ToolTip="Emerald (#10B981)" />
+                                            <RadioButton Style="{StaticResource AccentSwatchStyle}" Background="#8B5CF6" IsChecked="{Binding IsAccentViolet}" ToolTip="Violet (#8B5CF6)" />
+                                            <RadioButton Style="{StaticResource AccentSwatchStyle}" Background="#F59E0B" IsChecked="{Binding IsAccentAmber}" ToolTip="Amber (#F59E0B)" />
+                                            <RadioButton Style="{StaticResource AccentSwatchStyle}" Background="#EF4444" IsChecked="{Binding IsAccentCrimson}" ToolTip="Crimson (#EF4444)" Margin="0" />
+                                        </StackPanel>
+
+                                        <!-- Wallpaper picker + live thumbnail -->
+                                        <TextBlock Text="Default wallpaper" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,8" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="16" />
+                                                <ColumnDefinition Width="190" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4" HorizontalAlignment="Left" Margin="0,0,0,10">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Windows default" IsChecked="{Binding IsWallpaperNone}" />
+                                                        <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Wallpaper 1" IsChecked="{Binding IsWallpaper1}" />
+                                                        <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Wallpaper 2" IsChecked="{Binding IsWallpaper2}" />
+                                                        <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Custom" IsChecked="{Binding IsWallpaperCustom}" Margin="0" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Choose custom image..." Command="{Binding BrowseCustomWallpaperCommand}" />
+                                                    <TextBlock Text="4K wallpapers ready (1.png · 2.png)" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <Border Grid.Column="2"
+                                                    Height="106"
+                                                    Background="{StaticResource InputBrush}"
+                                                    BorderBrush="{StaticResource BorderHairlineBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    ClipToBounds="True">
+                                                <Grid>
+                                                    <TextBlock Text="Windows Bloom"
+                                                               Visibility="{Binding HasWallpaperPreview, Converter={StaticResource InvertBoolToVis}}"
+                                                               Foreground="{StaticResource InkMutedBrush}"
+                                                               FontSize="12"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                                    <Image Source="{Binding WallpaperPreviewImage}"
+                                                           Stretch="UniformToFill"
+                                                           Visibility="{Binding HasWallpaperPreview, Converter={StaticResource BoolToVis}}" />
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
+
+                                        <!-- File Explorer & System Icons -->
+                                        <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,18,0,16" />
+                                        <TextBlock Text="File Explorer &amp; taskbar tweaks" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,8" />
+                                        <UniformGrid Columns="2" Margin="0,0,0,16">
+                                            <CheckBox Content="Show file extensions" IsChecked="{Binding ShowFileExtensions}" Margin="0,0,16,8" />
+                                            <CheckBox Content="Open Explorer to This PC" IsChecked="{Binding OpenExplorerToThisPc}" Margin="0,0,0,8" />
+                                            <CheckBox Content="Show hidden files &amp; folders" IsChecked="{Binding ShowHiddenFiles}" Margin="0,0,16,8" />
+                                            <CheckBox Content="End Task on taskbar right-click" IsChecked="{Binding EnableTaskbarEndTask}" Margin="0,0,0,8" />
+                                            <CheckBox Content="Compact Explorer spacing" IsChecked="{Binding UseCompactExplorerView}" Margin="0,0,16,0" />
+                                            <CheckBox Content="Classic right-click menu" IsChecked="{Binding UseClassicContextMenu}" />
+                                        </UniformGrid>
+
+                                        <TextBlock Text="System icons" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,6" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                            <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4" HorizontalAlignment="Left">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Windows 11 default" IsChecked="{Binding IsIconPackDefault}" />
+                                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Project Zero Carbon (28 icons)" IsChecked="{Binding IsIconPackProjectZero}" Margin="0" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Button Style="{StaticResource GhostButtonStyle}"
+                                                    Content="View all 28 icons"
+                                                    Command="{Binding OpenIconGalleryCommand}"
+                                                    Visibility="{Binding HasAllProjectZeroIcons, Converter={StaticResource BoolToVis}}"
+                                                    VerticalAlignment="Center"
+                                                    Margin="10,0,0,0" />
+                                        </StackPanel>
+                                        <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="10,7,4,3" HorizontalAlignment="Left" Margin="0,0,0,8">
+                                            <ItemsControl ItemsSource="{Binding ActiveIconPreviews}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Image Source="{Binding Image}" ToolTip="{Binding Label}" Width="28" Height="28" Margin="0,0,10,4" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Border>
+                                        <TextBlock Text="{Binding IconPackDescriptionText}"
+                                                   Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Account Setup Card -->
+                            <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,18">
+                                <StackPanel>
+                                    <TextBlock Text="Windows Setup account preference" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
+                                    <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4" HorizontalAlignment="Left" Margin="0,0,0,12">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Choose during installer (Online / Standard OOBE)" IsChecked="{Binding IsOnlineAccount}" />
+                                            <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Pre-configure local account" IsChecked="{Binding IsLocalAccount}" Margin="0" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <StackPanel Visibility="{Binding IsLocalAccount, Converter={StaticResource BoolToVis}}">
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="16" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="Local administrator username" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,6" />
+                                                <TextBox Text="{Binding LocalAccountUsername, UpdateSourceTrigger=PropertyChanged}" Tag="e.g. PlayerOne" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="Password (optional, never saved to config JSON)" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,6" />
+                                                <TextBox Text="{Binding LocalAccountPassword, UpdateSourceTrigger=PropertyChanged}" Tag="Leave blank for no password" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock Text="Generates a standards-compliant autounattend.xml for your ISO without bypassing Windows licensing, TPM, or Defender."
+                                                   Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Grid>
+                                <Button Style="{StaticResource GhostButtonStyle}" Content="Back to Privacy &amp; features" Command="{Binding BackToPrivacyCommand}" HorizontalAlignment="Left" />
+                                <Button Style="{StaticResource PrimaryButtonStyle}" Content="Continue to Review &amp; build" Command="{Binding ContinueToExportCommand}" HorizontalAlignment="Right" />
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- VIEW 3: REVIEW & EXPORT -->
+                    <ScrollViewer x:Name="View3Panel"
+                                  Visibility="{Binding SelectedNavIndex, Converter={StaticResource IndexToVis}, ConverterParameter=4}"
+                                  VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="40,32" MaxWidth="760">
+                            <TextBlock Text="Review &amp; build" Style="{StaticResource PageTitleStyle}" />
+                            <TextBlock Text="Check your choices, then build. Your original ISO is never changed." Style="{StaticResource PageSubtitleStyle}" Margin="0,4,0,22" />
+
+                            <Grid Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource SurfaceCardStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="Apps removed" Style="{StaticResource CaptionTextStyle}" />
+                                        <TextBlock Text="{Binding AppsRemovedCount}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource SapphireBrush}" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Style="{StaticResource SurfaceCardStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="Privacy &amp; feature changes" Style="{StaticResource CaptionTextStyle}" />
+                                        <TextBlock Text="{Binding PrivacyEnabledCount}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="4" Style="{StaticResource SurfaceCardStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="Protected (Defender, Store, Update)" Style="{StaticResource CaptionTextStyle}" />
+                                        <TextBlock Text="{Binding ProtectedCount}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource RoseBrush}" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <Border Visibility="{Binding HasBlockingIssues, Converter={StaticResource BoolToVis}}"
+                                    Background="{StaticResource RoseTintBrush}" BorderBrush="#5A2533" BorderThickness="1"
+                                    CornerRadius="10" Padding="16,14" Margin="0,0,0,16">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0">
+                                        <TextBlock Text="Fix this before building" FontWeight="SemiBold" Foreground="{StaticResource RoseBrush}" />
+                                        <TextBlock Text="{Binding BlockingIssuesText}" TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Go to Style &amp; account" Command="{Binding BackToStyleCommand}" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,16">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="100" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="Look" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,10" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding LookSummaryText}" TextWrapping="Wrap" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,0,0,10" />
+                                    <TextBlock Grid.Row="1" Text="Account" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,10" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding AccountSummaryText}" TextWrapping="Wrap" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,0,0,10" />
+                                    <TextBlock Grid.Row="2" Text="Notes" Style="{StaticResource CaptionTextStyle}" Visibility="{Binding HasNotices, Converter={StaticResource BoolToVis}}" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding NoticeText}" TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" Visibility="{Binding HasNotices, Converter={StaticResource BoolToVis}}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock Text="Build method" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
+                                    <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4" HorizontalAlignment="Left" Margin="0,0,0,10">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Fast ISO (Recommended — no 25 GB mount)" IsChecked="{Binding IsFastIsoMode}" />
+                                            <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Full Offline WIM + ISO" IsChecked="{Binding IsFullWimMode}" Margin="0" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding IsoBuildHintText}"
+                                               FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="Build bootable ISO" Command="{Binding BuildIsoCommand}" Margin="0,0,10,0" />
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Build WIM only" Command="{Binding RunOptimizationEngineCommand}" Visibility="{Binding IsFullWimMode, Converter={StaticResource BoolToVis}}" Margin="0,0,10,0" />
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Test run (changes nothing)" Command="{Binding RunDryRunCommand}" />
+                                    </StackPanel>
+                                    <Border Visibility="{Binding HasLastServicing, Converter={StaticResource BoolToVis}}"
+                                            Background="{StaticResource EmeraldTintBrush}" BorderBrush="#1C4234" BorderThickness="1"
+                                            CornerRadius="8" Padding="12" Margin="0,12,0,0">
+                                        <TextBlock Text="{Binding LastServicingSummary}" Foreground="{StaticResource EmeraldBrush}" TextWrapping="Wrap" FontSize="12.5" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock Text="Save your settings" Style="{StaticResource SectionTitleStyle}" />
+                                    <TextBlock Text="A settings file you can load again later, plus a readable report of every change."
+                                               FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                                    <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4" HorizontalAlignment="Left" Margin="0,0,0,8">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Next to the ISO" IsChecked="{Binding OutputSameAsSourceIso}" />
+                                            <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="App output folder" IsChecked="{Binding OutputPortableFolder}" Margin="0" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding ResolvedOutputDirectoryPreview}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Save settings &amp; report" Command="{Binding ExportAllCommand}" Margin="0,0,8,0" />
+                                        <Button Style="{StaticResource GhostButtonStyle}" Content="Open folder" Command="{Binding OpenOutputFolderCommand}" />
+                                    </StackPanel>
+                                    <Border Visibility="{Binding HasLastExport, Converter={StaticResource BoolToVis}}"
+                                            Background="{StaticResource EmeraldTintBrush}" BorderBrush="#1C4234" BorderThickness="1"
+                                            CornerRadius="8" Padding="12" Margin="0,12,0,0">
+                                        <TextBlock Text="{Binding LastExportResult}" Foreground="{StaticResource EmeraldBrush}" TextWrapping="Wrap" FontSize="12.5" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <Button Style="{StaticResource GhostButtonStyle}" Content="Back to Style &amp; account" Command="{Binding BackToStyleCommand}" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- VIEW 4: IMAGE INVENTORY -->
+                    <Grid x:Name="View4Panel"
+                          Visibility="{Binding SelectedNavIndex, Converter={StaticResource IndexToVis}, ConverterParameter=5}"
+                          Margin="36,28">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                            <TextBlock Text="Image inventory" Style="{StaticResource PageTitleStyle}" />
+                            <TextBlock Text="{Binding InventorySummaryText}" Style="{StaticResource PageSubtitleStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
+
+                        <TextBox Grid.Row="1"
+                                 Text="{Binding InventorySearch, UpdateSourceTrigger=PropertyChanged}"
+                                 Tag="Filter apps, features, capabilities, or packages..."
+                                 Width="340"
+                                 HorizontalAlignment="Left"
+                                 Margin="0,0,0,12" />
+
+                        <TabControl Grid.Row="2">
+                            <TabItem Header="{Binding AppxTabHeader}">
+                                <DataGrid ItemsSource="{Binding FilteredAppx}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Display Name" Binding="{Binding DisplayName}" Width="260" />
+                                        <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="140" />
+                                        <DataGridTextColumn Header="Architecture" Binding="{Binding Architecture}" Width="105" />
+                                        <DataGridTextColumn Header="Package Identity" Binding="{Binding PackageName}" Width="*" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </TabItem>
+                            <TabItem Header="{Binding FeaturesTabHeader}">
+                                <DataGrid ItemsSource="{Binding FilteredFeatures}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Feature Name" Binding="{Binding FeatureName}" Width="*" />
+                                        <DataGridTextColumn Header="State" Binding="{Binding State}" Width="180" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </TabItem>
+                            <TabItem Header="{Binding CapabilitiesTabHeader}">
+                                <DataGrid ItemsSource="{Binding FilteredCapabilities}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Capability Identity" Binding="{Binding CapabilityIdentity}" Width="*" />
+                                        <DataGridTextColumn Header="State" Binding="{Binding State}" Width="180" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </TabItem>
+                            <TabItem Header="{Binding PackagesTabHeader}">
+                                <DataGrid ItemsSource="{Binding FilteredPackages}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Package Identity" Binding="{Binding PackageIdentity}" Width="*" />
+                                        <DataGridTextColumn Header="State" Binding="{Binding State}" Width="130" />
+                                        <DataGridTextColumn Header="Release Type" Binding="{Binding ReleaseType}" Width="160" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </TabItem>
+                        </TabControl>
+                    </Grid>
+
+                    <!-- VIEW 5: SETTINGS & LOGS -->
+                    <Grid x:Name="View5Panel"
+                          Visibility="{Binding SelectedNavIndex, Converter={StaticResource IndexToVis}, ConverterParameter=6}"
+                          Margin="36,28">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="Settings &amp; diagnostics" Style="{StaticResource PageTitleStyle}" Margin="0,0,0,16" />
+
+                        <!-- Settings + Host Health -->
+                        <Grid Grid.Row="1" Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource SurfaceCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Working directories &amp; verification" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                                    <TextBlock Text="Temporary work folder (Fast ISO needs ~15 MB; Full WIM needs >= 18 GB)" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,6" />
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0" Text="{Binding WorkDirectory, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                        <Button Grid.Column="1" Content="Choose..." Command="{Binding BrowseWorkDirCommand}" Margin="0,0,6,0" />
+                                        <Button Grid.Column="2" Style="{StaticResource GhostButtonStyle}" Content="Clean cache" Command="{Binding CleanWorkCacheCommand}" />
+                                    </Grid>
+                                    <CheckBox Content="Compute SHA-256 checksum during ISO inspection" IsChecked="{Binding ComputeSha256}" Margin="0,0,0,8" />
+                                    <TextBlock Text="{Binding AppRootDisplay, StringFormat=Portable root: {0}}" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource SurfaceCardStyle}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <TextBlock Text="Host health" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                        <Button Style="{StaticResource GhostButtonStyle}" Content="Refresh" Command="{Binding RefreshPreflightCommand}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding PreflightChecks}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,3">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="14" />
+                                                        <ColumnDefinition Width="155" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{Binding Status, Converter={StaticResource SeverityToBrush}}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Session Logs -->
+                        <Border Grid.Row="2" Style="{StaticResource SurfaceCardStyle}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <TextBlock Text="Session log" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="3" Margin="0,0,10,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="All" IsChecked="{Binding IsLogAll}" />
+                                                <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Info" IsChecked="{Binding IsLogInfo}" />
+                                                <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Warning" IsChecked="{Binding IsLogWarning}" />
+                                                <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Error" IsChecked="{Binding IsLogError}" Margin="0" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Button Style="{StaticResource GhostButtonStyle}" Content="Orphaned mounts" Command="{Binding CheckOrphanedMountsCommand}" Margin="0,0,4,0" />
+                                        <Button Style="{StaticResource GhostButtonStyle}" Content="Open folder" Command="{Binding OpenLogsFolderCommand}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <ListBox Grid.Row="1"
+                                         ItemsSource="{Binding FilteredLogEntries}"
+                                         FontFamily="Cascadia Mono, Consolas"
+                                         FontSize="12">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding FormattedLine}" TextWrapping="Wrap" Foreground="{StaticResource InkSecondaryBrush}" />
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <!-- Quiet Footer Bar -->
+            <Border Grid.Row="2"
+                    Background="{StaticResource SidebarBrush}"
+                    BorderBrush="{StaticResource BorderHairlineBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="16,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="160" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding StatusMessage}"
+                               FontSize="12"
+                               Foreground="{StaticResource InkSecondaryBrush}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <ProgressBar Grid.Column="1"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding ProgressValue}"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
+                                 VerticalAlignment="Center"
+                                 Margin="12,0" />
+                    <Button Grid.Column="2"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Content="Cancel"
+                            Command="{Binding CancelOperationCommand}"
+                            Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
+                            Padding="10,3"
+                            VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- 28-Icon Showcase Modal Overlay -->
+            <Grid Grid.RowSpan="3"
+                  Visibility="{Binding IsIconGalleryOpen, Converter={StaticResource BoolToVis}}"
+                  Panel.ZIndex="99">
+                <Border Background="#CC07090E" />
+                <Border MaxWidth="820"
+                        MaxHeight="600"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Margin="32"
+                        Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderStrongBrush}"
+                        BorderThickness="1"
+                        CornerRadius="14"
+                        Padding="24">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="Project Zero Carbon — Full 28-Icon Pack" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                <TextBlock Text="Architectural Carbon &amp; Prism icons applied cleanly via Shell Icons, Known Folders &amp; ProgIDs — zero system DLLs modified."
+                                           Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <Button Style="{StaticResource GhostButtonStyle}"
+                                    Content="Close"
+                                    Command="{Binding CloseIconGalleryCommand}"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top" />
+                        </Grid>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                            <ItemsControl ItemsSource="{Binding AllProjectZeroIcons}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="7" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource InputBrush}"
+                                                BorderBrush="{StaticResource BorderHairlineBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="10"
+                                                Padding="8,10"
+                                                Margin="4">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <Image Source="{Binding Image}"
+                                                       Width="40" Height="40"
+                                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                                       HorizontalAlignment="Center" />
+                                                <TextBlock Text="{Binding Label}"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource InkSecondaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           HorizontalAlignment="Center"
+                                                           Margin="0,7,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="Done" Command="{Binding CloseIconGalleryCommand}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

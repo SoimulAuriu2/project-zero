@@ -1,0 +1,1857 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+using ZeroBuilder.Application.Services;
+using ZeroBuilder.Core.Models;
+using ZeroBuilder.Core.Services;
+using ZeroBuilder.Infrastructure.Catalog;
+using ZeroBuilder.Infrastructure.Logging;
+using ZeroBuilder.Infrastructure.Paths;
+using ZeroBuilder.Infrastructure.Servicing;
+using ZeroBuilder.Infrastructure.System;
+using ZeroBuilder.UI.Helpers;
+
+namespace ZeroBuilder.UI.ViewModels;
+
+public sealed record IconPreviewItem(ImageSource Image, string Label);
+
+public sealed class MainViewModel : ObservableObject
+{
+    private readonly PortablePathResolver _paths;
+    private readonly StructuredLogger _logger;
+    private readonly InspectionOrchestrator _orchestrator;
+    private readonly ReportAndConfigExporter _exporter;
+    private readonly OfflineOptimizationEngine _engine;
+    private readonly ModificationMatcher _matcher = new();
+    private readonly ReleaseEvaluator _releaseEvaluator = new();
+    private readonly DependencyChecker _dependencyChecker = new();
+    private readonly ProfilePresetService _presetService = new();
+    private readonly DismRunner _dismRunner;
+
+    private readonly ReleaseCatalog _releaseCatalog;
+    private readonly IReadOnlyList<ModificationDefinition> _baseCatalog;
+
+    private int _selectedNavIndex;
+    private string _selectedIsoPath = string.Empty;
+    private string _workDirectory;
+    private bool _computeSha256 = true;
+    private OutputPathMode _outputPathMode = OutputPathMode.SameAsSourceIso;
+    private WallpaperChoice _wallpaperChoice = WallpaperChoice.Wallpaper1;
+    private bool _applyCustomStyle = true;
+    private ThemeModeChoice _themeMode = ThemeModeChoice.Dark;
+    private TaskbarAlignmentChoice _taskbarAlignment = TaskbarAlignmentChoice.Center;
+    private bool _hideTaskbarSearch;
+    private bool _hideTaskViewButton = true;
+    private bool _hideWidgetsButton = true;
+    private bool _hideChatButton = true;
+    private string _accentColorHex = "Default";
+    private string _customWallpaperPath = string.Empty;
+    private ImageSource? _wallpaperPreviewImage;
+    private bool _showFileExtensions = true;
+    private bool _showHiddenFiles;
+    private bool _openExplorerToThisPc = true;
+    private bool _useCompactExplorerView;
+    private bool _useClassicContextMenu;
+    private bool _enableTaskbarEndTask = true;
+    private SystemIconPackChoice _iconPack = SystemIconPackChoice.WindowsDefault;
+    private IsoBuildMode _isoBuildMode = IsoBuildMode.FastLightIso;
+    private AccountSetupMode _accountMode = AccountSetupMode.OnlineMicrosoftAccount;
+    private string _localAccountUsername = string.Empty;
+    private string _localAccountPassword = string.Empty;
+    private ServicingExecutionReport? _lastServicingReport;
+    private string _lastServicingSummary = string.Empty;
+    private DependencyCheckResult _dependencyCheck = new(true, []);
+
+    private PreflightReport? _preflightReport;
+    private IsoInspectionSummary? _isoSummary;
+    private WindowsEditionInfo? _selectedEdition;
+    private ServicingCheckResult? _servicingResult;
+    private ImageInventory? _imageInventory;
+
+    private string _statusMessage = "Ready — select an official Windows 11 ISO to begin.";
+    private double _progressValue;
+    private bool _isBusy;
+    private AsyncRelayCommand? _activeAsyncCommand;
+    private bool _isIconGalleryOpen;
+    private readonly AsyncRelayCommand _cleanWorkCacheCommand;
+
+    private string _inventorySearch = string.Empty;
+    private string _modSearch = string.Empty;
+    private string _modFilter = "All";
+    private ModificationItemViewModel? _selectedModification;
+    private string _logLevelFilter = "All";
+    private string _lastExportResult = string.Empty;
+
+    public MainViewModel(
+        PortablePathResolver paths,
+        StructuredLogger logger,
+        JsonCatalogLoader catalogLoader,
+        InspectionOrchestrator orchestrator,
+        ReportAndConfigExporter exporter,
+        OfflineOptimizationEngine engine,
+        DismRunner dismRunner,
+        string? initialIsoPath)
+    {
+        _paths = paths;
+        _logger = logger;
+        _orchestrator = orchestrator;
+        _exporter = exporter;
+        _engine = engine;
+        _dismRunner = dismRunner;
+        _workDirectory = paths.DefaultWorkDirectory;
+
+        _releaseCatalog = catalogLoader.LoadReleaseCatalog(paths.CatalogDirectory);
+        _baseCatalog = catalogLoader.LoadModifications(paths.CatalogDirectory);
+
+        foreach (var entry in _logger.GetSnapshot())
+        {
+            AllLogEntries.Add(entry);
+        }
+        _logger.EntryLogged += OnLoggerEntryLogged;
+
+        BrowseIsoCommand = new RelayCommand(BrowseIso, () => !IsBusy);
+        ClearIsoCommand = new RelayCommand(ClearIso, () => !IsBusy && HasSelectedIso);
+        BrowseWorkDirCommand = new RelayCommand(BrowseWorkDirectory, () => !IsBusy);
+        BrowseCustomWallpaperCommand = new RelayCommand(BrowseCustomWallpaper, () => !IsBusy);
+        RestartAsAdminCommand = new RelayCommand(RestartAsAdministrator);
+        OpenLogsFolderCommand = new RelayCommand(OpenLogsFolder);
+        OpenOutputFolderCommand = new RelayCommand(OpenOutputFolder);
+        OpenDocsUrlCommand = new RelayCommand(OpenSelectedModificationDocs, () => !string.IsNullOrWhiteSpace(SelectedModification?.Def.MicrosoftDocsUrl));
+
+        ContinueToCustomizeCommand = new RelayCommand(() => SelectedNavIndex = 1);
+        ContinueToPrivacyCommand = new RelayCommand(() => SelectedNavIndex = 2);
+        ContinueToStyleCommand = new RelayCommand(() => SelectedNavIndex = 3);
+        ContinueToExportCommand = new RelayCommand(() => SelectedNavIndex = 4);
+        BackToSourceCommand = new RelayCommand(() => SelectedNavIndex = 0);
+        BackToCustomizeCommand = new RelayCommand(() => SelectedNavIndex = 1);
+        BackToPrivacyCommand = new RelayCommand(() => SelectedNavIndex = 2);
+        BackToStyleCommand = new RelayCommand(() => SelectedNavIndex = 3);
+        PrivacyRecommendedCommand = new RelayCommand(() => SetPrivacy(recommended: true), () => !IsBusy);
+        PrivacyAllOffCommand = new RelayCommand(() => SetPrivacy(recommended: false), () => !IsBusy);
+
+        ApplySafeDefaultsCommand = new RelayCommand(ApplySafeDefaults, () => !IsBusy);
+        ApplyBalancedPrivacyCommand = new RelayCommand(() => ApplyProfile(ConfigurationProfileKind.BalancedPrivacy, "Balanced privacy"), () => !IsBusy);
+        ApplyGamingCleanCommand = new RelayCommand(() => ApplyProfile(ConfigurationProfileKind.GamingClean, "Gaming clean"), () => !IsBusy);
+        RejectAllCommand = new RelayCommand(RejectAllModifications, () => !IsBusy);
+        CancelOperationCommand = new RelayCommand(CancelActiveOperation, () => IsBusy);
+
+        RefreshPreflightCommand = new AsyncRelayCommand(RunPreflightInternalAsync, () => !IsBusy);
+        InspectIsoCommand = new AsyncRelayCommand(InspectIsoInternalAsync, () => !IsBusy && File.Exists(SelectedIsoPath));
+        RunDeepInventoryCommand = new AsyncRelayCommand(RunDeepInventoryInternalAsync, () => !IsBusy && SelectedEdition is not null && IsElevated);
+        ExportConfigCommand = new AsyncRelayCommand(ExportConfigInternalAsync, () => !IsBusy && IsoSummary is not null && SelectedEdition is not null);
+        ExportReportCommand = new AsyncRelayCommand(ExportReportInternalAsync, () => !IsBusy && IsoSummary is not null && SelectedEdition is not null && ServicingResult is not null);
+        ExportAllCommand = new AsyncRelayCommand(ExportAllInternalAsync, () => !IsBusy && IsoSummary is not null && SelectedEdition is not null && ServicingResult is not null);
+        RunDryRunCommand = new AsyncRelayCommand(RunDryRunInternalAsync, () => !IsBusy && IsoSummary is not null && SelectedEdition is not null);
+        RunOptimizationEngineCommand = new AsyncRelayCommand(RunOptimizationEngineInternalAsync, () => !IsBusy && IsoSummary is not null && SelectedEdition is not null && IsElevated && DependencyCheck.CanProceed);
+        BuildIsoCommand = new AsyncRelayCommand(BuildBootableIsoInternalAsync, () => !IsBusy && IsoSummary is not null && SelectedEdition is not null && DependencyCheck.CanProceed && (IsFastIsoMode || IsElevated));
+        _cleanWorkCacheCommand = new AsyncRelayCommand(CleanWorkCacheInternalAsync, () => !IsBusy);
+        CleanWorkCacheCommand = _cleanWorkCacheCommand;
+        OpenIconGalleryCommand = new RelayCommand(() => IsIconGalleryOpen = true, () => AllProjectZeroIcons.Count > 0);
+        CloseIconGalleryCommand = new RelayCommand(() => IsIconGalleryOpen = false);
+        LoadConfigCommand = new AsyncRelayCommand(LoadConfigInternalAsync, () => !IsBusy);
+        CheckOrphanedMountsCommand = new AsyncRelayCommand(CheckOrphanedMountsInternalAsync, () => !IsBusy);
+
+        RebuildEvaluatedModifications(null);
+        RefreshFilteredLogs();
+        RefreshWallpaperPreview();
+        LoadIconPreviews();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(StyleAndAccountSummaryText) or nameof(WallpaperChoice))
+            {
+                OnPropertyChanged(nameof(LookSummaryText));
+                OnPropertyChanged(nameof(AccountSummaryText));
+            }
+        };
+
+        if (!string.IsNullOrWhiteSpace(initialIsoPath) && File.Exists(initialIsoPath))
+        {
+            SelectedIsoPath = initialIsoPath;
+            TriggerAutoInspect();
+        }
+
+        _ = RunPreflightInternalAsync(CancellationToken.None);
+    }
+
+    // Navigation: 0=Source, 1=Customize, 2=Style & Account, 3=Review & Export, 4=Image Inventory, 5=Settings & Logs
+    public int SelectedNavIndex
+    {
+        get => _selectedNavIndex;
+        set => SetProperty(ref _selectedNavIndex, value);
+    }
+
+    public string AppRootDisplay => _paths.AppRoot;
+    public bool IsElevated => HostPreflightInspector.IsProcessElevated();
+    public string ElevationPillText => IsElevated ? "Administrator" : "Run as Admin";
+    public bool ShowRestartAsAdminButton => !IsElevated;
+
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        set => SetProperty(ref _statusMessage, value);
+    }
+
+    public double ProgressValue
+    {
+        get => _progressValue;
+        set => SetProperty(ref _progressValue, value);
+    }
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    // Source / ISO State
+    public string SelectedIsoPath
+    {
+        get => _selectedIsoPath;
+        set
+        {
+            if (SetProperty(ref _selectedIsoPath, value))
+            {
+                OnPropertyChanged(nameof(HasSelectedIso));
+                OnPropertyChanged(nameof(IsEmptyIsoState));
+                OnPropertyChanged(nameof(SelectedIsoFileName));
+                OnPropertyChanged(nameof(SelectedIsoFolder));
+                OnPropertyChanged(nameof(SelectedIsoSizeText));
+                OnPropertyChanged(nameof(ResolvedOutputDirectoryPreview));
+                OnPropertyChanged(nameof(PlannedOutputIsoPreview));
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    public bool HasSelectedIso => !string.IsNullOrWhiteSpace(SelectedIsoPath) && File.Exists(SelectedIsoPath);
+    public bool IsEmptyIsoState => !HasSelectedIso;
+    public string SelectedIsoFileName => HasSelectedIso ? Path.GetFileName(SelectedIsoPath) : string.Empty;
+    public string SelectedIsoFolder => HasSelectedIso ? (Path.GetDirectoryName(SelectedIsoPath) ?? string.Empty) : string.Empty;
+    public string SelectedIsoSizeText
+    {
+        get
+        {
+            if (!HasSelectedIso) return string.Empty;
+            var gb = new FileInfo(SelectedIsoPath).Length / (1024d * 1024d * 1024d);
+            return $"{gb:N2} GB";
+        }
+    }
+
+    public string WorkDirectory
+    {
+        get => _workDirectory;
+        set => SetProperty(ref _workDirectory, value);
+    }
+
+    public bool ComputeSha256
+    {
+        get => _computeSha256;
+        set => SetProperty(ref _computeSha256, value);
+    }
+
+    public bool OutputSameAsSourceIso
+    {
+        get => _outputPathMode == OutputPathMode.SameAsSourceIso;
+        set
+        {
+            if (value)
+            {
+                _outputPathMode = OutputPathMode.SameAsSourceIso;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(OutputPortableFolder));
+                OnPropertyChanged(nameof(ResolvedOutputDirectoryPreview));
+                OnPropertyChanged(nameof(PlannedOutputIsoPreview));
+            }
+        }
+    }
+
+    public bool OutputPortableFolder
+    {
+        get => _outputPathMode == OutputPathMode.PortableOutputFolder;
+        set
+        {
+            if (value)
+            {
+                _outputPathMode = OutputPathMode.PortableOutputFolder;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(OutputSameAsSourceIso));
+                OnPropertyChanged(nameof(ResolvedOutputDirectoryPreview));
+                OnPropertyChanged(nameof(PlannedOutputIsoPreview));
+            }
+        }
+    }
+
+    public string ResolvedOutputDirectoryPreview =>
+        _paths.ResolveOutputDirectory(_outputPathMode, HasSelectedIso ? SelectedIsoPath : null);
+
+    public string PlannedOutputIsoPreview
+    {
+        get
+        {
+            var isoName = HasSelectedIso ? Path.GetFileName(SelectedIsoPath) : "Win11_26H2_x64.iso";
+            return Path.Combine(ResolvedOutputDirectoryPreview, ReportAndConfigExporter.BuildPlannedOutputIsoFileName(isoName));
+        }
+    }
+
+    public ObservableCollection<PreflightCheckItem> PreflightChecks { get; } = [];
+    public PreflightReport? PreflightReport
+    {
+        get => _preflightReport;
+        private set
+        {
+            if (SetProperty(ref _preflightReport, value))
+            {
+                OnPropertyChanged(nameof(AdkStatusText));
+            }
+        }
+    }
+
+    public string AdkStatusText => PreflightReport?.HasAdkOscdimg == true
+        ? "Windows ADK oscdimg.exe is installed (dual BIOS + UEFI). Built-in IMAPI2 is also ready for Fast ISO builds."
+        : "Built-in Windows IMAPI2 UEFI ISO writer is ready (zero ADK needed). Optional: install Windows ADK only for Legacy BIOS dual-boot.";
+
+    public IsoInspectionSummary? IsoSummary
+    {
+        get => _isoSummary;
+        private set
+        {
+            if (SetProperty(ref _isoSummary, value))
+            {
+                OnPropertyChanged(nameof(HasIsoSummary));
+                OnPropertyChanged(nameof(NeedsInspection));
+                OnPropertyChanged(nameof(NeedsElevationBanner));
+                OnPropertyChanged(nameof(HasEditions));
+                OnPropertyChanged(nameof(IsoMetaLine));
+                OnPropertyChanged(nameof(IsoShaShort));
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    public bool HasIsoSummary => IsoSummary is not null;
+    public bool NeedsInspection => HasSelectedIso && IsoSummary is null;
+    public bool NeedsElevationBanner => IsoSummary?.RequiresElevation == true || (HasSelectedIso && !IsElevated);
+    public bool HasEditions => Editions.Count > 0;
+
+    public string IsoMetaLine => IsoSummary is null
+        ? SelectedIsoSizeText
+        : $"{IsoSummary.IsoSizeGb:N2} GB · {IsoSummary.ImageRelativePath ?? "No WIM/ESD"} · {(IsoSummary.HasUefiBoot ? "UEFI Boot" : "No UEFI")}";
+
+    public string IsoShaShort => IsoSummary?.Sha256Hash is { Length: >= 12 } h
+        ? $"SHA-256 {h[..12]}…"
+        : "Checksum skipped";
+
+    public ObservableCollection<WindowsEditionInfo> Editions { get; } = [];
+
+    public WindowsEditionInfo? SelectedEdition
+    {
+        get => _selectedEdition;
+        set
+        {
+            if (SetProperty(ref _selectedEdition, value))
+            {
+                ServicingResult = value is not null ? _releaseEvaluator.Evaluate(value, _releaseCatalog) : null;
+                OnPropertyChanged(nameof(HasSelectedEdition));
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    public bool HasSelectedEdition => SelectedEdition is not null;
+
+    public ServicingCheckResult? ServicingResult
+    {
+        get => _servicingResult;
+        private set
+        {
+            if (SetProperty(ref _servicingResult, value))
+            {
+                OnPropertyChanged(nameof(HasServicingWarnings));
+                OnPropertyChanged(nameof(ServicingWarningsText));
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    public bool HasServicingWarnings => ServicingResult is { Warnings.Count: > 0 };
+
+    public string ServicingWarningsText =>
+        ServicingResult is { Warnings.Count: > 0 }
+            ? string.Join(Environment.NewLine, ServicingResult.Warnings)
+            : string.Empty;
+
+    // Inventory View
+    public string InventorySearch
+    {
+        get => _inventorySearch;
+        set
+        {
+            if (SetProperty(ref _inventorySearch, value))
+            {
+                RefreshFilteredInventory();
+            }
+        }
+    }
+
+    public ImageInventory? ImageInventory
+    {
+        get => _imageInventory;
+        private set
+        {
+            if (SetProperty(ref _imageInventory, value))
+            {
+                OnPropertyChanged(nameof(HasInventory));
+                OnPropertyChanged(nameof(InventorySummaryText));
+                OnPropertyChanged(nameof(AppxTabHeader));
+                OnPropertyChanged(nameof(FeaturesTabHeader));
+                OnPropertyChanged(nameof(CapabilitiesTabHeader));
+                OnPropertyChanged(nameof(PackagesTabHeader));
+                RefreshFilteredInventory();
+            }
+        }
+    }
+
+    public bool HasInventory => ImageInventory is not null;
+
+    public string InventorySummaryText => ImageInventory is null
+        ? "Run a deep read-only scan on the Source step to inspect every provisioned app, feature, capability, and package inside your image."
+        : $"Read-only scan of {ImageInventory.EditionName} · {ImageInventory.CapturedUtc.ToLocalTime():HH:mm:ss}";
+
+    public string AppxTabHeader => ImageInventory is null ? "Provisioned apps" : $"Provisioned apps ({ImageInventory.ProvisionedApps.Count})";
+    public string FeaturesTabHeader => ImageInventory is null ? "Optional features" : $"Optional features ({ImageInventory.Features.Count})";
+    public string CapabilitiesTabHeader => ImageInventory is null ? "Capabilities" : $"Capabilities ({ImageInventory.Capabilities.Count})";
+    public string PackagesTabHeader => ImageInventory is null || ImageInventory.Packages.Count == 0 ? "Packages (not scanned)" : $"Packages ({ImageInventory.Packages.Count})";
+
+    public ObservableCollection<ProvisionedAppxItem> FilteredAppx { get; } = [];
+    public ObservableCollection<WindowsFeatureItem> FilteredFeatures { get; } = [];
+    public ObservableCollection<WindowsCapabilityItem> FilteredCapabilities { get; } = [];
+    public ObservableCollection<WindowsPackageItem> FilteredPackages { get; } = [];
+
+    // Customize View
+    private readonly List<ModificationItemViewModel> _allModifications = [];
+    public ObservableCollection<ModificationItemViewModel> FilteredModifications { get; } = [];
+
+    public string ModSearch
+    {
+        get => _modSearch;
+        set
+        {
+            if (SetProperty(ref _modSearch, value))
+            {
+                RefreshFilteredModifications();
+            }
+        }
+    }
+
+    public string ModFilter
+    {
+        get => _modFilter;
+        set
+        {
+            if (SetProperty(ref _modFilter, value))
+            {
+                OnPropertyChanged(nameof(IsFilterAll));
+                OnPropertyChanged(nameof(IsFilterSafe));
+                OnPropertyChanged(nameof(IsFilterOptional));
+                OnPropertyChanged(nameof(IsFilterProtected));
+                OnPropertyChanged(nameof(IsFilterDetected));
+                RefreshFilteredModifications();
+            }
+        }
+    }
+
+    public bool IsFilterAll { get => ModFilter == "All"; set { if (value) ModFilter = "All"; } }
+    public bool IsFilterSafe { get => ModFilter == "Safe"; set { if (value) ModFilter = "Safe"; } }
+    public bool IsFilterOptional { get => ModFilter == "Optional"; set { if (value) ModFilter = "Optional"; } }
+    public bool IsFilterProtected { get => ModFilter == "Protected"; set { if (value) ModFilter = "Protected"; } }
+    public bool IsFilterDetected { get => ModFilter == "Detected"; set { if (value) ModFilter = "Detected"; } }
+
+    public ModificationItemViewModel? SelectedModification
+    {
+        get => _selectedModification;
+        set
+        {
+            if (SetProperty(ref _selectedModification, value))
+            {
+                OpenDocsUrlCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public int ApprovedCount => _allModifications.Count(m => m.IsApproved && !m.IsLocked);
+    public int ProtectedCount => _allModifications.Count(m => m.IsLocked);
+    public int KeptCount => _allModifications.Count(m => !m.IsApproved && !m.IsLocked);
+    public int ExperimentalApprovedCount => _allModifications.Count(m => m.IsApproved && m.Def.Experimental);
+
+    public string LastExportResult
+    {
+        get => _lastExportResult;
+        set
+        {
+            if (SetProperty(ref _lastExportResult, value))
+            {
+                OnPropertyChanged(nameof(HasLastExport));
+            }
+        }
+    }
+
+    public bool HasLastExport => !string.IsNullOrWhiteSpace(LastExportResult);
+
+    public WallpaperChoice WallpaperChoice
+    {
+        get => _wallpaperChoice;
+        set
+        {
+            if (SetProperty(ref _wallpaperChoice, value))
+            {
+                OnPropertyChanged(nameof(IsWallpaperNone));
+                OnPropertyChanged(nameof(IsWallpaper1));
+                OnPropertyChanged(nameof(IsWallpaper2));
+                OnPropertyChanged(nameof(IsWallpaperCustom));
+                RefreshWallpaperPreview();
+                RefreshDependencyChecks();
+            }
+        }
+    }
+
+    public bool IsWallpaperNone { get => WallpaperChoice == WallpaperChoice.None; set { if (value) WallpaperChoice = WallpaperChoice.None; } }
+    public bool IsWallpaper1 { get => WallpaperChoice == WallpaperChoice.Wallpaper1; set { if (value) WallpaperChoice = WallpaperChoice.Wallpaper1; } }
+    public bool IsWallpaper2 { get => WallpaperChoice == WallpaperChoice.Wallpaper2; set { if (value) WallpaperChoice = WallpaperChoice.Wallpaper2; } }
+    public bool IsWallpaperCustom { get => WallpaperChoice == WallpaperChoice.Custom; set { if (value) WallpaperChoice = WallpaperChoice.Custom; } }
+
+    public string CustomWallpaperPath
+    {
+        get => _customWallpaperPath;
+        set
+        {
+            if (SetProperty(ref _customWallpaperPath, value))
+            {
+                RefreshWallpaperPreview();
+                OnPropertyChanged(nameof(LookSummaryText));
+                RefreshDependencyChecks();
+            }
+        }
+    }
+
+    public ImageSource? WallpaperPreviewImage
+    {
+        get => _wallpaperPreviewImage;
+        private set
+        {
+            if (SetProperty(ref _wallpaperPreviewImage, value))
+            {
+                OnPropertyChanged(nameof(HasWallpaperPreview));
+            }
+        }
+    }
+
+    public bool HasWallpaperPreview => WallpaperPreviewImage is not null;
+
+    public bool ApplyCustomStyle
+    {
+        get => _applyCustomStyle;
+        set
+        {
+            if (SetProperty(ref _applyCustomStyle, value))
+            {
+                OnPropertyChanged(nameof(LookSummaryText));
+                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+                RefreshDependencyChecks();
+            }
+        }
+    }
+
+    public bool IsDarkTheme
+    {
+        get => _themeMode == ThemeModeChoice.Dark;
+        set
+        {
+            if (value)
+            {
+                _themeMode = ThemeModeChoice.Dark;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsLightTheme));
+                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+            }
+        }
+    }
+
+    public bool IsLightTheme
+    {
+        get => _themeMode == ThemeModeChoice.Light;
+        set
+        {
+            if (value)
+            {
+                _themeMode = ThemeModeChoice.Light;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsDarkTheme));
+                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+            }
+        }
+    }
+
+    public bool IsTaskbarCenter
+    {
+        get => _taskbarAlignment == TaskbarAlignmentChoice.Center;
+        set
+        {
+            if (value)
+            {
+                _taskbarAlignment = TaskbarAlignmentChoice.Center;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsTaskbarLeft));
+                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+            }
+        }
+    }
+
+    public bool IsTaskbarLeft
+    {
+        get => _taskbarAlignment == TaskbarAlignmentChoice.Left;
+        set
+        {
+            if (value)
+            {
+                _taskbarAlignment = TaskbarAlignmentChoice.Left;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsTaskbarCenter));
+                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+            }
+        }
+    }
+
+    public bool HideTaskbarSearch { get => _hideTaskbarSearch; set => SetProperty(ref _hideTaskbarSearch, value); }
+    public bool HideTaskViewButton { get => _hideTaskViewButton; set => SetProperty(ref _hideTaskViewButton, value); }
+    public bool HideWidgetsButton { get => _hideWidgetsButton; set => SetProperty(ref _hideWidgetsButton, value); }
+    public bool HideChatButton { get => _hideChatButton; set => SetProperty(ref _hideChatButton, value); }
+
+    public bool ShowFileExtensions
+    {
+        get => _showFileExtensions;
+        set { if (SetProperty(ref _showFileExtensions, value)) OnPropertyChanged(nameof(LookSummaryText)); }
+    }
+    public bool ShowHiddenFiles
+    {
+        get => _showHiddenFiles;
+        set { if (SetProperty(ref _showHiddenFiles, value)) OnPropertyChanged(nameof(LookSummaryText)); }
+    }
+    public bool OpenExplorerToThisPc
+    {
+        get => _openExplorerToThisPc;
+        set { if (SetProperty(ref _openExplorerToThisPc, value)) OnPropertyChanged(nameof(LookSummaryText)); }
+    }
+    public bool UseCompactExplorerView { get => _useCompactExplorerView; set => SetProperty(ref _useCompactExplorerView, value); }
+    public bool EnableTaskbarEndTask
+    {
+        get => _enableTaskbarEndTask;
+        set { if (SetProperty(ref _enableTaskbarEndTask, value)) OnPropertyChanged(nameof(LookSummaryText)); }
+    }
+    public bool UseClassicContextMenu
+    {
+        get => _useClassicContextMenu;
+        set
+        {
+            if (SetProperty(ref _useClassicContextMenu, value))
+            {
+                OnPropertyChanged(nameof(LookSummaryText));
+            }
+        }
+    }
+
+    public SystemIconPackChoice IconPack
+    {
+        get => _iconPack;
+        set
+        {
+            if (SetProperty(ref _iconPack, value))
+            {
+                OnPropertyChanged(nameof(IsIconPackDefault));
+                OnPropertyChanged(nameof(IsIconPackProjectZero));
+                OnPropertyChanged(nameof(ActiveIconPreviews));
+                OnPropertyChanged(nameof(IconPackDescriptionText));
+                OnPropertyChanged(nameof(LookSummaryText));
+            }
+        }
+    }
+
+    public bool IsIconPackDefault { get => IconPack == SystemIconPackChoice.WindowsDefault; set { if (value) IconPack = SystemIconPackChoice.WindowsDefault; } }
+    public bool IsIconPackProjectZero { get => IconPack == SystemIconPackChoice.ProjectZeroMinimal; set { if (value) IconPack = SystemIconPackChoice.ProjectZeroMinimal; } }
+
+    public ObservableCollection<IconPreviewItem> WindowsDefaultIconPreviews { get; } = [];
+    public ObservableCollection<IconPreviewItem> ProjectZeroIconPreviews { get; } = [];
+    public ObservableCollection<IconPreviewItem> AllProjectZeroIcons { get; } = [];
+    public IEnumerable<IconPreviewItem> ActiveIconPreviews => IsIconPackProjectZero ? ProjectZeroIconPreviews : WindowsDefaultIconPreviews;
+    public bool IsIconGalleryOpen
+    {
+        get => _isIconGalleryOpen;
+        set => SetProperty(ref _isIconGalleryOpen, value);
+    }
+    public bool HasAllProjectZeroIcons => AllProjectZeroIcons.Count > 0;
+    public string IconPackDescriptionText => IsIconPackProjectZero
+        ? "Applies all 28 Project Zero Carbon icons across Desktop, Known Folders, Drives, and common file types — zero system DLLs modified."
+        : "Keeps standard Windows 11 Fluent system icons untouched.";
+
+    public bool IsFastIsoMode
+    {
+        get => _isoBuildMode == IsoBuildMode.FastLightIso;
+        set
+        {
+            if (value)
+            {
+                _isoBuildMode = IsoBuildMode.FastLightIso;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsFullWimMode));
+                OnPropertyChanged(nameof(IsoBuildHintText));
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    public bool IsFullWimMode
+    {
+        get => _isoBuildMode == IsoBuildMode.FullOfflineWim;
+        set
+        {
+            if (value)
+            {
+                _isoBuildMode = IsoBuildMode.FullOfflineWim;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsFastIsoMode));
+                OnPropertyChanged(nameof(IsoBuildHintText));
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    public bool HasOscdimg => !string.IsNullOrWhiteSpace(IsoGeneratorService.FindOscdimgPath(_paths.AppRoot));
+    public string IsoBuildHintText => IsFastIsoMode
+        ? "Recommended — builds a bootable Windows 11 UEFI ISO in ~1–2 min with ~15 MB temp space (no 25 GB WIM mount, no Windows ADK required). Your choices apply cleanly during Windows Setup."
+        : HasOscdimg
+            ? "Edits install.wim offline via DISM (~18–25 GB temp space, requires Admin), then writes the bootable ISO with Windows ADK oscdimg."
+            : "Edits install.wim offline via DISM (~18–25 GB temp space, requires Admin), then writes the bootable UEFI ISO using built-in Windows IMAPI2 (no ADK required).";
+
+    public string AccentColorHex
+    {
+        get => _accentColorHex;
+        set
+        {
+            if (SetProperty(ref _accentColorHex, value))
+            {
+                OnPropertyChanged(nameof(IsAccentDefault));
+                OnPropertyChanged(nameof(IsAccentSapphire));
+                OnPropertyChanged(nameof(IsAccentSlate));
+                OnPropertyChanged(nameof(IsAccentEmerald));
+                OnPropertyChanged(nameof(IsAccentViolet));
+                OnPropertyChanged(nameof(IsAccentAmber));
+                OnPropertyChanged(nameof(IsAccentCrimson));
+                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+            }
+        }
+    }
+
+    public bool IsAccentDefault { get => AccentColorHex == "Default"; set { if (value) AccentColorHex = "Default"; } }
+    public bool IsAccentSapphire { get => AccentColorHex == "#3B82F6"; set { if (value) AccentColorHex = "#3B82F6"; } }
+    public bool IsAccentSlate { get => AccentColorHex == "#64748B"; set { if (value) AccentColorHex = "#64748B"; } }
+    public bool IsAccentEmerald { get => AccentColorHex == "#10B981"; set { if (value) AccentColorHex = "#10B981"; } }
+    public bool IsAccentViolet { get => AccentColorHex == "#8B5CF6"; set { if (value) AccentColorHex = "#8B5CF6"; } }
+    public bool IsAccentAmber { get => AccentColorHex == "#F59E0B"; set { if (value) AccentColorHex = "#F59E0B"; } }
+    public bool IsAccentCrimson { get => AccentColorHex == "#EF4444"; set { if (value) AccentColorHex = "#EF4444"; } }
+
+    public bool IsOnlineAccount
+    {
+        get => _accountMode == AccountSetupMode.OnlineMicrosoftAccount;
+        set
+        {
+            if (value)
+            {
+                _accountMode = AccountSetupMode.OnlineMicrosoftAccount;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsLocalAccount));
+                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+                RefreshDependencyChecks();
+            }
+        }
+    }
+
+    public bool IsLocalAccount
+    {
+        get => _accountMode == AccountSetupMode.PreconfiguredLocalAccount;
+        set
+        {
+            if (value)
+            {
+                _accountMode = AccountSetupMode.PreconfiguredLocalAccount;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsOnlineAccount));
+                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+                RefreshDependencyChecks();
+            }
+        }
+    }
+
+    public string LocalAccountUsername
+    {
+        get => _localAccountUsername;
+        set
+        {
+            if (SetProperty(ref _localAccountUsername, value))
+            {
+                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
+                RefreshDependencyChecks();
+            }
+        }
+    }
+
+    public string LocalAccountPassword
+    {
+        get => _localAccountPassword;
+        set => SetProperty(ref _localAccountPassword, value);
+    }
+
+    public string StyleAndAccountSummaryText
+    {
+        get
+        {
+            var stylePart = ApplyCustomStyle
+                ? $"{_themeMode} theme · {_taskbarAlignment} taskbar · Accent {AccentColorHex} · Wallpaper {WallpaperChoice}"
+                : "Windows default visual style";
+            var acctPart = _accountMode == AccountSetupMode.PreconfiguredLocalAccount
+                ? $"Pre-configured local account '{(string.IsNullOrWhiteSpace(LocalAccountUsername) ? "(missing name)" : LocalAccountUsername.Trim())}'"
+                : "Standard OOBE (online or manual setup during install)";
+            return $"{stylePart}  |  {acctPart}";
+        }
+    }
+
+    public StyleAndOobeSettings CurrentStyleAndOobeSettings => new(
+        ApplyCustomStyle: ApplyCustomStyle,
+        ThemeMode: _themeMode,
+        TaskbarAlignment: _taskbarAlignment,
+        HideTaskbarSearch: HideTaskbarSearch,
+        HideTaskViewButton: HideTaskViewButton,
+        HideWidgetsButton: HideWidgetsButton,
+        HideChatButton: HideChatButton,
+        AccentColorHex: AccentColorHex,
+        WallpaperChoice: WallpaperChoice,
+        CustomWallpaperPath: string.IsNullOrWhiteSpace(CustomWallpaperPath) ? null : CustomWallpaperPath,
+        AccountMode: _accountMode,
+        LocalAccountUsername: LocalAccountUsername,
+        LocalAccountPassword: LocalAccountPassword,
+        ShowFileExtensions: ShowFileExtensions,
+        OpenExplorerToThisPc: OpenExplorerToThisPc,
+        UseCompactExplorerView: UseCompactExplorerView,
+        UseClassicContextMenu: UseClassicContextMenu,
+        IconPack: IconPack,
+        ShowHiddenFiles: ShowHiddenFiles,
+        EnableTaskbarEndTask: EnableTaskbarEndTask);
+
+    public DependencyCheckResult DependencyCheck
+    {
+        get => _dependencyCheck;
+        private set
+        {
+            if (SetProperty(ref _dependencyCheck, value))
+            {
+                OnPropertyChanged(nameof(DependencySummaryText));
+                OnPropertyChanged(nameof(HasDependencyIssues));
+                OnPropertyChanged(nameof(HasBlockingIssues));
+                OnPropertyChanged(nameof(BlockingIssuesText));
+                OnPropertyChanged(nameof(HasNotices));
+                OnPropertyChanged(nameof(NoticeText));
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    public bool HasDependencyIssues => DependencyCheck.Issues.Count > 0;
+    public string DependencySummaryText => DependencyCheck.Issues.Count == 0
+        ? "Dependency check passed — no conflicts detected."
+        : string.Join(Environment.NewLine, DependencyCheck.Issues.Select(i => $"[{i.Severity}] {i.Message}"));
+
+    public ServicingExecutionReport? LastServicingReport
+    {
+        get => _lastServicingReport;
+        private set => SetProperty(ref _lastServicingReport, value);
+    }
+
+    public string LastServicingSummary
+    {
+        get => _lastServicingSummary;
+        private set
+        {
+            if (SetProperty(ref _lastServicingSummary, value))
+            {
+                OnPropertyChanged(nameof(HasLastServicing));
+            }
+        }
+    }
+
+    public bool HasLastServicing => !string.IsNullOrWhiteSpace(LastServicingSummary);
+
+    // Plain-language Review summaries
+    public ObservableCollection<ModificationItemViewModel> PrivacyModifications { get; } = [];
+    public int AppsRemovedCount => _allModifications.Count(m => m.IsApproved && !m.IsLocked && m.Def.TargetType == ModificationTargetType.ProvisionedAppx);
+    public int PrivacyEnabledCount => _allModifications.Count(m => m.IsApproved && !m.IsLocked && m.Def.TargetType != ModificationTargetType.ProvisionedAppx);
+
+    public bool HasBlockingIssues => DependencyCheck.Issues.Any(i => i.Severity == DependencyIssueSeverity.Error);
+    public string BlockingIssuesText => string.Join(Environment.NewLine, DependencyCheck.Issues.Where(i => i.Severity == DependencyIssueSeverity.Error).Select(i => i.Message));
+    public bool HasNotices => DependencyCheck.Issues.Any(i => i.Severity != DependencyIssueSeverity.Error);
+    public string NoticeText => string.Join(Environment.NewLine, DependencyCheck.Issues.Where(i => i.Severity != DependencyIssueSeverity.Error).Select(i => "• " + i.Message));
+
+    public string LookSummaryText => !ApplyCustomStyle
+        ? "Windows default look"
+        : $"{(_themeMode == ThemeModeChoice.Dark ? "Dark" : "Light")} mode, {(_taskbarAlignment == TaskbarAlignmentChoice.Center ? "centered" : "left-aligned")} taskbar, " +
+          $"{(AccentColorHex == "Default" ? "default accent" : $"accent {AccentColorHex}")}, " +
+          (WallpaperChoice switch
+          {
+              WallpaperChoice.Wallpaper1 => "4K Wallpaper 1",
+              WallpaperChoice.Wallpaper2 => "4K Wallpaper 2",
+              WallpaperChoice.Custom => "custom wallpaper",
+              _ => "Windows wallpaper"
+          }) +
+          (IconPack == SystemIconPackChoice.ProjectZeroMinimal ? ", Project Zero icons" : string.Empty) +
+          (UseClassicContextMenu ? ", classic menu" : string.Empty);
+
+    public string AccountSummaryText => !IsLocalAccount
+        ? "Chosen during Windows setup (online or local)"
+        : string.IsNullOrWhiteSpace(LocalAccountUsername)
+            ? "Local account — username missing"
+            : $"Local account \"{LocalAccountUsername.Trim()}\" created automatically";
+
+    // Logs View
+    public ObservableCollection<LogEntry> AllLogEntries { get; } = [];
+    public ObservableCollection<LogEntry> FilteredLogEntries { get; } = [];
+
+    public string LogLevelFilter
+    {
+        get => _logLevelFilter;
+        set
+        {
+            if (SetProperty(ref _logLevelFilter, value))
+            {
+                OnPropertyChanged(nameof(IsLogAll));
+                OnPropertyChanged(nameof(IsLogInfo));
+                OnPropertyChanged(nameof(IsLogWarning));
+                OnPropertyChanged(nameof(IsLogError));
+                RefreshFilteredLogs();
+            }
+        }
+    }
+
+    public bool IsLogAll { get => LogLevelFilter == "All"; set { if (value) LogLevelFilter = "All"; } }
+    public bool IsLogInfo { get => LogLevelFilter == "Info"; set { if (value) LogLevelFilter = "Info"; } }
+    public bool IsLogWarning { get => LogLevelFilter == "Warning"; set { if (value) LogLevelFilter = "Warning"; } }
+    public bool IsLogError { get => LogLevelFilter == "Error"; set { if (value) LogLevelFilter = "Error"; } }
+
+    // Commands
+    public RelayCommand BrowseIsoCommand { get; }
+    public RelayCommand ClearIsoCommand { get; }
+    public RelayCommand BrowseWorkDirCommand { get; }
+    public RelayCommand BrowseCustomWallpaperCommand { get; }
+    public RelayCommand RestartAsAdminCommand { get; }
+    public RelayCommand OpenLogsFolderCommand { get; }
+    public RelayCommand OpenOutputFolderCommand { get; }
+    public RelayCommand OpenDocsUrlCommand { get; }
+    public RelayCommand ContinueToCustomizeCommand { get; }
+    public RelayCommand ContinueToStyleCommand { get; }
+    public RelayCommand ContinueToExportCommand { get; }
+    public RelayCommand BackToSourceCommand { get; }
+    public RelayCommand BackToCustomizeCommand { get; }
+    public RelayCommand BackToStyleCommand { get; }
+    public RelayCommand ContinueToPrivacyCommand { get; }
+    public RelayCommand BackToPrivacyCommand { get; }
+    public RelayCommand PrivacyRecommendedCommand { get; }
+    public RelayCommand PrivacyAllOffCommand { get; }
+    public RelayCommand ApplySafeDefaultsCommand { get; }
+    public RelayCommand ApplyBalancedPrivacyCommand { get; }
+    public RelayCommand ApplyGamingCleanCommand { get; }
+    public RelayCommand RejectAllCommand { get; }
+    public RelayCommand CancelOperationCommand { get; }
+
+    public AsyncRelayCommand RefreshPreflightCommand { get; }
+    public AsyncRelayCommand InspectIsoCommand { get; }
+    public AsyncRelayCommand RunDeepInventoryCommand { get; }
+    public AsyncRelayCommand ExportConfigCommand { get; }
+    public AsyncRelayCommand ExportReportCommand { get; }
+    public AsyncRelayCommand ExportAllCommand { get; }
+    public AsyncRelayCommand RunDryRunCommand { get; }
+    public AsyncRelayCommand RunOptimizationEngineCommand { get; }
+    public AsyncRelayCommand BuildIsoCommand { get; }
+    public AsyncRelayCommand CleanWorkCacheCommand { get; }
+    public RelayCommand OpenIconGalleryCommand { get; }
+    public RelayCommand CloseIconGalleryCommand { get; }
+    public AsyncRelayCommand LoadConfigCommand { get; }
+    public AsyncRelayCommand CheckOrphanedMountsCommand { get; }
+
+    public void SetIsoFromDrop(string path)
+    {
+        if (File.Exists(path) && path.EndsWith(".iso", StringComparison.OrdinalIgnoreCase))
+        {
+            SelectNewIso(path);
+            _logger.Info("UI", $"ISO selected via drag-and-drop: {path}");
+        }
+    }
+
+    private void SelectNewIso(string path)
+    {
+        SelectedIsoPath = path;
+        IsoSummary = null;
+        Editions.Clear();
+        SelectedEdition = null;
+        ImageInventory = null;
+        LastExportResult = string.Empty;
+        LastServicingReport = null;
+        LastServicingSummary = string.Empty;
+        RebuildEvaluatedModifications(null);
+        StatusMessage = $"Inspecting {Path.GetFileName(path)}...";
+        TriggerAutoInspect();
+    }
+
+    private void TriggerAutoInspect()
+    {
+        if (!IsBusy && File.Exists(SelectedIsoPath) && InspectIsoCommand.CanExecute(null))
+        {
+            InspectIsoCommand.Execute(null);
+        }
+    }
+
+    private void ClearIso()
+    {
+        SelectedIsoPath = string.Empty;
+        IsoSummary = null;
+        Editions.Clear();
+        SelectedEdition = null;
+        ImageInventory = null;
+        LastExportResult = string.Empty;
+        LastServicingReport = null;
+        LastServicingSummary = string.Empty;
+        RebuildEvaluatedModifications(null);
+        StatusMessage = "Ready — select an official Windows 11 ISO to begin.";
+    }
+
+    private void BrowseIso()
+    {
+        var initialDir = Directory.Exists(@"D:\PrismDownloads\Compressed") ? @"D:\PrismDownloads\Compressed"
+            : Directory.Exists(@"D:\PrismDownloads") ? @"D:\PrismDownloads"
+            : Directory.Exists(Path.Combine(_paths.AppRoot, "sources")) ? Path.Combine(_paths.AppRoot, "sources")
+            : _paths.AppRoot;
+
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select Official Windows 11 ISO",
+            Filter = "ISO Disk Images (*.iso)|*.iso|All files (*.*)|*.*",
+            InitialDirectory = initialDir,
+            CheckFileExists = true
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            SelectNewIso(dlg.FileName);
+        }
+    }
+
+    private void BrowseCustomWallpaper()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select Custom Wallpaper Image",
+            Filter = "Image Files (*.jpg;*.jpeg;*.png;*.bmp)|*.jpg;*.jpeg;*.png;*.bmp|All files (*.*)|*.*",
+            InitialDirectory = Directory.Exists(Path.Combine(_paths.AppRoot, "wallpapers"))
+                ? Path.Combine(_paths.AppRoot, "wallpapers")
+                : _paths.AppRoot,
+            CheckFileExists = true
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            CustomWallpaperPath = dlg.FileName;
+            WallpaperChoice = WallpaperChoice.Custom;
+        }
+    }
+
+    private void RefreshWallpaperPreview()
+    {
+        var path = WallpaperAssetResolver.Resolve(
+            Path.Combine(_paths.AppRoot, "wallpapers"),
+            WallpaperChoice,
+            CustomWallpaperPath);
+
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            WallpaperPreviewImage = null;
+            return;
+        }
+
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth = 480;
+            bmp.UriSource = new Uri(path, UriKind.Absolute);
+            bmp.EndInit();
+            bmp.Freeze();
+            WallpaperPreviewImage = bmp;
+        }
+        catch
+        {
+            WallpaperPreviewImage = null;
+        }
+    }
+
+    private void BrowseWorkDirectory()
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = "Select Temporary Work Directory (SSD with >= 25 GB free recommended)",
+            InitialDirectory = Directory.Exists(WorkDirectory) ? WorkDirectory : _paths.AppRoot
+        };
+        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
+        {
+            WorkDirectory = dlg.FolderName;
+            _ = RunPreflightInternalAsync(CancellationToken.None);
+        }
+    }
+
+    private void RestartAsAdministrator()
+    {
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exePath)) return;
+
+            var args = HasSelectedIso ? $"--iso \"{SelectedIsoPath}\"" : string.Empty;
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = args,
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+
+            System.Windows.Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning("Elevation", $"Elevation canceled or failed: {ex.Message}");
+            StatusMessage = "Administrator elevation was canceled.";
+        }
+    }
+
+    private void OpenLogsFolder()
+    {
+        Directory.CreateDirectory(_logger.LogsDirectory);
+        Process.Start(new ProcessStartInfo { FileName = _logger.LogsDirectory, UseShellExecute = true });
+    }
+
+    private void OpenOutputFolder()
+    {
+        var dir = ResolvedOutputDirectoryPreview;
+        Directory.CreateDirectory(dir);
+        Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+    }
+
+    private void OpenSelectedModificationDocs()
+    {
+        var url = SelectedModification?.Def.MicrosoftDocsUrl;
+        if (string.IsNullOrWhiteSpace(url)) return;
+        Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+    }
+
+    private void CancelActiveOperation()
+    {
+        _activeAsyncCommand?.Cancel();
+        StatusMessage = "Canceling current operation...";
+    }
+
+    private async Task RunPreflightInternalAsync(CancellationToken ct)
+    {
+        try
+        {
+            var report = await _orchestrator.RunPreflightAsync(WorkDirectory, ct);
+            PreflightReport = report;
+            PreflightChecks.Clear();
+            foreach (var c in report.Checks)
+            {
+                PreflightChecks.Add(c);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Preflight", ex.Message);
+        }
+    }
+
+    private async Task InspectIsoInternalAsync(CancellationToken ct)
+    {
+        await RunBusyAsync(InspectIsoCommand, ct, async token =>
+        {
+            var statusProgress = new Progress<string>(msg => StatusMessage = msg);
+            var hashProgress = new Progress<double>(pct => ProgressValue = pct);
+
+            var summary = await _orchestrator.InspectIsoMetadataAsync(
+                SelectedIsoPath, ComputeSha256, statusProgress, hashProgress, token);
+
+            IsoSummary = summary;
+            Editions.Clear();
+            foreach (var ed in summary.Editions)
+            {
+                Editions.Add(ed);
+            }
+            OnPropertyChanged(nameof(HasEditions));
+
+            SelectedEdition = summary.Editions.FirstOrDefault(e => e.IsWindows11ProX64)
+                ?? summary.Editions.FirstOrDefault(e => e.IsProEdition)
+                ?? summary.Editions.FirstOrDefault();
+
+            ImageInventory = null;
+            RebuildEvaluatedModifications(null);
+
+            StatusMessage = summary.RequiresElevation
+                ? "Administrator privileges are needed to read editions from this ISO."
+                : $"Found {summary.Editions.Count} Windows edition(s). Choose an edition or run a deep scan.";
+        });
+    }
+
+    private async Task RunDeepInventoryInternalAsync(CancellationToken ct)
+    {
+        if (SelectedEdition is null) return;
+
+        await RunBusyAsync(RunDeepInventoryCommand, ct, async token =>
+        {
+            var statusProgress = new Progress<string>(msg => StatusMessage = msg);
+            var inventory = await _orchestrator.RunDeepReadOnlyInventoryAsync(
+                SelectedIsoPath,
+                IsoSummary?.Sha256Hash,
+                SelectedEdition,
+                WorkDirectory,
+                statusProgress,
+                token,
+                new Progress<double>(p => ProgressValue = p));
+
+            ImageInventory = inventory;
+            RebuildEvaluatedModifications(inventory);
+            StatusMessage = $"Deep scan complete for {SelectedEdition.Name} — {inventory.ProvisionedApps.Count} apps cataloged.";
+        });
+    }
+
+    private async Task ExportConfigInternalAsync(CancellationToken ct)
+    {
+        if (IsoSummary is null || SelectedEdition is null) return;
+
+        await RunBusyAsync(ExportConfigCommand, ct, async _ =>
+        {
+            var outputDir = _paths.ResolveOutputDirectory(_outputPathMode, SelectedIsoPath);
+            var evaluated = _allModifications.Select(m => m.Model).ToList();
+            var cfg = _exporter.CreateConfig(
+                IsoSummary, SelectedEdition, evaluated, _outputPathMode, WorkDirectory, _releaseCatalog.CatalogVersion, CurrentStyleAndOobeSettings);
+
+            var path = await _exporter.ExportConfigJsonAsync(cfg, outputDir, SelectedIsoPath);
+            LastExportResult = $"Saved build config to {path}";
+            StatusMessage = LastExportResult;
+        });
+    }
+
+    private async Task ExportReportInternalAsync(CancellationToken ct)
+    {
+        if (IsoSummary is null || SelectedEdition is null || ServicingResult is null) return;
+
+        await RunBusyAsync(ExportReportCommand, ct, async _ =>
+        {
+            var outputDir = _paths.ResolveOutputDirectory(_outputPathMode, SelectedIsoPath);
+            var evaluated = _allModifications.Select(m => m.Model).ToList();
+            var (mdPath, jsonPath) = await _exporter.ExportModificationReportAsync(
+                IsoSummary, SelectedEdition, ServicingResult, ImageInventory, evaluated, _outputPathMode, outputDir);
+
+            LastExportResult = $"Saved reports: {Path.GetFileName(mdPath)} and {Path.GetFileName(jsonPath)} in {outputDir}";
+            StatusMessage = LastExportResult;
+        });
+    }
+
+    private async Task ExportAllInternalAsync(CancellationToken ct)
+    {
+        if (IsoSummary is null || SelectedEdition is null || ServicingResult is null) return;
+
+        await RunBusyAsync(ExportAllCommand, ct, async _ =>
+        {
+            var outputDir = _paths.ResolveOutputDirectory(_outputPathMode, SelectedIsoPath);
+            var evaluated = _allModifications.Select(m => m.Model).ToList();
+
+            var cfg = _exporter.CreateConfig(
+                IsoSummary, SelectedEdition, evaluated, _outputPathMode, WorkDirectory, _releaseCatalog.CatalogVersion, CurrentStyleAndOobeSettings);
+            var cfgPath = await _exporter.ExportConfigJsonAsync(cfg, outputDir, SelectedIsoPath);
+            var (mdPath, jsonPath) = await _exporter.ExportModificationReportAsync(
+                IsoSummary, SelectedEdition, ServicingResult, ImageInventory, evaluated, _outputPathMode, outputDir);
+
+            LastExportResult =
+                $"Exported to {outputDir}\n• {Path.GetFileName(cfgPath)}\n• {Path.GetFileName(mdPath)}\n• {Path.GetFileName(jsonPath)}";
+            StatusMessage = $"Exported config and reports to {outputDir}";
+        });
+    }
+
+    private async Task RunDryRunInternalAsync(CancellationToken ct)
+    {
+        if (IsoSummary is null || SelectedEdition is null) return;
+
+        await RunBusyAsync(RunDryRunCommand, ct, async token =>
+        {
+            var outputDir = _paths.ResolveOutputDirectory(_outputPathMode, SelectedIsoPath);
+            var wallpapersDir = Path.Combine(_paths.AppRoot, "wallpapers");
+            var evaluated = _allModifications.Select(m => m.Model).ToList();
+
+            var report = await _engine.ExecuteAsync(
+                IsoSummary,
+                SelectedEdition,
+                evaluated,
+                WorkDirectory,
+                outputDir,
+                WallpaperChoice,
+                wallpapersDir,
+                dryRun: true,
+                new Progress<string>(msg => StatusMessage = msg),
+                new Progress<double>(pct => ProgressValue = pct),
+                token,
+                CurrentStyleAndOobeSettings);
+
+            LastServicingReport = report;
+            var unattendMsg = string.IsNullOrWhiteSpace(report.GeneratedUnattendPath) ? string.Empty : $" + {Path.GetFileName(report.GeneratedUnattendPath)}";
+            LastServicingSummary = $"Dry-run complete ({report.Items.Count} planned/protected items, {report.TotalDurationMs} ms). Saved to {outputDir}{unattendMsg}";
+            StatusMessage = LastServicingSummary;
+        });
+    }
+
+    private async Task RunOptimizationEngineInternalAsync(CancellationToken ct)
+    {
+        if (IsoSummary is null || SelectedEdition is null) return;
+
+        var confirm = MessageBox.Show(
+            $"Build an optimized working install.wim for '{SelectedEdition.Name}'?\n\n" +
+            $"• Approved modifications: {ApprovedCount}\n" +
+            $"• Protected (untouched): {ProtectedCount}\n" +
+            $"• Original ISO will NEVER be modified.\n\n" +
+            $"This exports a clean WIM into '{WorkDirectory}' and verifies Store & Defender integrity before committing.",
+            "Confirm Milestone 2 Offline Servicing",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm != MessageBoxResult.Yes) return;
+
+        await RunBusyAsync(RunOptimizationEngineCommand, ct, async token =>
+        {
+            var outputDir = _paths.ResolveOutputDirectory(_outputPathMode, SelectedIsoPath);
+            var wallpapersDir = Path.Combine(_paths.AppRoot, "wallpapers");
+            var iconsPackDir = Path.Combine(_paths.AppRoot, "CustomIcons", "pack");
+            var evaluated = _allModifications.Select(m => m.Model).ToList();
+
+            var report = await _engine.ExecuteAsync(
+                IsoSummary,
+                SelectedEdition,
+                evaluated,
+                WorkDirectory,
+                outputDir,
+                WallpaperChoice,
+                wallpapersDir,
+                dryRun: false,
+                new Progress<string>(msg => StatusMessage = msg),
+                new Progress<double>(pct => ProgressValue = pct),
+                token,
+                CurrentStyleAndOobeSettings,
+                buildBootableIso: false,
+                customIconsPackDirectory: iconsPackDir);
+
+            LastServicingReport = report;
+            var applied = report.Items.Count(i => i.Status == ModificationExecutionStatus.AppliedAndVerified);
+            var unattendLine = string.IsNullOrWhiteSpace(report.GeneratedUnattendPath) ? string.Empty : $"\nautounattend.xml: {report.GeneratedUnattendPath}";
+            LastServicingSummary =
+                $"Serviced WIM built in {report.TotalDurationMs / 1000.0:N1}s ({applied} applied, Store/Defender verified: {report.ProtectedIntegrityVerified}).\n" +
+                $"WIM: {report.ServicedWimPath}{unattendLine}";
+            StatusMessage = "Serviced install.wim build complete.";
+        });
+    }
+
+    private async Task BuildBootableIsoInternalAsync(CancellationToken ct)
+    {
+        if (IsoSummary is null || SelectedEdition is null) return;
+
+        var modeLabel = IsFastIsoMode ? "Fast ISO (zero 25 GB mount)" : "Full Offline WIM + ISO";
+        var confirm = MessageBox.Show(
+            $"Create your new bootable Windows 11 ISO for '{SelectedEdition.Name}'?\n\n" +
+            $"• Build mode: {modeLabel}\n" +
+            $"• Apps removed: {AppsRemovedCount}\n" +
+            $"• Privacy & features: {PrivacyEnabledCount}\n" +
+            $"• Original ISO will NEVER be modified.",
+            "Confirm Bootable ISO Build",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm != MessageBoxResult.Yes) return;
+
+        await RunBusyAsync(BuildIsoCommand, ct, async token =>
+        {
+            var outputDir = _paths.ResolveOutputDirectory(_outputPathMode, SelectedIsoPath);
+            var wallpapersDir = Path.Combine(_paths.AppRoot, "wallpapers");
+            var iconsPackDir = Path.Combine(_paths.AppRoot, "CustomIcons", "pack");
+            var evaluated = _allModifications.Select(m => m.Model).ToList();
+
+            var report = await _engine.ExecuteAsync(
+                IsoSummary,
+                SelectedEdition,
+                evaluated,
+                WorkDirectory,
+                outputDir,
+                WallpaperChoice,
+                wallpapersDir,
+                dryRun: false,
+                new Progress<string>(msg => StatusMessage = msg),
+                new Progress<double>(pct => ProgressValue = pct),
+                token,
+                CurrentStyleAndOobeSettings,
+                buildBootableIso: true,
+                customIconsPackDirectory: iconsPackDir,
+                buildMode: _isoBuildMode);
+
+            LastServicingReport = report;
+            LastServicingSummary =
+                $"Bootable ISO created in {report.TotalDurationMs / 1000.0:N1}s via {report.IsoEngineUsed ?? "ISO engine"} (Store/Defender protected: {report.ProtectedIntegrityVerified}).\n" +
+                $"ISO: {report.OutputIsoPath}\n" +
+                $"SHA-256: {report.OutputIsoSha256}";
+            StatusMessage = $"Bootable ISO ready: {Path.GetFileName(report.OutputIsoPath)}";
+        });
+    }
+
+    private async Task CleanWorkCacheInternalAsync(CancellationToken ct)
+    {
+        await RunBusyAsync(_cleanWorkCacheCommand, ct, async token =>
+        {
+            var statusProgress = new Progress<string>(msg => StatusMessage = msg);
+            var (freed, hasLockedOrphanMount) = await OfflineOptimizationEngine.CleanupTemporaryWorkFilesAsync(
+                WorkDirectory, _dismRunner, statusProgress, token);
+            var mb = freed / (1024d * 1024d);
+
+            StatusMessage = hasLockedOrphanMount
+                ? "Orphaned WIM mount detected in work\\mount — click 'Run as Administrator', then 'Clean cache' to discard and remove it."
+                : mb > 0
+                    ? $"Cleaned temporary work cache — freed {mb:N1} MB."
+                    : "Temporary work folder is already clean.";
+            await RunPreflightInternalAsync(CancellationToken.None);
+        });
+    }
+
+    private async Task LoadConfigInternalAsync(CancellationToken ct)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Load Saved Zero Builder Configuration",
+            Filter = "Project Zero Config (*.json)|*.json|All files (*.*)|*.*",
+            CheckFileExists = true
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        await RunBusyAsync(LoadConfigCommand, ct, async _ =>
+        {
+            var loaded = await _exporter.LoadConfigJsonAsync(dlg.FileName, _baseCatalog);
+            var decisionMap = loaded.Decisions.ToDictionary(d => d.ModificationId, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var vm in _allModifications)
+            {
+                if (!vm.IsLocked && decisionMap.TryGetValue(vm.Id, out var decision))
+                {
+                    vm.SetApprovedSilently(decision.Approved);
+                }
+            }
+
+            OutputSameAsSourceIso = loaded.OutputPathMode == OutputPathMode.SameAsSourceIso;
+            OutputPortableFolder = loaded.OutputPathMode == OutputPathMode.PortableOutputFolder;
+            if (loaded.StyleAndOobe is { } s)
+            {
+                ApplyCustomStyle = s.ApplyCustomStyle;
+                IsDarkTheme = s.ThemeMode == ThemeModeChoice.Dark;
+                IsLightTheme = s.ThemeMode == ThemeModeChoice.Light;
+                IsTaskbarCenter = s.TaskbarAlignment == TaskbarAlignmentChoice.Center;
+                IsTaskbarLeft = s.TaskbarAlignment == TaskbarAlignmentChoice.Left;
+                HideTaskbarSearch = s.HideTaskbarSearch;
+                HideTaskViewButton = s.HideTaskViewButton;
+                HideWidgetsButton = s.HideWidgetsButton;
+                HideChatButton = s.HideChatButton;
+                AccentColorHex = s.AccentColorHex;
+                CustomWallpaperPath = s.CustomWallpaperPath ?? string.Empty;
+                WallpaperChoice = s.WallpaperChoice;
+                ShowFileExtensions = s.ShowFileExtensions;
+                ShowHiddenFiles = s.ShowHiddenFiles;
+                OpenExplorerToThisPc = s.OpenExplorerToThisPc;
+                UseCompactExplorerView = s.UseCompactExplorerView;
+                UseClassicContextMenu = s.UseClassicContextMenu;
+                EnableTaskbarEndTask = s.EnableTaskbarEndTask;
+                IconPack = s.IconPack;
+                IsOnlineAccount = s.AccountMode == AccountSetupMode.OnlineMicrosoftAccount;
+                IsLocalAccount = s.AccountMode == AccountSetupMode.PreconfiguredLocalAccount;
+                LocalAccountUsername = s.LocalAccountUsername;
+            }
+            NotifyApprovalCounters();
+            StatusMessage = $"Loaded saved configuration '{Path.GetFileName(dlg.FileName)}'.";
+        });
+    }
+
+    private async Task CheckOrphanedMountsInternalAsync(CancellationToken ct)
+    {
+        await RunBusyAsync(CheckOrphanedMountsCommand, ct, async token =>
+        {
+            if (!IsElevated)
+            {
+                StatusMessage = "Checking mounted WIMs requires Administrator privileges.";
+                return;
+            }
+
+            var res = await _dismRunner.GetMountedWimInfoAsync(token);
+            var mounts = res.Succeeded ? DismOutputParser.ParseMountedWimInfo(res.StdOut) : [];
+            StatusMessage = mounts.Count == 0
+                ? "No orphaned DISM WIM mounts found."
+                : $"Found {mounts.Count} mounted WIM path(s): {string.Join(", ", mounts)}";
+            _logger.Info("Diagnostics", StatusMessage);
+        });
+    }
+
+    private async Task RunBusyAsync(AsyncRelayCommand command, CancellationToken ct, Func<CancellationToken, Task> work)
+    {
+        _activeAsyncCommand = command;
+        IsBusy = true;
+        ProgressValue = 0;
+
+        try
+        {
+            await work(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.Warning("Operation", "Operation canceled by user.");
+            StatusMessage = "Operation canceled.";
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Operation", ex.ToString());
+            StatusMessage = $"Error: {ex.Message}";
+            MessageBox.Show(ex.Message, "Zero Builder", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            ProgressValue = 0;
+            _activeAsyncCommand = null;
+            IsBusy = false;
+        }
+    }
+
+    private void RebuildEvaluatedModifications(ImageInventory? inventory)
+    {
+        var evaluated = _matcher.Evaluate(_baseCatalog, inventory);
+        _allModifications.Clear();
+
+        foreach (var item in evaluated)
+        {
+            _allModifications.Add(new ModificationItemViewModel(item, NotifyApprovalCounters));
+        }
+
+        PrivacyModifications.Clear();
+        foreach (var vm in _allModifications.Where(IsPrivacyItem).OrderBy(v => v.GroupOrder))
+        {
+            PrivacyModifications.Add(vm);
+        }
+
+        RefreshFilteredModifications();
+        SelectedModification = FilteredModifications.FirstOrDefault();
+        NotifyApprovalCounters();
+    }
+
+    private void ApplySafeDefaults() => ApplyProfile(ConfigurationProfileKind.MinimalSafe, "Safe defaults");
+
+    private void ApplyProfile(ConfigurationProfileKind profile, string label)
+    {
+        var models = _allModifications.Select(m => m.Model).ToList();
+        _presetService.ApplyProfile(profile, models, ImageInventory is not null);
+        foreach (var vm in _allModifications)
+        {
+            vm.RefreshApprovalState();
+        }
+        NotifyApprovalCounters();
+        StatusMessage = $"Applied '{label}' profile — Category C protected items remain locked.";
+    }
+
+    private void RejectAllModifications()
+    {
+        foreach (var vm in _allModifications)
+        {
+            vm.SetApprovedSilently(false);
+        }
+        NotifyApprovalCounters();
+        StatusMessage = "All modifications turned off (nothing will be removed).";
+    }
+
+    private void RefreshDependencyChecks()
+    {
+        var models = _allModifications.Select(m => m.Model).ToList();
+        DependencyCheck = _dependencyChecker.Validate(models, WallpaperChoice, CurrentStyleAndOobeSettings);
+    }
+
+    private static readonly HashSet<string> RecommendedPrivacyIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "cat-b-privacy-diag-required",
+        "cat-b-privacy-advertising-id",
+        "cat-b-privacy-consumer-features",
+        "cat-b-privacy-activity-history",
+        "cat-b-privacy-start-websearch",
+        "cat-b-privacy-lockscreen-tips",
+        "cat-b-privacy-delivery-opt"
+    };
+
+    private void LoadIconPreviews()
+    {
+        WindowsDefaultIconPreviews.Clear();
+        foreach (var (img, label) in NativeWindowsIconsHelper.LoadNativePreviewIcons())
+        {
+            WindowsDefaultIconPreviews.Add(new IconPreviewItem(img, label));
+        }
+
+        ProjectZeroIconPreviews.Clear();
+        AllProjectZeroIcons.Clear();
+        var packDir = Path.Combine(_paths.AppRoot, "CustomIcons", "pack");
+        if (Directory.Exists(packDir))
+        {
+            (string File, string Label)[] previewFiles =
+            [
+                ("this-pc.ico", "This PC"),
+                ("network.ico", "Network"),
+                ("folder.ico", "Folder"),
+                ("folder-downloads.ico", "Downloads"),
+                ("drive-os.ico", "OS Drive"),
+                ("drive-usb.ico", "USB Drive"),
+                ("drive-optical.ico", "Optical Disc"),
+                ("recycle-empty.ico", "Recycle Bin"),
+                ("control-panel.ico", "Control Panel"),
+                ("app-default.ico", "Project Zero App"),
+                ("file-archive.ico", "Archive / ZIP"),
+                ("file-code.ico", "Code / Script")
+            ];
+            foreach (var (file, label) in previewFiles)
+            {
+                var item = LoadIcoItem(Path.Combine(packDir, file), $"{label} (Project Zero)");
+                if (item is not null) ProjectZeroIconPreviews.Add(item);
+            }
+
+            (string File, string Label)[] allFiles =
+            [
+                ("this-pc.ico", "This PC"), ("network.ico", "Network"), ("control-panel.ico", "Control Panel"),
+                ("recycle-empty.ico", "Recycle Empty"), ("recycle-full.ico", "Recycle Full"), ("app-default.ico", "Default App"),
+                ("user-folder.ico", "User"), ("folder.ico", "Folder"), ("folder-open.ico", "Open Folder"),
+                ("folder-desktop.ico", "Desktop"), ("folder-documents.ico", "Documents"), ("folder-downloads.ico", "Downloads"),
+                ("folder-pictures.ico", "Pictures"), ("folder-music.ico", "Music"), ("folder-videos.ico", "Videos"),
+                ("folder-favorites.ico", "Favorites"), ("drive-os.ico", "OS Drive"), ("drive-fixed.ico", "Local Disk"),
+                ("drive-network.ico", "Net Drive"), ("drive-usb.ico", "USB Blade"), ("drive-optical.ico", "Optical Disc"),
+                ("file-generic.ico", "Document"), ("file-text.ico", "Text"), ("file-image.ico", "Image"),
+                ("file-audio.ico", "Audio"), ("file-video.ico", "Video"), ("file-archive.ico", "Archive"),
+                ("file-code.ico", "Code")
+            ];
+            foreach (var (file, label) in allFiles)
+            {
+                var item = LoadIcoItem(Path.Combine(packDir, file), label);
+                if (item is not null) AllProjectZeroIcons.Add(item);
+            }
+        }
+
+        OnPropertyChanged(nameof(ActiveIconPreviews));
+        OnPropertyChanged(nameof(HasAllProjectZeroIcons));
+        OpenIconGalleryCommand.RaiseCanExecuteChanged();
+    }
+
+    private static IconPreviewItem? LoadIcoItem(string fullPath, string label)
+    {
+        if (!File.Exists(fullPath)) return null;
+        try
+        {
+            var decoder = BitmapDecoder.Create(new Uri(fullPath, UriKind.Absolute), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            var best = decoder.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault();
+            if (best is not null)
+            {
+                if (best.CanFreeze) best.Freeze();
+                return new IconPreviewItem(best, label);
+            }
+        }
+        catch
+        {
+            // Non-fatal preview skip.
+        }
+        return null;
+    }
+
+    private static bool IsPrivacyItem(ModificationItemViewModel vm) =>
+        vm.Def.Category == ModificationCategory.B_Optional &&
+        vm.Def.TargetType is not ModificationTargetType.ProvisionedAppx and not ModificationTargetType.VisualAsset;
+
+    private void SetPrivacy(bool recommended)
+    {
+        foreach (var vm in PrivacyModifications)
+        {
+            vm.SetApprovedSilently(recommended && RecommendedPrivacyIds.Contains(vm.Id));
+        }
+        NotifyApprovalCounters();
+        StatusMessage = recommended
+            ? "Recommended privacy applied (no device access or features changed)."
+            : "All privacy and feature changes turned off.";
+    }
+
+    private void RefreshFilteredModifications()
+    {
+        var search = ModSearch.Trim();
+        FilteredModifications.Clear();
+
+        foreach (var vm in _allModifications)
+        {
+            // Privacy/feature items live on their own page; the visual preset lives on Style & account.
+            if (vm.Def.Category == ModificationCategory.B_Optional && vm.Def.TargetType != ModificationTargetType.ProvisionedAppx)
+            {
+                continue;
+            }
+
+            var passesCategory = ModFilter switch
+            {
+                "Safe" => vm.Category == ModificationCategory.A_Safe,
+                "Optional" => vm.Category == ModificationCategory.B_Optional,
+                "Protected" => vm.Category == ModificationCategory.C_Protected,
+                "Detected" => vm.DetectedInImage,
+                _ => true
+            };
+
+            if (!passesCategory) continue;
+
+            if (!string.IsNullOrEmpty(search) &&
+                !vm.Name.Contains(search, StringComparison.OrdinalIgnoreCase) &&
+                !vm.Id.Contains(search, StringComparison.OrdinalIgnoreCase) &&
+                !vm.Def.MatchPattern.Contains(search, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            FilteredModifications.Add(vm);
+        }
+    }
+
+    private void RefreshFilteredInventory()
+    {
+        FilteredAppx.Clear();
+        FilteredFeatures.Clear();
+        FilteredCapabilities.Clear();
+        FilteredPackages.Clear();
+
+        if (ImageInventory is null) return;
+        var q = InventorySearch.Trim();
+
+        foreach (var a in ImageInventory.ProvisionedApps)
+        {
+            if (string.IsNullOrEmpty(q) ||
+                a.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                a.PackageName.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                FilteredAppx.Add(a);
+            }
+        }
+
+        foreach (var f in ImageInventory.Features)
+        {
+            if (string.IsNullOrEmpty(q) || f.FeatureName.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                FilteredFeatures.Add(f);
+            }
+        }
+
+        foreach (var c in ImageInventory.Capabilities)
+        {
+            if (string.IsNullOrEmpty(q) || c.CapabilityIdentity.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                FilteredCapabilities.Add(c);
+            }
+        }
+
+        foreach (var p in ImageInventory.Packages)
+        {
+            if (string.IsNullOrEmpty(q) || p.PackageIdentity.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                FilteredPackages.Add(p);
+            }
+        }
+    }
+
+    private void OnLoggerEntryLogged(LogEntry entry)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null) return;
+
+        dispatcher.InvokeAsync(() =>
+        {
+            AllLogEntries.Add(entry);
+            if (MatchesLogFilter(entry))
+            {
+                FilteredLogEntries.Add(entry);
+            }
+        });
+    }
+
+    private void RefreshFilteredLogs()
+    {
+        FilteredLogEntries.Clear();
+        foreach (var entry in AllLogEntries)
+        {
+            if (MatchesLogFilter(entry))
+            {
+                FilteredLogEntries.Add(entry);
+            }
+        }
+    }
+
+    private bool MatchesLogFilter(LogEntry entry) =>
+        LogLevelFilter == "All" ||
+        entry.Level.ToString().Equals(LogLevelFilter, StringComparison.OrdinalIgnoreCase);
+
+    private void NotifyApprovalCounters()
+    {
+        OnPropertyChanged(nameof(ApprovedCount));
+        OnPropertyChanged(nameof(ProtectedCount));
+        OnPropertyChanged(nameof(KeptCount));
+        OnPropertyChanged(nameof(ExperimentalApprovedCount));
+        OnPropertyChanged(nameof(AppsRemovedCount));
+        OnPropertyChanged(nameof(PrivacyEnabledCount));
+        RefreshDependencyChecks();
+    }
+
+    private void RaiseCommandStates()
+    {
+        BrowseIsoCommand.RaiseCanExecuteChanged();
+        ClearIsoCommand.RaiseCanExecuteChanged();
+        BrowseWorkDirCommand.RaiseCanExecuteChanged();
+        BrowseCustomWallpaperCommand.RaiseCanExecuteChanged();
+        ApplySafeDefaultsCommand.RaiseCanExecuteChanged();
+        ApplyBalancedPrivacyCommand.RaiseCanExecuteChanged();
+        ApplyGamingCleanCommand.RaiseCanExecuteChanged();
+        PrivacyRecommendedCommand.RaiseCanExecuteChanged();
+        PrivacyAllOffCommand.RaiseCanExecuteChanged();
+        RejectAllCommand.RaiseCanExecuteChanged();
+        CancelOperationCommand.RaiseCanExecuteChanged();
+        RefreshPreflightCommand.RaiseCanExecuteChanged();
+        InspectIsoCommand.RaiseCanExecuteChanged();
+        RunDeepInventoryCommand.RaiseCanExecuteChanged();
+        ExportConfigCommand.RaiseCanExecuteChanged();
+        ExportReportCommand.RaiseCanExecuteChanged();
+        ExportAllCommand.RaiseCanExecuteChanged();
+        RunDryRunCommand.RaiseCanExecuteChanged();
+        RunOptimizationEngineCommand.RaiseCanExecuteChanged();
+        BuildIsoCommand.RaiseCanExecuteChanged();
+        CleanWorkCacheCommand.RaiseCanExecuteChanged();
+        LoadConfigCommand.RaiseCanExecuteChanged();
+        CheckOrphanedMountsCommand.RaiseCanExecuteChanged();
+    }
+}

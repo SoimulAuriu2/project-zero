@@ -1,0 +1,136 @@
+using ZeroBuilder.Core.Models;
+using ZeroBuilder.Core.Services;
+using ZeroBuilder.Infrastructure.Catalog;
+using ZeroBuilder.Infrastructure.Logging;
+using ZeroBuilder.Infrastructure.Paths;
+using ZeroBuilder.Infrastructure.Servicing;
+
+namespace ZeroBuilder.Tests;
+
+public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public IsoGeneratorAndSetupScriptTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"ZeroBuilderIsoTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Imapi2BootableIsoWithOverlay_CreatesValidIsoWithoutWindowsAdk()
+    {
+        var baseDir = Path.Combine(_tempDir, "base");
+        var overlayDir = Path.Combine(_tempDir, "overlay");
+        var outIso = Path.Combine(_tempDir, "pz_test.iso");
+
+        Directory.CreateDirectory(Path.Combine(baseDir, "efi", "microsoft", "boot"));
+        Directory.CreateDirectory(Path.Combine(baseDir, "sources"));
+        await File.WriteAllBytesAsync(Path.Combine(baseDir, "efi", "microsoft", "boot", "efisys.bin"), new byte[4096]);
+        await File.WriteAllTextAsync(Path.Combine(baseDir, "sources", "boot.wim"), "stub");
+
+        Directory.CreateDirectory(Path.Combine(overlayDir, "sources", "$OEM$", "$$", "Setup", "Scripts"));
+        await File.WriteAllTextAsync(Path.Combine(overlayDir, "autounattend.xml"), "<unattend />");
+        await File.WriteAllTextAsync(
+            Path.Combine(overlayDir, "sources", "$OEM$", "$$", "Setup", "Scripts", "ProjectZero-Specialize.ps1"),
+            "Write-Output 'ok'");
+
+        using var logger = new StructuredLogger(Path.Combine(_tempDir, "logs"));
+        var isoGen = new IsoGeneratorService(logger);
+        var reportedPct = new List<double>();
+        var progress = new Progress<double>(p => { lock (reportedPct) { reportedPct.Add(p); } });
+
+        var res = await isoGen.BuildBootableIsoWithOverlayAsync(
+            baseDir, overlayDir, outIso, "PROJECT_ZERO", null, null, CancellationToken.None, progress);
+
+        await Task.Delay(50);
+        Assert.True(res.Succeeded, res.Detail);
+        Assert.Contains("IMAPI2", res.EngineUsed, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(outIso));
+        Assert.True(new FileInfo(outIso).Length > 100_000);
+        Assert.Contains(reportedPct, p => p >= 0 && p <= 100);
+    }
+
+    [Fact]
+    public void SetupScriptGenerator_IncludesAll13IconsProtectedGuardsAndNewPolicies()
+    {
+        var resolver = new PortablePathResolver();
+        var catalog = new JsonCatalogLoader().LoadModifications(resolver.CatalogDirectory);
+        var evaluated = new ModificationMatcher().Evaluate(catalog, null);
+
+        new ProfilePresetService().ApplyProfile(ConfigurationProfileKind.GamingClean, evaluated, hasInventory: false);
+        Assert.True(evaluated.Single(e => e.Definition.Id == "cat-b-gaming-disable-gamedvr").IsApproved);
+
+        var style = new StyleAndOobeSettings(
+            ApplyCustomStyle: true,
+            ThemeMode: ThemeModeChoice.Dark,
+            TaskbarAlignment: TaskbarAlignmentChoice.Left,
+            AccentColorHex: "#3B82F6",
+            WallpaperChoice: WallpaperChoice.Wallpaper1,
+            IconPack: SystemIconPackChoice.ProjectZeroMinimal,
+            ShowHiddenFiles: true,
+            EnableTaskbarEndTask: true,
+            UseClassicContextMenu: true);
+
+        var script = SetupScriptGenerator.GenerateSpecializeScript(
+            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", style, hasCustomIcons: true);
+
+        Assert.Contains("$protectedAppx = @('Microsoft.WindowsStore', 'Microsoft.SecHealthUI'", script);
+        Assert.Contains("[Microsoft.Win32.Registry]::SetValue", script);
+        Assert.Contains("AllowGameDVR", script);
+        Assert.Contains("DisableSearchBoxSuggestions", script);
+        Assert.Contains("DODownloadMode", script);
+        Assert.Contains("'Hidden' 1", script);
+        Assert.Contains("'TaskbarEndTask' 1", script);
+        Assert.Contains("project-zero-default.png", script);
+        Assert.Contains("this-pc.ico,0", script);
+        Assert.Contains("folder-downloads.ico,0", script);
+        Assert.Contains("drive-os.ico,0", script);
+        Assert.Contains("drive-network.ico,0", script);
+        Assert.Contains("control-panel.ico,0", script);
+        Assert.Contains("file-generic.ico,0", script);
+        Assert.Contains("file-archive.ico,0", script);
+        Assert.Contains("app-default.ico,0", script);
+
+        // Verify the generated script has zero PowerShell syntax errors
+        var scriptPath = Path.Combine(_tempDir, "ProjectZero-Specialize.ps1");
+        File.WriteAllText(scriptPath, script);
+        var psi = new global::System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = $"-NoProfile -NonInteractive -Command \"$err = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('{scriptPath.Replace("'", "''")}', [ref]$null, [ref]$err); if ($err.Count -gt 0) {{ throw ($err | Out-String) }}\"",
+            UseShellExecute = false,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        using var proc = global::System.Diagnostics.Process.Start(psi)!;
+        proc.WaitForExit();
+        Assert.Equal(0, proc.ExitCode);
+    }
+
+    [Fact]
+    public void UnattendGenerator_SupportsSpecializeWithAndWithoutLocalAccount()
+    {
+        var onlineStyle = new StyleAndOobeSettings(AccountMode: AccountSetupMode.OnlineMicrosoftAccount);
+        var xmlOnline = UnattendGenerator.GenerateAutounattendXml(onlineStyle, includeSpecializeSetupScript: true);
+        Assert.Contains("pass=\"specialize\"", xmlOnline);
+        Assert.Contains("ProjectZero-Specialize.ps1", xmlOnline);
+        Assert.DoesNotContain("oobeSystem", xmlOnline);
+
+        var localStyle = new StyleAndOobeSettings(
+            AccountMode: AccountSetupMode.PreconfiguredLocalAccount,
+            LocalAccountUsername: "PlayerZero");
+        var xmlLocal = UnattendGenerator.GenerateAutounattendXml(localStyle, includeSpecializeSetupScript: true);
+        Assert.Contains("pass=\"specialize\"", xmlLocal);
+        Assert.Contains("pass=\"oobeSystem\"", xmlLocal);
+        Assert.Contains("PlayerZero", xmlLocal);
+    }
+}
