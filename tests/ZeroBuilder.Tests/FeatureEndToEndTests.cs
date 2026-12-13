@@ -209,7 +209,8 @@ public sealed class FeatureEndToEndTests : IDisposable
         new ProfilePresetService().ApplyProfile(ConfigurationProfileKind.MinimalSafe, evaluated, hasInventory: false);
 
         var planJson = FirstBootSetupGenerator.GenerateSetupPlanJson(
-            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", style, hasCustomIcons: true);
+            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", style, hasCustomIcons: true, preferredEditionIndex: 6);
+        Assert.Contains("\"PreferredEditionIndex\": 6", planJson);
         Assert.Contains("\"DefaultPcName\": \"ProjectZero\"", planJson);
         Assert.Contains("\"EnableClipboardHistory\": true", planJson);
         Assert.Contains("\"EnableStorageSenseDaily\": true", planJson);

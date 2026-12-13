@@ -324,6 +324,50 @@ namespace pz::winpe
         return checkDrive(L'X');
     }
 
+    int FindPreferredEditionIndex(const std::wstring& mediaRoot)
+    {
+        if (mediaRoot.empty()) return 0;
+
+        auto readFileAscii = [](const std::wstring& path) -> std::string
+        {
+            HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h == INVALID_HANDLE_VALUE) return {};
+            DWORD sz = GetFileSize(h, nullptr);
+            if (sz == INVALID_FILE_SIZE || sz > 262144) { CloseHandle(h); return {}; }
+            std::string buf(sz, '\0');
+            DWORD rd = 0;
+            ReadFile(h, buf.data(), sz, &rd, nullptr);
+            CloseHandle(h);
+            buf.resize(rd);
+            return buf;
+        };
+
+        std::string txt = readFileAscii(mediaRoot + L"sources\\pz-edition.txt");
+        if (!txt.empty())
+        {
+            int idx = atoi(txt.c_str());
+            if (idx > 0) return idx;
+        }
+
+        std::string json = readFileAscii(mediaRoot + L"sources\\$OEM$\\$$\\Setup\\ProjectZero\\setup-plan.json");
+        if (!json.empty())
+        {
+            size_t pos = json.find("\"PreferredEditionIndex\"");
+            if (pos != std::string::npos)
+            {
+                pos = json.find(':', pos);
+                if (pos != std::string::npos)
+                {
+                    ++pos;
+                    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
+                    int idx = atoi(json.c_str() + pos);
+                    if (idx > 0) return idx;
+                }
+            }
+        }
+        return 0;
+    }
+
     std::vector<WimEdition> QueryWimEditions(const std::wstring& imagePath, std::wstring& outError)
     {
         outError.clear();
@@ -557,15 +601,99 @@ namespace pz::winpe
 
     bool CreateNewPartition(int diskNumber, unsigned long long sizeMb, std::wstring& outError)
     {
+        outError.clear();
+        std::wstring qErr;
+        auto disks = QueryDisksAndPartitions(qErr);
+        bool uefi = IsUefiFirmware();
+        bool hasAnyPart = false;
+        bool hasSysPart = false;
+        double freeGb = 0.0;
+
+        for (const auto& d : disks)
+        {
+            if (d.DiskNumber == diskNumber)
+            {
+                freeGb = d.FreeGb;
+                for (const auto& p : d.Partitions)
+                {
+                    if (!p.IsUnallocated)
+                    {
+                        hasAnyPart = true;
+                        std::wstring tl = ToLower(p.Type);
+                        if (tl == L"system") hasSysPart = true;
+                    }
+                }
+                break;
+            }
+        }
+
+        unsigned long long freeMb = static_cast<unsigned long long>(std::max(0.0, freeGb * 1024.0));
+        unsigned long long overheadMb = uefi ? (hasSysPart ? 710ULL : 980ULL) : (hasSysPart ? 10ULL : 120ULL);
+        unsigned long long targetWinMb = sizeMb;
+        if (targetWinMb > 0 && freeMb > overheadMb + 16384ULL && targetWinMb > freeMb - overheadMb)
+        {
+            targetWinMb = freeMb - overheadMb;
+        }
+
         std::wstringstream ss;
         ss << L"select disk " << diskNumber << L"\r\n";
-        if (sizeMb > 0) ss << L"create partition primary size=" << sizeMb << L"\r\n";
-        else ss << L"create partition primary\r\n";
-        ss << L"format quick fs=ntfs label=\"Windows\"\r\n";
+
+        if (uefi)
+        {
+            if (!hasAnyPart)
+            {
+                ss << L"clean\r\n"
+                   << L"convert gpt\r\n"
+                   << L"create partition efi size=260\r\n"
+                   << L"format quick fs=fat32 label=\"System\"\r\n"
+                   << L"create partition msr size=16\r\n";
+            }
+            else if (!hasSysPart)
+            {
+                ss << L"create partition efi size=260\r\n"
+                   << L"format quick fs=fat32 label=\"System\"\r\n"
+                   << L"create partition msr size=16\r\n";
+            }
+
+            if (targetWinMb > 0) ss << L"create partition primary size=" << targetWinMb << L"\r\n";
+            else
+            {
+                ss << L"create partition primary\r\n";
+                if (!hasSysPart && freeMb > 20000ULL) ss << L"shrink minimum=700\r\n";
+            }
+            ss << L"format quick fs=ntfs label=\"Windows\"\r\n";
+
+            if (!hasSysPart)
+            {
+                // Leave room or use up to 700 MB for Windows Recovery partition
+                ss << L"create partition primary" << (targetWinMb > 0 ? L" size=700\r\n" : L"\r\n")
+                   << L"format quick fs=ntfs label=\"Recovery\"\r\n"
+                   << L"set id=\"de94bba4-06d1-4d40-a16a-bfd50179d6ac\"\r\n"
+                   << L"gpt attributes=0x8000000000000001\r\n";
+            }
+        }
+        else
+        {
+            if (!hasAnyPart)
+            {
+                ss << L"clean\r\n"
+                   << L"convert mbr\r\n";
+            }
+            if (!hasSysPart)
+            {
+                ss << L"create partition primary size=100\r\n"
+                   << L"format quick fs=ntfs label=\"System\"\r\n"
+                   << L"active\r\n";
+            }
+            if (targetWinMb > 0) ss << L"create partition primary size=" << targetWinMb << L"\r\n";
+            else ss << L"create partition primary\r\n";
+            ss << L"format quick fs=ntfs label=\"Windows\"\r\n";
+        }
+
         auto res = RunDiskpartScript(ss.str());
         if (res.ExitCode != 0)
         {
-            outError = L"Could not create partition on Disk " + std::to_wstring(diskNumber) + L".";
+            outError = L"Could not create partitions on Disk " + std::to_wstring(diskNumber) + L". Try a slightly smaller size or clean install on the disk.";
             return false;
         }
         return true;
@@ -588,7 +716,45 @@ namespace pz::winpe
 
         if (onProgress) onProgress(4, L"Preparing disk partitions...");
 
-        if (target.WholeDiskCleanInstall)
+        bool useWholeDiskClean = target.WholeDiskCleanInstall;
+        int sysPartNum = 0;
+
+        if (!useWholeDiskClean)
+        {
+            std::wstring dummyErr;
+            auto currentDisks = QueryDisksAndPartitions(dummyErr);
+            int nonFreePartCount = 0;
+            for (const auto& d : currentDisks)
+            {
+                if (d.DiskNumber == target.DiskNumber)
+                {
+                    for (const auto& p : d.Partitions)
+                    {
+                        if (!p.IsUnallocated)
+                        {
+                            ++nonFreePartCount;
+                            if (ToLower(p.Type) == L"system") sysPartNum = p.PartitionNumber;
+                        }
+                    }
+                    break;
+                }
+            }
+            if (uefi && sysPartNum == 0)
+            {
+                if (nonFreePartCount <= 1)
+                {
+                    // Single user-created partition with no EFI yet: convert cleanly to UEFI layout automatically
+                    useWholeDiskClean = true;
+                }
+                else
+                {
+                    outError = L"No EFI System partition was found on Disk " + std::to_wstring(target.DiskNumber) + L". Select the whole disk for a clean installation.";
+                    return false;
+                }
+            }
+        }
+
+        if (useWholeDiskClean)
         {
             std::wstringstream dp;
             dp << L"select disk " << target.DiskNumber << L"\r\n"
@@ -630,30 +796,6 @@ namespace pz::winpe
         }
         else
         {
-            // Partition install: locate existing System partition first if UEFI, then format target partition
-            std::wstring dummyErr;
-            auto currentDisks = QueryDisksAndPartitions(dummyErr);
-            int sysPartNum = 0;
-            for (const auto& d : currentDisks)
-            {
-                if (d.DiskNumber == target.DiskNumber)
-                {
-                    for (const auto& p : d.Partitions)
-                    {
-                        if (!p.IsUnallocated && ToLower(p.Type) == L"system")
-                        {
-                            sysPartNum = p.PartitionNumber;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (uefi && sysPartNum == 0)
-            {
-                outError = L"No EFI System partition was found on Disk " + std::to_wstring(target.DiskNumber) + L". Select the whole disk for a clean installation.";
-                return false;
-            }
-
             std::wstringstream dp;
             dp << L"select disk " << target.DiskNumber << L"\r\n";
             if (sysPartNum > 0)

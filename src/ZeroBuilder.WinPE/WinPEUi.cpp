@@ -8,8 +8,8 @@ namespace Gdiplus
 }
 #include <gdiplus.h>
 #include <commdlg.h>
-#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -35,7 +35,6 @@ namespace pz::winpe
             Gdiplus::RectF Bounds;
             bool Enabled = true;
             int ListIndex = -1;
-            int SubAction = 0; // 1=whole disk, 2=partition/unallocated
         };
 
         struct DriveRow
@@ -61,26 +60,54 @@ namespace pz::winpe
 
             ScreenStep Step = ScreenStep::Edition;
             ScreenStep PrevStep = ScreenStep::Edition;
-            double StepAnimT = 1.0; // 0..1
-            int StepDirection = 1;  // +1 forward, -1 back
+            double StepAnimT = 1.0;
+            int StepDirection = 1;
             DWORD LastTick = 0;
 
+            // Media & Editions (scrollable)
             std::wstring MediaRoot;
             std::wstring ImagePath;
             std::vector<WimEdition> Editions;
             int SelectedEditionIdx = 0;
+            float EditionScrollY = 0.0f;
+            float EditionMaxScrollY = 0.0f;
 
+            // Storage & Partitions
             std::vector<DiskEntry> Disks;
             std::vector<DriveRow> DriveRows;
             int SelectedDriveRow = 0;
             float DriveScrollY = 0.0f;
             float DriveMaxScrollY = 0.0f;
 
+            // Inline bars & notices
+            bool BusyWorking = false;
             bool ShowConfirmBar = false;
-            int ConfirmAction = 0; // 1=clean wipe install, 2=format part, 3=delete part
+            int ConfirmAction = 0; // 1=clean wipe install, 2=format part, 3=delete part, 4=partition install
             std::wstring ConfirmText;
+
+            bool ShowNewPartBar = false;
+            int NewPartDiskNumber = 0;
+            double NewPartMaxUsableGb = 30.0;
+            double NewPartDefaultGb = 29.0;
+            std::wstring NewPartSizeInput = L"29.0";
+            bool NewPartHasSysAlready = false;
+
             std::wstring StatusNotice;
             bool StatusIsError = false;
+
+            // Async worker result
+            std::mutex AsyncMutex;
+            bool AsyncSuccess = false;
+            bool AsyncReloadEditions = false;
+            bool AsyncReloadDisks = false;
+            std::vector<WimEdition> AsyncEditions;
+            std::vector<DiskEntry> AsyncDisks;
+            std::wstring AsyncMediaRoot;
+            std::wstring AsyncImagePath;
+            int AsyncPreferredIndex = 0;
+            std::wstring AsyncNotice;
+            bool AsyncSelectFirstPrimaryOnDisk = false;
+            int AsyncTargetDisk = -1;
 
             // Install progress
             std::mutex ProgressMutex;
@@ -94,15 +121,36 @@ namespace pz::winpe
             int RebootCountdownSec = 8;
             DWORD RebootTickStart = 0;
 
-            // Pointer feedback
+            // Pointer state
             std::wstring HoveredId;
             std::wstring PressedId;
             std::vector<HitControl> HitControls;
 
-            // Artwork
-            std::unique_ptr<Gdiplus::Bitmap> ArtGlobe;
-            std::unique_ptr<Gdiplus::Bitmap> ArtDrive;
-            std::unique_ptr<Gdiplus::Bitmap> ArtAccount;
+            // Cached fonts & bitmaps (eliminates per-frame CPU overhead in VirtualBox)
+            std::unique_ptr<Gdiplus::PrivateFontCollection> FontCollection;
+            Gdiplus::FontFamily* SemiFamily = nullptr;
+            Gdiplus::FontFamily* RegFamily = nullptr;
+            std::unique_ptr<Gdiplus::Font> FontBrand;
+            std::unique_ptr<Gdiplus::Font> FontHeading;
+            std::unique_ptr<Gdiplus::Font> FontBody;
+            std::unique_ptr<Gdiplus::Font> FontLabel;
+            std::unique_ptr<Gdiplus::Font> FontRowTitle;
+            std::unique_ptr<Gdiplus::Font> FontRowTitleIdle;
+            std::unique_ptr<Gdiplus::Font> FontRowSub;
+            std::unique_ptr<Gdiplus::Font> FontBtnPrimary;
+            std::unique_ptr<Gdiplus::Font> FontBtnSecondary;
+            std::unique_ptr<Gdiplus::Font> FontSmallLink;
+
+            std::unique_ptr<Gdiplus::Bitmap> ArtGlobeScaled;
+            std::unique_ptr<Gdiplus::Bitmap> ArtDriveScaled;
+            std::unique_ptr<Gdiplus::Bitmap> ArtAccountScaled;
+
+            std::unique_ptr<Gdiplus::Bitmap> StaticBgCache;
+            int CachedBgW = 0;
+            int CachedBgH = 0;
+            std::unique_ptr<Gdiplus::Bitmap> BackBuffer;
+            int BackBufW = 0;
+            int BackBufH = 0;
         };
 
         std::wstring GetExeDir()
@@ -114,7 +162,7 @@ namespace pz::winpe
             return pos == std::wstring::npos ? L"." : s.substr(0, pos);
         }
 
-        std::unique_ptr<Gdiplus::Bitmap> LoadArtBitmap(const std::wstring& filename)
+        std::unique_ptr<Gdiplus::Bitmap> LoadAndPrescaleArt(const std::wstring& filename, int targetPx)
         {
             std::wstring exeDir = GetExeDir();
             std::wstring candidates[] = {
@@ -127,11 +175,95 @@ namespace pz::winpe
             {
                 if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES)
                 {
-                    auto bmp = std::make_unique<Gdiplus::Bitmap>(p.c_str());
-                    if (bmp->GetLastStatus() == Gdiplus::Ok) return bmp;
+                    auto src = std::make_unique<Gdiplus::Bitmap>(p.c_str());
+                    if (src->GetLastStatus() == Gdiplus::Ok)
+                    {
+                        auto scaled = std::make_unique<Gdiplus::Bitmap>(targetPx, targetPx, PixelFormat32bppPARGB);
+                        Gdiplus::Graphics sg(scaled.get());
+                        sg.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+                        sg.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+                        sg.Clear(Gdiplus::Color(255, 255, 255, 255));
+                        sg.DrawImage(src.get(), 0, 0, targetPx, targetPx);
+                        return scaled;
+                    }
                 }
             }
             return nullptr;
+        }
+
+        void InitTypography(AppState& st)
+        {
+            float s = st.DpiScale;
+            st.FontCollection = std::make_unique<Gdiplus::PrivateFontCollection>();
+            std::wstring exeDir = GetExeDir();
+            wchar_t winDir[MAX_PATH]{};
+            GetWindowsDirectoryW(winDir, MAX_PATH);
+            std::wstring winFonts = std::wstring(winDir) + L"\\Fonts\\";
+
+            const wchar_t* regCandidates[] = {
+                L"segoeui.ttf"
+            };
+            for (const auto* f : regCandidates)
+            {
+                std::wstring p1 = exeDir + L"\\" + f;
+                std::wstring p2 = winFonts + f;
+                if (GetFileAttributesW(p1.c_str()) != INVALID_FILE_ATTRIBUTES) st.FontCollection->AddFontFile(p1.c_str());
+                else if (GetFileAttributesW(p2.c_str()) != INVALID_FILE_ATTRIBUTES) st.FontCollection->AddFontFile(p2.c_str());
+            }
+            std::wstring sb1 = exeDir + L"\\seguisb.ttf";
+            std::wstring sb2 = winFonts + L"seguisb.ttf";
+            if (GetFileAttributesW(sb1.c_str()) != INVALID_FILE_ATTRIBUTES) st.FontCollection->AddFontFile(sb1.c_str());
+            else if (GetFileAttributesW(sb2.c_str()) != INVALID_FILE_ATTRIBUTES) st.FontCollection->AddFontFile(sb2.c_str());
+
+            int famCount = st.FontCollection->GetFamilyCount();
+            if (famCount > 0)
+            {
+                std::vector<Gdiplus::FontFamily> fams(static_cast<size_t>(famCount));
+                int found = 0;
+                st.FontCollection->GetFamilies(famCount, fams.data(), &found);
+                for (int i = 0; i < found; ++i)
+                {
+                    wchar_t name[LF_FACESIZE]{};
+                    fams[i].GetFamilyName(name);
+                    if (_wcsicmp(name, L"Segoe UI Semibold") == 0)
+                    {
+                        st.SemiFamily = fams[i].Clone();
+                    }
+                    else if (_wcsicmp(name, L"Segoe UI") == 0)
+                    {
+                        st.RegFamily = fams[i].Clone();
+                    }
+                }
+            }
+
+            if (!st.RegFamily)
+            {
+                auto sysReg = new Gdiplus::FontFamily(L"Segoe UI");
+                st.RegFamily = sysReg->IsAvailable() && sysReg->IsStyleAvailable(Gdiplus::FontStyleRegular)
+                    ? sysReg
+                    : (delete sysReg, Gdiplus::FontFamily::GenericSansSerif()->Clone());
+            }
+            if (!st.SemiFamily)
+            {
+                auto sysSemi = new Gdiplus::FontFamily(L"Segoe UI Semibold");
+                st.SemiFamily = sysSemi->IsAvailable() && sysSemi->IsStyleAvailable(Gdiplus::FontStyleRegular)
+                    ? sysSemi
+                    : (delete sysSemi, st.RegFamily->Clone());
+            }
+
+            INT semiStyle = st.SemiFamily->IsStyleAvailable(Gdiplus::FontStyleRegular) ? Gdiplus::FontStyleRegular : Gdiplus::FontStyleBold;
+            INT regStyle = Gdiplus::FontStyleRegular;
+
+            st.FontBrand        = std::make_unique<Gdiplus::Font>(st.SemiFamily, 13.0f * s, semiStyle, Gdiplus::UnitPixel);
+            st.FontHeading      = std::make_unique<Gdiplus::Font>(st.SemiFamily, 25.0f * s, semiStyle, Gdiplus::UnitPixel);
+            st.FontBody         = std::make_unique<Gdiplus::Font>(st.RegFamily,  13.5f * s, regStyle,  Gdiplus::UnitPixel);
+            st.FontLabel        = std::make_unique<Gdiplus::Font>(st.SemiFamily, 12.5f * s, semiStyle, Gdiplus::UnitPixel);
+            st.FontRowTitle     = std::make_unique<Gdiplus::Font>(st.SemiFamily, 13.0f * s, semiStyle, Gdiplus::UnitPixel);
+            st.FontRowTitleIdle = std::make_unique<Gdiplus::Font>(st.RegFamily,  13.0f * s, regStyle,  Gdiplus::UnitPixel);
+            st.FontRowSub       = std::make_unique<Gdiplus::Font>(st.RegFamily,  12.0f * s, regStyle,  Gdiplus::UnitPixel);
+            st.FontBtnPrimary   = std::make_unique<Gdiplus::Font>(st.SemiFamily, 13.0f * s, semiStyle, Gdiplus::UnitPixel);
+            st.FontBtnSecondary = std::make_unique<Gdiplus::Font>(st.RegFamily,  12.5f * s, regStyle,  Gdiplus::UnitPixel);
+            st.FontSmallLink    = std::make_unique<Gdiplus::Font>(st.RegFamily,  12.5f * s, regStyle,  Gdiplus::UnitPixel);
         }
 
         double EaseOutCubic(double t)
@@ -151,9 +283,66 @@ namespace pz::winpe
             path.CloseFigure();
         }
 
-        void RebuildDriveRows(AppState& st)
+        std::wstring FormatSizeInput(double gb)
+        {
+            wchar_t buf[32]{};
+            swprintf_s(buf, L"%.1f", gb);
+            return buf;
+        }
+
+        void SelectDefaultEditionAndScroll(AppState& st, int preferredIdx)
+        {
+            st.SelectedEditionIdx = 0;
+            if (st.Editions.empty()) return;
+
+            bool matched = false;
+            if (preferredIdx > 0)
+            {
+                for (size_t i = 0; i < st.Editions.size(); ++i)
+                {
+                    if (st.Editions[i].Index == preferredIdx)
+                    {
+                        st.SelectedEditionIdx = static_cast<int>(i);
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+            if (!matched)
+            {
+                for (size_t i = 0; i < st.Editions.size(); ++i)
+                {
+                    if (st.Editions[i].Name.find(L"Windows 11 Pro") != std::wstring::npos &&
+                        st.Editions[i].Name.find(L"Pro N") == std::wstring::npos &&
+                        st.Editions[i].Name.find(L"Workstations") == std::wstring::npos &&
+                        st.Editions[i].Name.find(L"Education") == std::wstring::npos)
+                    {
+                        st.SelectedEditionIdx = static_cast<int>(i);
+                        break;
+                    }
+                }
+            }
+
+            float s = st.DpiScale;
+            float rowStride = 62.0f * s;
+            float viewH = 278.0f * s;
+            float itemTop = st.SelectedEditionIdx * rowStride;
+            if (itemTop + rowStride > viewH)
+            {
+                st.EditionScrollY = std::max(0.0f, itemTop - viewH * 0.5f);
+            }
+            else
+            {
+                st.EditionScrollY = 0.0f;
+            }
+        }
+
+        void RebuildDriveRows(AppState& st, int selectFirstPrimaryOnDisk = -1)
         {
             st.DriveRows.clear();
+            bool uefi = IsUefiFirmware();
+            int autoSelectIdx = -1;
+
             for (size_t di = 0; di < st.Disks.size(); ++di)
             {
                 const auto& d = st.Disks[di];
@@ -163,7 +352,9 @@ namespace pz::winpe
                 header.DiskNumber = d.DiskNumber;
                 header.CanInstall = d.SizeGb >= 16.0;
                 header.Title = L"Disk " + std::to_wstring(d.DiskNumber) + L"  " + d.FriendlyName;
-                header.Subtitle = d.IsGpt ? L"Clean installation formats entire disk (UEFI GPT)" : L"Clean installation formats entire disk (BIOS MBR)";
+                header.Subtitle = uefi
+                    ? L"Clean installation prepares UEFI GPT (EFI, Windows, Recovery)"
+                    : L"Clean installation prepares BIOS MBR (System, Windows)";
                 header.RightMeta = d.SizeText;
                 st.DriveRows.push_back(header);
 
@@ -181,7 +372,7 @@ namespace pz::winpe
                     if (p.IsUnallocated)
                     {
                         pr.Title = L"Unallocated space";
-                        pr.Subtitle = p.CanInstall ? L"Ready for a new partition or clean install" : L"Too small for Windows installation";
+                        pr.Subtitle = p.CanInstall ? L"Click New to configure size, or Install cleanly on disk" : L"Too small for Windows installation";
                     }
                     else
                     {
@@ -189,57 +380,209 @@ namespace pz::winpe
                         pr.Subtitle = p.Type + (p.FileSystem.empty() ? L"" : L"  " + p.FileSystem);
                     }
                     pr.RightMeta = p.SizeText;
+                    int rowIdx = static_cast<int>(st.DriveRows.size());
                     st.DriveRows.push_back(pr);
+
+                    if (selectFirstPrimaryOnDisk == d.DiskNumber && !p.IsUnallocated && p.CanInstall && autoSelectIdx < 0)
+                    {
+                        autoSelectIdx = rowIdx;
+                    }
                 }
             }
+
             if (st.DriveRows.empty()) st.SelectedDriveRow = -1;
+            else if (autoSelectIdx >= 0) st.SelectedDriveRow = autoSelectIdx;
             else if (st.SelectedDriveRow < 0 || st.SelectedDriveRow >= static_cast<int>(st.DriveRows.size()))
             {
-                // Prefer selecting unallocated virtual disk or Disk 1 in preview / first viable target
                 st.SelectedDriveRow = st.DriveRows.size() > 3 ? 3 : 0;
             }
         }
 
-        void RefreshStorageAndMedia(AppState& st)
+        std::vector<WimEdition> BuildPreviewEditionsMulti()
+        {
+            return {
+                { 1, L"Windows 11 Home", L"Standard consumer edition", L"24.0 GB", 24.0 },
+                { 2, L"Windows 11 Home N", L"Standard edition without media features", L"23.3 GB", 23.3 },
+                { 4, L"Windows 11 Education", L"Academic edition", L"24.9 GB", 24.9 },
+                { 6, L"Windows 11 Pro", L"Project Zero target edition", L"24.9 GB", 24.9 },
+                { 8, L"Windows 11 Pro for Workstations", L"Workstation edition", L"24.9 GB", 24.9 }
+            };
+        }
+
+        void RefreshStorageAndMediaSync(AppState& st)
         {
             if (st.PreviewMode)
             {
                 st.MediaRoot = L"D:\\";
                 st.ImagePath = L"D:\\sources\\install.wim";
-                st.Editions = BuildPreviewEditions();
+                st.Editions = BuildPreviewEditionsMulti();
                 st.Disks = BuildPreviewDisks();
+                SelectDefaultEditionAndScroll(st, 6);
+                RebuildDriveRows(st);
+                return;
+            }
+
+            st.MediaRoot = FindInstallMediaRoot(st.ImagePath);
+            std::wstring err;
+            if (!st.ImagePath.empty())
+            {
+                st.Editions = QueryWimEditions(st.ImagePath, err);
             }
             else
             {
-                st.MediaRoot = FindInstallMediaRoot(st.ImagePath);
-                std::wstring err;
-                if (!st.ImagePath.empty())
+                err = L"Insert USB media containing Windows installation files, then click Rescan media.";
+            }
+            if (!err.empty()) { st.StatusNotice = err; st.StatusIsError = true; }
+            else { st.StatusNotice.clear(); st.StatusIsError = false; }
+
+            int pref = FindPreferredEditionIndex(st.MediaRoot);
+            SelectDefaultEditionAndScroll(st, pref);
+
+            std::wstring dErr;
+            st.Disks = QueryDisksAndPartitions(dErr);
+            if (!dErr.empty()) { st.StatusNotice = dErr; st.StatusIsError = true; }
+            RebuildDriveRows(st);
+        }
+
+        void OpenNewPartitionBarForRow(AppState& st, const DriveRow& r)
+        {
+            double freeGb = 0.0;
+            bool hasSys = false;
+            if (r.DiskIndex >= 0 && r.DiskIndex < static_cast<int>(st.Disks.size()))
+            {
+                const auto& d = st.Disks[r.DiskIndex];
+                freeGb = d.FreeGb;
+                for (const auto& p : d.Partitions)
                 {
-                    st.Editions = QueryWimEditions(st.ImagePath, err);
+                    if (!p.IsUnallocated && _wcsicmp(p.Type.c_str(), L"System") == 0) hasSys = true;
+                }
+            }
+            bool uefi = IsUefiFirmware();
+            double overheadGb = uefi ? (hasSys ? 0.8 : 1.1) : (hasSys ? 0.1 : 0.2);
+            double usable = std::max(16.0, std::floor((freeGb - overheadGb) * 10.0) / 10.0);
+            if (usable > freeGb) usable = std::floor(freeGb * 10.0) / 10.0;
+
+            st.ShowConfirmBar = false;
+            st.ShowNewPartBar = true;
+            st.NewPartDiskNumber = r.DiskNumber;
+            st.NewPartHasSysAlready = hasSys;
+            st.NewPartMaxUsableGb = usable;
+            st.NewPartDefaultGb = usable;
+            st.NewPartSizeInput = FormatSizeInput(usable);
+            st.StatusNotice.clear();
+            st.StatusIsError = false;
+        }
+
+        void StartAsyncMediaRescan(AppState& st)
+        {
+            if (st.BusyWorking) return;
+            st.BusyWorking = true;
+            st.StatusNotice = L"Rescanning drives for Windows installation media...";
+            st.StatusIsError = false;
+            InvalidateRect(st.Hwnd, nullptr, FALSE);
+
+            bool preview = st.PreviewMode;
+            HWND hwnd = st.Hwnd;
+            std::thread([&st, preview, hwnd]()
+            {
+                std::wstring mRoot, imgPath, err, notice;
+                std::vector<WimEdition> eds;
+                int pref = 0;
+                bool ok = false;
+
+                if (preview)
+                {
+                    Sleep(220);
+                    mRoot = L"D:\\";
+                    imgPath = L"D:\\sources\\install.wim";
+                    eds = BuildPreviewEditionsMulti();
+                    pref = 6;
+                    ok = true;
+                    notice = L"Found 5 editions on D:\\ (Windows 11 Pro ready).";
                 }
                 else
                 {
-                    err = L"Insert USB media containing Windows installation files, then select Rescan.";
+                    mRoot = FindInstallMediaRoot(imgPath);
+                    if (!imgPath.empty())
+                    {
+                        eds = QueryWimEditions(imgPath, err);
+                        ok = err.empty() && !eds.empty();
+                        if (ok)
+                        {
+                            pref = FindPreferredEditionIndex(mRoot);
+                            notice = L"Found " + std::to_wstring(eds.size()) + L" edition(s) on " + mRoot;
+                        }
+                        else
+                        {
+                            notice = err;
+                        }
+                    }
+                    else
+                    {
+                        ok = false;
+                        notice = L"No Windows installation media found on any drive.";
+                    }
                 }
-                if (!err.empty()) { st.StatusNotice = err; st.StatusIsError = true; }
-                else { st.StatusNotice.clear(); st.StatusIsError = false; }
 
-                st.Disks = QueryDisksAndPartitions(err);
-                if (!err.empty()) { st.StatusNotice = err; st.StatusIsError = true; }
-            }
-
-            // Default select Windows 11 Pro when present
-            st.SelectedEditionIdx = 0;
-            for (size_t i = 0; i < st.Editions.size(); ++i)
-            {
-                if (st.Editions[i].Name.find(L"Pro") != std::wstring::npos &&
-                    st.Editions[i].Name.find(L"N") == std::wstring::npos)
                 {
-                    st.SelectedEditionIdx = static_cast<int>(i);
-                    break;
+                    std::lock_guard<std::mutex> lk(st.AsyncMutex);
+                    st.AsyncSuccess = ok;
+                    st.AsyncReloadEditions = true;
+                    st.AsyncReloadDisks = false;
+                    st.AsyncMediaRoot = mRoot;
+                    st.AsyncImagePath = imgPath;
+                    st.AsyncEditions = std::move(eds);
+                    st.AsyncPreferredIndex = pref;
+                    st.AsyncNotice = notice;
+                    st.AsyncSelectFirstPrimaryOnDisk = false;
                 }
-            }
-            RebuildDriveRows(st);
+                PostMessageW(hwnd, WM_APP + 11, 0, 0);
+            }).detach();
+        }
+
+        void StartAsyncDiskWork(
+            AppState& st,
+            const std::wstring& busyText,
+            bool selectFirstPrimaryAfter,
+            int targetDisk,
+            std::function<bool(std::wstring& outErr, std::wstring& outOkMsg)> workFn)
+        {
+            if (st.BusyWorking) return;
+            st.BusyWorking = true;
+            st.ShowConfirmBar = false;
+            st.StatusNotice = busyText;
+            st.StatusIsError = false;
+            InvalidateRect(st.Hwnd, nullptr, FALSE);
+
+            HWND hwnd = st.Hwnd;
+            std::thread([&st, hwnd, selectFirstPrimaryAfter, targetDisk, workFn = std::move(workFn)]()
+            {
+                std::wstring err, okMsg, qErr;
+                bool ok = workFn(err, okMsg);
+                std::vector<DiskEntry> newDisks;
+                if (st.PreviewMode)
+                {
+                    Sleep(200);
+                    newDisks = BuildPreviewDisks();
+                }
+                else
+                {
+                    newDisks = QueryDisksAndPartitions(qErr);
+                    if (!qErr.empty() && err.empty()) err = qErr;
+                }
+
+                {
+                    std::lock_guard<std::mutex> lk(st.AsyncMutex);
+                    st.AsyncSuccess = ok;
+                    st.AsyncReloadEditions = false;
+                    st.AsyncReloadDisks = true;
+                    st.AsyncDisks = std::move(newDisks);
+                    st.AsyncNotice = ok ? okMsg : err;
+                    st.AsyncSelectFirstPrimaryOnDisk = ok && selectFirstPrimaryAfter;
+                    st.AsyncTargetDisk = targetDisk;
+                }
+                PostMessageW(hwnd, WM_APP + 11, 0, 0);
+            }).detach();
         }
 
         void GoToStep(AppState& st, ScreenStep next)
@@ -250,6 +593,8 @@ namespace pz::winpe
             st.Step = next;
             st.StepAnimT = 0.0;
             st.ShowConfirmBar = false;
+            st.ShowNewPartBar = false;
+            st.StatusNotice.clear();
             st.LastTick = GetTickCount();
             SetTimer(st.Hwnd, 1, 16, nullptr);
             InvalidateRect(st.Hwnd, nullptr, FALSE);
@@ -325,18 +670,19 @@ namespace pz::winpe
             }).detach();
         }
 
-        void RenderFrame(AppState& st, HDC hdc, int winW, int winH)
+        void EnsureStaticCache(AppState& st, int winW, int winH)
         {
-            st.HitControls.clear();
-            float s = st.DpiScale;
+            if (st.StaticBgCache && st.CachedBgW == winW && st.CachedBgH == winH) return;
 
-            Gdiplus::Bitmap backBuf(winW, winH, PixelFormat32bppPARGB);
-            Gdiplus::Graphics g(&backBuf);
+            float s = st.DpiScale;
+            st.CachedBgW = winW;
+            st.CachedBgH = winH;
+            st.StaticBgCache = std::make_unique<Gdiplus::Bitmap>(winW, winH, PixelFormat32bppPARGB);
+            Gdiplus::Graphics g(st.StaticBgCache.get());
             g.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
             g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-            g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
 
-            // Outer daylight mist-lavender backdrop (#ECE8F6 -> #F5F3FB -> #E6E0F5)
+            // Outer mist-lavender gradient
             {
                 Gdiplus::LinearGradientBrush bgBrush(
                     Gdiplus::PointF(0, 0),
@@ -353,32 +699,13 @@ namespace pz::winpe
                 g.FillRectangle(&bgBrush, 0, 0, winW, winH);
             }
 
-            // Quiet preview close button in outer top-right corner
-            if (st.PreviewMode)
-            {
-                Gdiplus::RectF closeRect(winW - 44.0f * s, 14.0f * s, 30.0f * s, 30.0f * s);
-                bool hov = st.HoveredId == L"preview_close";
-                if (hov)
-                {
-                    Gdiplus::SolidBrush hb(Gdiplus::Color(35, 91, 70, 217));
-                    g.FillEllipse(&hb, closeRect);
-                }
-                Gdiplus::Pen xp(Gdiplus::Color(200, 92, 86, 112), 1.6f * s);
-                float cx = closeRect.X + closeRect.Width / 2.0f;
-                float cy = closeRect.Y + closeRect.Height / 2.0f;
-                float r = 5.0f * s;
-                g.DrawLine(&xp, cx - r, cy - r, cx + r, cy + r);
-                g.DrawLine(&xp, cx + r, cy - r, cx - r, cy + r);
-                st.HitControls.push_back({ L"preview_close", closeRect, true });
-            }
-
             float cardW = std::min(960.0f * s, winW - 48.0f * s);
             float cardH = std::min(620.0f * s, winH - 48.0f * s);
             float cardX = (winW - cardW) * 0.5f;
             float cardY = (winH - cardH) * 0.5f;
             float cardR = 16.0f * s;
 
-            // Diffused plum-tinted shadow (#241B4B)
+            // Diffused plum shadow
             for (int layer = 4; layer >= 1; --layer)
             {
                 float spread = layer * 5.0f * s;
@@ -388,89 +715,106 @@ namespace pz::winpe
                 g.FillPath(&sb, &sp);
             }
 
-            // Ceramic White Architectural Card (#FFFFFF)
+            // Ceramic White card
             Gdiplus::GraphicsPath cardPath;
             AddRoundedRectPath(cardPath, cardX, cardY, cardW, cardH, cardR);
             {
                 Gdiplus::SolidBrush cb(Gdiplus::Color(255, 255, 255, 255));
                 g.FillPath(&cb, &cardPath);
             }
-            g.SetClip(&cardPath);
 
-            // Asymmetric 42% / 58% column split
+            g.SetClip(&cardPath);
             float leftW = std::round(cardW * 0.42f);
             float rightX = cardX + leftW;
             float rightW = cardW - leftW;
 
-            // Vertical hairline divider (#EFEBF7)
+            Gdiplus::Pen divPen(Gdiplus::Color(255, 239, 235, 247), 1.0f * s);
+            g.DrawLine(&divPen, rightX, cardY, rightX, cardY + cardH);
+
+            float navBarTop = cardY + cardH - 76.0f * s;
+            g.DrawLine(&divPen, rightX, navBarTop, rightX + rightW, navBarTop);
+
+            // Subtle Project Zero wordmark on top-left
+            float bx = cardX + 34.0f * s;
+            float by = cardY + 30.0f * s;
+            Gdiplus::Pen ringPen(Gdiplus::Color(255, 23, 20, 34), 2.0f * s);
+            g.DrawEllipse(&ringPen, bx, by + 2.0f * s, 14.0f * s, 14.0f * s);
+            Gdiplus::Pen slashPen(Gdiplus::Color(255, 91, 70, 217), 2.0f * s);
+            g.DrawLine(&slashPen, bx + 3.0f * s, by + 13.0f * s, bx + 11.0f * s, by + 5.0f * s);
+            Gdiplus::SolidBrush brInk(Gdiplus::Color(255, 23, 20, 34));
+            g.DrawString(L"Project Zero", -1, st.FontBrand.get(), Gdiplus::PointF(bx + 22.0f * s, by - 1.0f * s), &brInk);
+
+            g.ResetClip();
+            Gdiplus::Pen cardBorderPen(Gdiplus::Color(255, 223, 217, 238), 1.0f * s);
+            g.DrawPath(&cardBorderPen, &cardPath);
+        }
+
+        void RenderFrame(AppState& st, HDC hdc, int winW, int winH)
+        {
+            st.HitControls.clear();
+            float s = st.DpiScale;
+
+            EnsureStaticCache(st, winW, winH);
+            if (!st.BackBuffer || st.BackBufW != winW || st.BackBufH != winH)
             {
-                Gdiplus::Pen divPen(Gdiplus::Color(255, 239, 235, 247), 1.0f * s);
-                g.DrawLine(&divPen, rightX, cardY, rightX, cardY + cardH);
+                st.BackBufW = winW;
+                st.BackBufH = winH;
+                st.BackBuffer = std::make_unique<Gdiplus::Bitmap>(winW, winH, PixelFormat32bppPARGB);
             }
 
-            // Typography setup — optical weight hierarchy (Semibold headings/selected, Regular body/tools)
-            Gdiplus::FontFamily uiSemi(L"Segoe UI Semibold");
-            Gdiplus::FontFamily uiFamily(L"Segoe UI");
-            const Gdiplus::FontFamily& semiFamily = uiSemi.IsAvailable() ? uiSemi : uiFamily;
+            Gdiplus::Graphics g(st.BackBuffer.get());
+            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
 
-            Gdiplus::Font fontBrand(&semiFamily, 13.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontHeading(&semiFamily, 25.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontBody(&uiFamily, 13.5f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontLabel(&semiFamily, 12.5f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontRowTitle(&semiFamily, 13.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontRowTitleIdle(&uiFamily, 13.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontRowSub(&uiFamily, 12.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontBtnPrimary(&semiFamily, 13.0f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontBtnSecondary(&uiFamily, 12.5f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::Font fontSmallLink(&uiFamily, 12.5f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            // Instant blit of cached static backdrop + card
+            g.DrawImage(st.StaticBgCache.get(), 0, 0);
+
+            if (st.PreviewMode)
+            {
+                Gdiplus::RectF closeRect(winW - 44.0f * s, 14.0f * s, 30.0f * s, 30.0f * s);
+                if (st.HoveredId == L"preview_close")
+                {
+                    Gdiplus::SolidBrush hb(Gdiplus::Color(35, 91, 70, 217));
+                    g.FillEllipse(&hb, closeRect);
+                }
+                Gdiplus::Pen xp(Gdiplus::Color(200, 92, 86, 112), 1.6f * s);
+                float cxp = closeRect.X + closeRect.Width / 2.0f;
+                float cyp = closeRect.Y + closeRect.Height / 2.0f;
+                float r = 5.0f * s;
+                g.DrawLine(&xp, cxp - r, cyp - r, cxp + r, cyp + r);
+                g.DrawLine(&xp, cxp + r, cyp - r, cxp - r, cyp + r);
+                st.HitControls.push_back({ L"preview_close", closeRect, true });
+            }
+
+            float cardW = std::min(960.0f * s, winW - 48.0f * s);
+            float cardH = std::min(620.0f * s, winH - 48.0f * s);
+            float cardX = (winW - cardW) * 0.5f;
+            float cardY = (winH - cardH) * 0.5f;
+            float leftW = std::round(cardW * 0.42f);
+            float rightX = cardX + leftW;
+            float rightW = cardW - leftW;
+
+            // Left column studio artwork (pre-scaled — zero CPU resampling lag!)
+            {
+                Gdiplus::Bitmap* art = nullptr;
+                if (st.Step == ScreenStep::Edition) art = st.ArtGlobeScaled.get();
+                else if (st.Step == ScreenStep::Drive || st.Step == ScreenStep::Installing) art = st.ArtDriveScaled.get();
+                else art = st.ArtAccountScaled.get();
+
+                if (art)
+                {
+                    float ax = cardX + (leftW - static_cast<float>(art->GetWidth())) * 0.5f;
+                    float ay = cardY + (cardH - static_cast<float>(art->GetHeight())) * 0.5f + 8.0f * s;
+                    g.DrawImage(art, ax, ay);
+                }
+            }
 
             Gdiplus::SolidBrush brInk(Gdiplus::Color(255, 23, 20, 34));
             Gdiplus::SolidBrush brSec(Gdiplus::Color(255, 92, 86, 112));
             Gdiplus::SolidBrush brMuted(Gdiplus::Color(255, 134, 127, 160));
             Gdiplus::SolidBrush brIris(Gdiplus::Color(255, 91, 70, 217));
-            Gdiplus::SolidBrush brWhite(Gdiplus::Color(255, 255, 255, 255));
             Gdiplus::SolidBrush brErrText(Gdiplus::Color(255, 164, 38, 59));
 
-            // Left column: subtle brand mark + studio 3D artwork (never scaled from 0)
-            {
-                float bx = cardX + 34.0f * s;
-                float by = cardY + 30.0f * s;
-                Gdiplus::Pen ringPen(Gdiplus::Color(255, 23, 20, 34), 2.0f * s);
-                g.DrawEllipse(&ringPen, bx, by + 2.0f * s, 14.0f * s, 14.0f * s);
-                Gdiplus::Pen slashPen(Gdiplus::Color(255, 91, 70, 217), 2.0f * s);
-                g.DrawLine(&slashPen, bx + 3.0f * s, by + 13.0f * s, bx + 11.0f * s, by + 5.0f * s);
-                g.DrawString(L"Project Zero", -1, &fontBrand, Gdiplus::PointF(bx + 22.0f * s, by - 1.0f * s), &brInk);
-
-                Gdiplus::Bitmap* art = nullptr;
-                if (st.Step == ScreenStep::Edition) art = st.ArtGlobe.get();
-                else if (st.Step == ScreenStep::Drive || st.Step == ScreenStep::Installing) art = st.ArtDrive.get();
-                else art = st.ArtAccount.get();
-
-                if (art)
-                {
-                    double ease = EaseOutCubic(st.StepAnimT);
-                    float artScale = static_cast<float>(0.96 + 0.04 * ease);
-                    float artSize = 276.0f * s * artScale;
-                    float ax = cardX + (leftW - artSize) * 0.5f;
-                    float ay = cardY + (cardH - artSize) * 0.5f + 8.0f * s;
-                    Gdiplus::ImageAttributes ia;
-                    float cmArr[5][5] = {
-                        {1,0,0,0,0},
-                        {0,1,0,0,0},
-                        {0,0,1,0,0},
-                        {0,0,0,static_cast<float>(std::clamp(ease, 0.25, 1.0)),0},
-                        {0,0,0,0,1}
-                    };
-                    Gdiplus::ColorMatrix cm;
-                    memcpy(cm.m, cmArr, sizeof(cmArr));
-                    ia.SetColorMatrix(&cm);
-                    g.DrawImage(art, Gdiplus::RectF(ax, ay, artSize, artSize),
-                        0.0f, 0.0f, static_cast<float>(art->GetWidth()), static_cast<float>(art->GetHeight()),
-                        Gdiplus::UnitPixel, &ia);
-                }
-            }
-
-            // Right column content with symmetric directional transition
             double ease = EaseOutCubic(st.StepAnimT);
             float slideOffset = static_cast<float>((1.0 - ease) * 24.0 * s * st.StepDirection);
             float padX = 42.0f * s;
@@ -478,9 +822,9 @@ namespace pz::winpe
             float cx = rightX + padX + slideOffset;
             float cw = rightW - padX * 2.0f;
             float cy = cardY + padY;
-            float footerY = cardY + cardH - 68.0f * s;
+            float navBarTop = cardY + cardH - 76.0f * s;
 
-            Gdiplus::RectF rightClip(rightX + 2.0f, cardY, rightW - 2.0f, cardH);
+            Gdiplus::RectF rightClip(rightX + 2.0f, cardY + 2.0f, rightW - 4.0f, navBarTop - cardY - 3.0f);
             g.SetClip(rightClip);
 
             auto drawBtn = [&](const std::wstring& id, const std::wstring& text, float bx, float by, float bw, float bh, bool primary, bool enabled, bool danger = false)
@@ -497,111 +841,170 @@ namespace pz::winpe
                 Gdiplus::Color fill;
                 Gdiplus::Color border;
                 Gdiplus::Color fg;
+                float brdWidth = 1.0f * s;
                 if (danger)
                 {
-                    fill = prs ? Gdiplus::Color(255, 166, 36, 56) : (hov ? Gdiplus::Color(255, 184, 42, 66) : Gdiplus::Color(255, 198, 54, 75));
+                    fill = prs ? Gdiplus::Color(255, 162, 32, 52) : (hov ? Gdiplus::Color(255, 180, 38, 62) : Gdiplus::Color(255, 198, 54, 75));
                     border = fill;
                     fg = Gdiplus::Color(255, 255, 255, 255);
                 }
                 else if (primary)
                 {
                     if (!enabled) fill = Gdiplus::Color(255, 210, 205, 228);
-                    else if (prs) fill = Gdiplus::Color(255, 65, 45, 184);
-                    else if (hov) fill = Gdiplus::Color(255, 77, 56, 201);
+                    else if (prs) fill = Gdiplus::Color(255, 61, 41, 178);
+                    else if (hov) fill = Gdiplus::Color(255, 74, 53, 198);
                     else fill = Gdiplus::Color(255, 91, 70, 217);
                     border = fill;
                     fg = Gdiplus::Color(255, 255, 255, 255);
                 }
                 else
                 {
-                    fill = prs ? Gdiplus::Color(255, 235, 231, 246) : (hov ? Gdiplus::Color(255, 244, 241, 250) : Gdiplus::Color(255, 249, 248, 252));
-                    border = Gdiplus::Color(255, 223, 217, 238);
-                    fg = enabled ? Gdiplus::Color(255, 23, 20, 34) : Gdiplus::Color(255, 165, 159, 185);
+                    if (!enabled)
+                    {
+                        fill = Gdiplus::Color(255, 250, 249, 253);
+                        border = Gdiplus::Color(255, 232, 228, 242);
+                        fg = Gdiplus::Color(255, 174, 168, 192);
+                    }
+                    else if (prs)
+                    {
+                        fill = Gdiplus::Color(255, 228, 222, 247);
+                        border = Gdiplus::Color(255, 91, 70, 217);
+                        brdWidth = 1.3f * s;
+                        fg = Gdiplus::Color(255, 23, 20, 34);
+                    }
+                    else if (hov)
+                    {
+                        fill = Gdiplus::Color(255, 242, 239, 251);
+                        border = Gdiplus::Color(255, 142, 124, 230);
+                        brdWidth = 1.2f * s;
+                        fg = Gdiplus::Color(255, 23, 20, 34);
+                    }
+                    else
+                    {
+                        fill = Gdiplus::Color(255, 250, 249, 253);
+                        border = Gdiplus::Color(255, 214, 206, 234);
+                        fg = Gdiplus::Color(255, 23, 20, 34);
+                    }
                 }
                 Gdiplus::SolidBrush fb(fill);
                 g.FillPath(&fb, &bp);
                 if (!primary && !danger)
                 {
-                    Gdiplus::Pen bpPen(border, 1.0f * s);
+                    Gdiplus::Pen bpPen(border, brdWidth);
                     g.DrawPath(&bpPen, &bp);
                 }
                 Gdiplus::StringFormat sf;
                 sf.SetAlignment(Gdiplus::StringAlignmentCenter);
                 sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
                 Gdiplus::SolidBrush fgb(fg);
-                g.DrawString(text.c_str(), -1, (primary || danger) ? &fontBtnPrimary : &fontBtnSecondary, rc, &sf, &fgb);
+                g.DrawString(text.c_str(), -1, (primary || danger) ? st.FontBtnPrimary.get() : st.FontBtnSecondary.get(), rc, &sf, &fgb);
                 st.HitControls.push_back({ id, Gdiplus::RectF(bx, by, bw, bh), enabled });
             };
 
             if (st.Step == ScreenStep::Edition)
             {
-                g.DrawString(L"Install Windows 11", -1, &fontHeading, Gdiplus::PointF(cx, cy), &brInk);
-                Gdiplus::RectF subRect(cx, cy + 40.0f * s, cw, 44.0f * s);
+                g.DrawString(L"Install Windows 11", -1, st.FontHeading.get(), Gdiplus::PointF(cx, cy), &brInk);
                 g.DrawString(L"Select the edition to install from your boot media. Nothing on your drives is changed until the next step.",
-                    -1, &fontBody, subRect, nullptr, &brSec);
+                    -1, st.FontBody.get(), Gdiplus::RectF(cx, cy + 38.0f * s, cw, 44.0f * s), nullptr, &brSec);
 
-                float ly = cy + 96.0f * s;
-                g.DrawString(L"Edition", -1, &fontLabel, Gdiplus::PointF(cx, ly), &brInk);
+                float ly = cy + 92.0f * s;
+                g.DrawString(L"Edition", -1, st.FontLabel.get(), Gdiplus::PointF(cx, ly), &brInk);
                 ly += 24.0f * s;
 
-                float rowH = 56.0f * s;
-                float gap = 8.0f * s;
-                int visibleCount = std::min(4, static_cast<int>(st.Editions.size()));
-                for (int i = 0; i < visibleCount; ++i)
+                float viewH = 266.0f * s;
+                Gdiplus::RectF edView(cx, ly, cw, viewH);
+                {
+                    Gdiplus::GraphicsPath vp;
+                    AddRoundedRectPath(vp, edView.X, edView.Y, edView.Width, edView.Height, 10.0f * s);
+                    Gdiplus::SolidBrush vbg(Gdiplus::Color(255, 250, 249, 253));
+                    g.FillPath(&vbg, &vp);
+                    Gdiplus::Pen vbd(Gdiplus::Color(255, 231, 226, 243), 1.0f * s);
+                    g.DrawPath(&vbd, &vp);
+                }
+
+                float rowH = 54.0f * s;
+                float gap = 6.0f * s;
+                float pad = 8.0f * s;
+                float totalH = pad + st.Editions.size() * (rowH + gap);
+                st.EditionMaxScrollY = std::max(0.0f, totalH - viewH + pad);
+                st.EditionScrollY = std::clamp(st.EditionScrollY, 0.0f, st.EditionMaxScrollY);
+                float trackReserve = st.EditionMaxScrollY > 1.0f ? 14.0f * s : 8.0f * s;
+
+                g.SetClip(Gdiplus::RectF(edView.X + 2.0f, edView.Y + 2.0f, edView.Width - 4.0f, edView.Height - 4.0f));
+                float ry = edView.Y + pad - st.EditionScrollY;
+                for (int i = 0; i < static_cast<int>(st.Editions.size()); ++i)
                 {
                     const auto& ed = st.Editions[i];
-                    bool sel = (i == st.SelectedEditionIdx);
-                    std::wstring id = L"ed_" + std::to_wstring(i);
-                    bool hov = st.HoveredId == id;
-                    Gdiplus::RectF rc(cx, ly + i * (rowH + gap), cw, rowH);
-                    Gdiplus::GraphicsPath rp;
-                    AddRoundedRectPath(rp, rc.X, rc.Y, rc.Width, rc.Height, 8.0f * s);
+                    Gdiplus::RectF rc(edView.X + 8.0f * s, ry, edView.Width - 8.0f * s - trackReserve, rowH);
+                    if (rc.GetBottom() >= edView.Y && rc.Y <= edView.GetBottom())
+                    {
+                        bool sel = (i == st.SelectedEditionIdx);
+                        std::wstring id = L"ed_" + std::to_wstring(i);
+                        bool hov = st.HoveredId == id;
+                        Gdiplus::GraphicsPath rp;
+                        AddRoundedRectPath(rp, rc.X, rc.Y, rc.Width, rc.Height, 8.0f * s);
 
-                    Gdiplus::Color fill = sel ? Gdiplus::Color(255, 242, 239, 251)
-                        : (hov ? Gdiplus::Color(255, 245, 243, 250) : Gdiplus::Color(255, 250, 249, 253));
-                    Gdiplus::Color brd = sel ? Gdiplus::Color(255, 91, 70, 217) : Gdiplus::Color(255, 231, 226, 243);
-                    Gdiplus::SolidBrush rfb(fill);
-                    g.FillPath(&rfb, &rp);
-                    Gdiplus::Pen rbp(brd, sel ? 1.5f * s : 1.0f * s);
-                    g.DrawPath(&rbp, &rp);
+                        Gdiplus::Color fill = sel ? Gdiplus::Color(255, 242, 239, 251)
+                            : (hov ? Gdiplus::Color(255, 245, 243, 250) : Gdiplus::Color(255, 255, 255, 255));
+                        Gdiplus::Color brd = sel ? Gdiplus::Color(255, 91, 70, 217)
+                            : (hov ? Gdiplus::Color(255, 190, 180, 224) : Gdiplus::Color(255, 232, 228, 242));
+                        Gdiplus::SolidBrush rfb(fill);
+                        g.FillPath(&rfb, &rp);
+                        Gdiplus::Pen rbp(brd, sel ? 1.5f * s : 1.0f * s);
+                        g.DrawPath(&rbp, &rp);
 
-                        g.DrawString(ed.Name.c_str(), -1, sel ? &fontRowTitle : &fontRowTitleIdle, Gdiplus::PointF(rc.X + 16.0f * s, rc.Y + 10.0f * s), &brInk);
-                    std::wstring sub = ed.Description.empty() ? L"Windows 11 x64" : ed.Description;
-                    g.DrawString(sub.c_str(), -1, &fontRowSub, Gdiplus::PointF(rc.X + 16.0f * s, rc.Y + 31.0f * s), &brSec);
+                        g.DrawString(ed.Name.c_str(), -1, sel ? st.FontRowTitle.get() : st.FontRowTitleIdle.get(),
+                            Gdiplus::PointF(rc.X + 14.0f * s, rc.Y + 9.0f * s), &brInk);
+                        std::wstring sub = ed.Description.empty() ? L"Windows 11 x64" : ed.Description;
+                        g.DrawString(sub.c_str(), -1, st.FontRowSub.get(),
+                            Gdiplus::PointF(rc.X + 14.0f * s, rc.Y + 29.0f * s), &brSec);
 
-                    Gdiplus::StringFormat rf;
-                    rf.SetAlignment(Gdiplus::StringAlignmentFar);
-                    rf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-                    g.DrawString(ed.SizeText.c_str(), -1, &fontRowSub,
-                        Gdiplus::RectF(rc.X, rc.Y, rc.Width - 16.0f * s, rc.Height), &rf, &brSec);
+                        Gdiplus::StringFormat rf;
+                        rf.SetAlignment(Gdiplus::StringAlignmentFar);
+                        rf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+                        g.DrawString(ed.SizeText.c_str(), -1, st.FontRowSub.get(),
+                            Gdiplus::RectF(rc.X, rc.Y, rc.Width - 14.0f * s, rc.Height), &rf, &brSec);
 
-                    st.HitControls.push_back({ id, rc, true, i });
+                        Gdiplus::RectF hitRc = rc;
+                        if (hitRc.Y < edView.Y) { hitRc.Height -= (edView.Y - hitRc.Y); hitRc.Y = edView.Y; }
+                        if (hitRc.GetBottom() > edView.GetBottom()) { hitRc.Height = edView.GetBottom() - hitRc.Y; }
+                        if (hitRc.Height > 4.0f) st.HitControls.push_back({ id, hitRc, !st.BusyWorking, i });
+                    }
+                    ry += rowH + gap;
                 }
 
-                float infoY = ly + std::max(1, visibleCount) * (rowH + gap) + 10.0f * s;
-                if (!st.StatusNotice.empty())
+                // Minimalist rounded scrollbar thumb if list overflows
+                if (st.EditionMaxScrollY > 1.0f)
                 {
-                    g.DrawString(st.StatusNotice.c_str(), -1, &fontRowSub, Gdiplus::RectF(cx, infoY, cw, 36.0f * s), nullptr, &brErrText);
+                    float trackH = edView.Height - 16.0f * s;
+                    float thumbH = std::max(28.0f * s, trackH * (edView.Height / totalH));
+                    float thumbY = edView.Y + 8.0f * s + (trackH - thumbH) * (st.EditionScrollY / st.EditionMaxScrollY);
+                    Gdiplus::GraphicsPath tp;
+                    AddRoundedRectPath(tp, edView.GetRight() - 9.0f * s, thumbY, 5.0f * s, thumbH, 2.5f * s);
+                    Gdiplus::SolidBrush tbr(Gdiplus::Color(255, 208, 200, 228));
+                    g.FillPath(&tbr, &tp);
                 }
-                else
-                {
-                    std::wstring mediaTxt = L"Media location: " + (st.MediaRoot.empty() ? L"Not found" : st.MediaRoot);
-                    g.DrawString(mediaTxt.c_str(), -1, &fontRowSub, Gdiplus::PointF(cx, infoY), &brMuted);
-                }
-                drawBtn(L"rescan_media", L"Rescan media", cx, footerY - 46.0f * s, 118.0f * s, 32.0f * s, false, true);
+
+                g.SetClip(rightClip);
+                float belowY = edView.GetBottom() + 14.0f * s;
+                drawBtn(L"rescan_media", st.BusyWorking ? L"Scanning..." : L"Rescan media", cx, belowY, 118.0f * s, 32.0f * s, false, !st.BusyWorking);
+
+                std::wstring infoTxt = !st.StatusNotice.empty()
+                    ? st.StatusNotice
+                    : (L"Media location: " + (st.MediaRoot.empty() ? L"Not found" : st.MediaRoot));
+                g.DrawString(infoTxt.c_str(), -1, st.FontRowSub.get(),
+                    Gdiplus::RectF(cx + 130.0f * s, belowY + 7.0f * s, cw - 130.0f * s, 34.0f * s),
+                    nullptr, st.StatusIsError ? &brErrText : &brSec);
             }
             else if (st.Step == ScreenStep::Drive)
             {
-                g.DrawString(L"Choose where to install", -1, &fontHeading, Gdiplus::PointF(cx, cy), &brInk);
+                g.DrawString(L"Choose where to install", -1, st.FontHeading.get(), Gdiplus::PointF(cx, cy), &brInk);
                 g.DrawString(L"Select a whole disk for a clean setup, or pick an existing partition.",
-                    -1, &fontBody, Gdiplus::PointF(cx, cy + 38.0f * s), &brSec);
+                    -1, st.FontBody.get(), Gdiplus::PointF(cx, cy + 36.0f * s), &brSec);
 
-                float listY = cy + 70.0f * s;
-                float listH = st.ShowConfirmBar ? 250.0f * s : 302.0f * s;
-                float listW = cw;
-
-                // Scrollable Drive/Partition viewport
-                Gdiplus::RectF viewRect(cx, listY, listW, listH);
+                float listY = cy + 68.0f * s;
+                float listH = (st.ShowConfirmBar || st.ShowNewPartBar) ? 242.0f * s : 302.0f * s;
+                Gdiplus::RectF viewRect(cx, listY, cw, listH);
                 {
                     Gdiplus::GraphicsPath vp;
                     AddRoundedRectPath(vp, viewRect.X, viewRect.Y, viewRect.Width, viewRect.Height, 10.0f * s);
@@ -619,6 +1022,7 @@ namespace pz::winpe
                 }
                 st.DriveMaxScrollY = std::max(0.0f, totalContentH - listH + innerPad);
                 st.DriveScrollY = std::clamp(st.DriveScrollY, 0.0f, st.DriveMaxScrollY);
+                float trackReserve = st.DriveMaxScrollY > 1.0f ? 16.0f * s : 8.0f * s;
 
                 g.SetClip(Gdiplus::RectF(viewRect.X + 2.0f, viewRect.Y + 2.0f, viewRect.Width - 4.0f, viewRect.Height - 4.0f));
                 float ry = viewRect.Y + innerPad - st.DriveScrollY;
@@ -627,7 +1031,7 @@ namespace pz::winpe
                     const auto& row = st.DriveRows[i];
                     float rh = (row.IsDiskHeader ? 50.0f : 48.0f) * s;
                     float indent = row.IsDiskHeader ? 8.0f * s : 24.0f * s;
-                    Gdiplus::RectF rc(viewRect.X + indent, ry, viewRect.Width - indent - 12.0f * s, rh);
+                    Gdiplus::RectF rc(viewRect.X + indent, ry, viewRect.Width - indent - trackReserve, rh);
                     if (rc.GetBottom() >= viewRect.Y && rc.Y <= viewRect.GetBottom())
                     {
                         bool sel = (i == st.SelectedDriveRow);
@@ -637,32 +1041,46 @@ namespace pz::winpe
                         AddRoundedRectPath(rp, rc.X, rc.Y, rc.Width, rc.Height, 8.0f * s);
 
                         Gdiplus::Color fill = sel ? Gdiplus::Color(255, 242, 239, 251)
-                            : (hov ? Gdiplus::Color(255, 244, 241, 250) : Gdiplus::Color(255, 255, 255, 255));
-                        Gdiplus::Color brd = sel ? Gdiplus::Color(255, 91, 70, 217) : Gdiplus::Color(255, 236, 232, 245);
+                            : (hov ? Gdiplus::Color(255, 245, 243, 250) : Gdiplus::Color(255, 255, 255, 255));
+                        Gdiplus::Color brd = sel ? Gdiplus::Color(255, 91, 70, 217)
+                            : (hov ? Gdiplus::Color(255, 190, 180, 224) : Gdiplus::Color(255, 232, 228, 242));
                         Gdiplus::SolidBrush rfb(fill);
                         g.FillPath(&rfb, &rp);
                         Gdiplus::Pen rbp(brd, sel ? 1.5f * s : 1.0f * s);
                         g.DrawPath(&rbp, &rp);
 
-                        g.DrawString(row.Title.c_str(), -1, (sel || row.IsDiskHeader) ? &fontRowTitle : &fontRowTitleIdle, Gdiplus::PointF(rc.X + 12.0f * s, rc.Y + 7.0f * s), &brInk);
-                        g.DrawString(row.Subtitle.c_str(), -1, &fontRowSub, Gdiplus::PointF(rc.X + 12.0f * s, rc.Y + 26.0f * s), &brSec);
+                        g.DrawString(row.Title.c_str(), -1, (sel || row.IsDiskHeader) ? st.FontRowTitle.get() : st.FontRowTitleIdle.get(),
+                            Gdiplus::PointF(rc.X + 12.0f * s, rc.Y + 7.0f * s), &brInk);
+                        g.DrawString(row.Subtitle.c_str(), -1, st.FontRowSub.get(),
+                            Gdiplus::PointF(rc.X + 12.0f * s, rc.Y + 26.0f * s), &brSec);
 
                         Gdiplus::StringFormat rf;
                         rf.SetAlignment(Gdiplus::StringAlignmentFar);
                         rf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-                        g.DrawString(row.RightMeta.c_str(), -1, &fontRowSub,
+                        g.DrawString(row.RightMeta.c_str(), -1, st.FontRowSub.get(),
                             Gdiplus::RectF(rc.X, rc.Y, rc.Width - 12.0f * s, rc.Height), &rf, &brSec);
 
                         Gdiplus::RectF hitRc = rc;
                         if (hitRc.Y < viewRect.Y) { hitRc.Height -= (viewRect.Y - hitRc.Y); hitRc.Y = viewRect.Y; }
                         if (hitRc.GetBottom() > viewRect.GetBottom()) { hitRc.Height = viewRect.GetBottom() - hitRc.Y; }
-                        if (hitRc.Height > 4.0f) st.HitControls.push_back({ id, hitRc, true, i });
+                        if (hitRc.Height > 4.0f) st.HitControls.push_back({ id, hitRc, !st.BusyWorking, i });
                     }
                     ry += rh + 5.0f * s;
                 }
+
+                if (st.DriveMaxScrollY > 1.0f)
+                {
+                    float trackH = viewRect.Height - 16.0f * s;
+                    float thumbH = std::max(28.0f * s, trackH * (viewRect.Height / totalContentH));
+                    float thumbY = viewRect.Y + 8.0f * s + (trackH - thumbH) * (st.DriveScrollY / st.DriveMaxScrollY);
+                    Gdiplus::GraphicsPath tp;
+                    AddRoundedRectPath(tp, viewRect.GetRight() - 9.0f * s, thumbY, 5.0f * s, thumbH, 2.5f * s);
+                    Gdiplus::SolidBrush tbr(Gdiplus::Color(255, 208, 200, 228));
+                    g.FillPath(&tbr, &tp);
+                }
+
                 g.SetClip(rightClip);
 
-                // Subtle inline action bar under disk list
                 float toolY = listY + listH + 10.0f * s;
                 bool hasRow = st.SelectedDriveRow >= 0 && st.SelectedDriveRow < static_cast<int>(st.DriveRows.size());
                 const DriveRow* selRow = hasRow ? &st.DriveRows[st.SelectedDriveRow] : nullptr;
@@ -671,16 +1089,56 @@ namespace pz::winpe
                     && selRow->DiskIndex < static_cast<int>(st.Disks.size()) && st.Disks[selRow->DiskIndex].FreeGb >= 1.0;
                 bool canNew = (selRow && selRow->IsUnallocated) || diskHasFree;
 
-                drawBtn(L"act_format", L"Format", cx, toolY, 76.0f * s, 32.0f * s, false, isPart);
-                drawBtn(L"act_delete", L"Delete", cx + 82.0f * s, toolY, 76.0f * s, 32.0f * s, false, isPart);
-                drawBtn(L"act_new", L"New", cx + 164.0f * s, toolY, 64.0f * s, 32.0f * s, false, canNew);
-                drawBtn(L"act_driver", L"Load driver", cx + cw - 178.0f * s, toolY, 96.0f * s, 32.0f * s, false, true);
-                drawBtn(L"act_refresh", L"Refresh", cx + cw - 76.0f * s, toolY, 76.0f * s, 32.0f * s, false, true);
+                drawBtn(L"act_format", L"Format", cx, toolY, 74.0f * s, 32.0f * s, false, isPart && !st.BusyWorking);
+                drawBtn(L"act_delete", L"Delete", cx + 80.0f * s, toolY, 74.0f * s, 32.0f * s, false, isPart && !st.BusyWorking);
+                drawBtn(L"act_new", L"New", cx + 160.0f * s, toolY, 64.0f * s, 32.0f * s, false, canNew && !st.BusyWorking);
+                drawBtn(L"act_driver", L"Load driver", cx + cw - 176.0f * s, toolY, 96.0f * s, 32.0f * s, false, !st.BusyWorking);
+                drawBtn(L"act_refresh", L"Refresh", cx + cw - 74.0f * s, toolY, 74.0f * s, 32.0f * s, false, !st.BusyWorking);
 
-                if (st.ShowConfirmBar)
+                if (st.ShowNewPartBar)
                 {
-                    float cby = toolY + 42.0f * s;
-                    Gdiplus::RectF cbr(cx, cby, cw, 54.0f * s);
+                    float nby = toolY + 40.0f * s;
+                    Gdiplus::RectF nbr(cx, nby, cw, 68.0f * s);
+                    Gdiplus::GraphicsPath nbp;
+                    AddRoundedRectPath(nbp, nbr.X, nbr.Y, nbr.Width, nbr.Height, 8.0f * s);
+                    Gdiplus::SolidBrush nbfb(Gdiplus::Color(255, 247, 245, 252));
+                    g.FillPath(&nbfb, &nbp);
+                    Gdiplus::Pen nbpen(Gdiplus::Color(255, 214, 206, 234), 1.0f * s);
+                    g.DrawPath(&nbpen, &nbp);
+
+                    g.DrawString(L"Size (GB)", -1, st.FontLabel.get(), Gdiplus::PointF(nbr.X + 12.0f * s, nbr.Y + 12.0f * s), &brInk);
+
+                    // Numeric input field
+                    Gdiplus::RectF inpRc(nbr.X + 78.0f * s, nbr.Y + 8.0f * s, 72.0f * s, 28.0f * s);
+                    Gdiplus::GraphicsPath ip;
+                    AddRoundedRectPath(ip, inpRc.X, inpRc.Y, inpRc.Width, inpRc.Height, 6.0f * s);
+                    Gdiplus::SolidBrush ifb(Gdiplus::Color(255, 255, 255, 255));
+                    g.FillPath(&ifb, &ip);
+                    Gdiplus::Pen ipen(Gdiplus::Color(255, 91, 70, 217), 1.4f * s);
+                    g.DrawPath(&ipen, &ip);
+                    Gdiplus::StringFormat isf;
+                    isf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+                    g.DrawString((st.NewPartSizeInput + L"|").c_str(), -1, st.FontRowTitleIdle.get(),
+                        Gdiplus::RectF(inpRc.X + 8.0f * s, inpRc.Y, inpRc.Width - 12.0f * s, inpRc.Height), &isf, &brInk);
+
+                    drawBtn(L"new_minus", L"-5", nbr.X + 158.0f * s, nbr.Y + 8.0f * s, 38.0f * s, 28.0f * s, false, !st.BusyWorking);
+                    drawBtn(L"new_plus", L"+5", nbr.X + 202.0f * s, nbr.Y + 8.0f * s, 38.0f * s, 28.0f * s, false, !st.BusyWorking);
+                    drawBtn(L"new_max", L"Default", nbr.X + 246.0f * s, nbr.Y + 8.0f * s, 66.0f * s, 28.0f * s, false, !st.BusyWorking);
+
+                    drawBtn(L"new_cancel", L"Cancel", nbr.GetRight() - 156.0f * s, nbr.Y + 8.0f * s, 70.0f * s, 28.0f * s, false, !st.BusyWorking);
+                    drawBtn(L"new_create", L"Create", nbr.GetRight() - 80.0f * s, nbr.Y + 8.0f * s, 70.0f * s, 28.0f * s, true, !st.BusyWorking);
+
+                    std::wstring helper = st.NewPartHasSysAlready
+                        ? L"Creates an NTFS partition on this drive."
+                        : (IsUefiFirmware()
+                            ? L"Creates EFI System (260 MB) and Recovery (700 MB) partitions automatically."
+                            : L"Creates active System (100 MB) and Windows partitions automatically.");
+                    g.DrawString(helper.c_str(), -1, st.FontRowSub.get(), Gdiplus::PointF(nbr.X + 12.0f * s, nbr.Y + 44.0f * s), &brSec);
+                }
+                else if (st.ShowConfirmBar)
+                {
+                    float cby = toolY + 40.0f * s;
+                    Gdiplus::RectF cbr(cx, cby, cw, 56.0f * s);
                     Gdiplus::GraphicsPath cbp;
                     AddRoundedRectPath(cbp, cbr.X, cbr.Y, cbr.Width, cbr.Height, 8.0f * s);
                     Gdiplus::SolidBrush cbfb(Gdiplus::Color(255, 253, 242, 244));
@@ -688,14 +1146,14 @@ namespace pz::winpe
                     Gdiplus::Pen cbpen(Gdiplus::Color(255, 245, 194, 202), 1.0f * s);
                     g.DrawPath(&cbpen, &cbp);
 
-                    g.DrawString(st.ConfirmText.c_str(), -1, &fontRowSub,
-                        Gdiplus::RectF(cbr.X + 12.0f * s, cbr.Y + 8.0f * s, cbr.Width - 180.0f * s, 38.0f * s), nullptr, &brErrText);
-                    drawBtn(L"confirm_no", L"Cancel", cbr.GetRight() - 164.0f * s, cbr.Y + 11.0f * s, 74.0f * s, 32.0f * s, false, true);
-                    drawBtn(L"confirm_yes", L"Confirm", cbr.GetRight() - 84.0f * s, cbr.Y + 11.0f * s, 74.0f * s, 32.0f * s, false, true, true);
+                    g.DrawString(st.ConfirmText.c_str(), -1, st.FontRowSub.get(),
+                        Gdiplus::RectF(cbr.X + 12.0f * s, cbr.Y + 8.0f * s, cbr.Width - 180.0f * s, 40.0f * s), nullptr, &brErrText);
+                    drawBtn(L"confirm_no", L"Cancel", cbr.GetRight() - 164.0f * s, cbr.Y + 12.0f * s, 74.0f * s, 32.0f * s, false, !st.BusyWorking);
+                    drawBtn(L"confirm_yes", L"Confirm", cbr.GetRight() - 84.0f * s, cbr.Y + 12.0f * s, 74.0f * s, 32.0f * s, false, !st.BusyWorking, true);
                 }
                 else if (!st.StatusNotice.empty())
                 {
-                    g.DrawString(st.StatusNotice.c_str(), -1, &fontRowSub,
+                    g.DrawString(st.StatusNotice.c_str(), -1, st.FontRowSub.get(),
                         Gdiplus::RectF(cx, toolY + 42.0f * s, cw, 34.0f * s), nullptr, st.StatusIsError ? &brErrText : &brSec);
                 }
             }
@@ -713,7 +1171,7 @@ namespace pz::winpe
                     pct = st.VisualPct;
                 }
 
-                g.DrawString(failed ? L"Installation stopped" : L"Installing Windows 11", -1, &fontHeading, Gdiplus::PointF(cx, cy), &brInk);
+                g.DrawString(failed ? L"Installation stopped" : L"Installing Windows 11", -1, st.FontHeading.get(), Gdiplus::PointF(cx, cy), &brInk);
 
                 if (failed)
                 {
@@ -724,7 +1182,7 @@ namespace pz::winpe
                     g.FillPath(&efb, &ep);
                     Gdiplus::Pen ebp(Gdiplus::Color(255, 245, 194, 202), 1.0f * s);
                     g.DrawPath(&ebp, &ep);
-                    g.DrawString(err.c_str(), -1, &fontBody,
+                    g.DrawString(err.c_str(), -1, st.FontBody.get(),
                         Gdiplus::RectF(er.X + 16.0f * s, er.Y + 16.0f * s, er.Width - 32.0f * s, er.Height - 32.0f * s), nullptr, &brErrText);
 
                     drawBtn(L"err_back", L"Back to drives", cx, cy + 184.0f * s, 130.0f * s, 36.0f * s, false, true);
@@ -732,7 +1190,7 @@ namespace pz::winpe
                 }
                 else
                 {
-                    g.DrawString(stage.c_str(), -1, &fontBody, Gdiplus::PointF(cx, cy + 44.0f * s), &brSec);
+                    g.DrawString(stage.c_str(), -1, st.FontBody.get(), Gdiplus::PointF(cx, cy + 44.0f * s), &brSec);
 
                     float barY = cy + 92.0f * s;
                     float barH = 8.0f * s;
@@ -748,29 +1206,22 @@ namespace pz::winpe
 
                     wchar_t pctTxt[32]{};
                     swprintf_s(pctTxt, L"%d%%", static_cast<int>(std::round(pct)));
-                    g.DrawString(pctTxt, -1, &fontLabel, Gdiplus::PointF(cx, barY + 18.0f * s), &brIris);
+                    g.DrawString(pctTxt, -1, st.FontLabel.get(), Gdiplus::PointF(cx, barY + 18.0f * s), &brIris);
 
                     g.DrawString(L"Keep your PC powered on. Once files are copied, your computer will restart into first-boot personalization.",
-                        -1, &fontBody, Gdiplus::RectF(cx, barY + 56.0f * s, cw, 56.0f * s), nullptr, &brMuted);
+                        -1, st.FontBody.get(), Gdiplus::RectF(cx, barY + 56.0f * s, cw, 56.0f * s), nullptr, &brMuted);
                 }
             }
             else if (st.Step == ScreenStep::Done)
             {
-                g.DrawString(L"Windows installation complete", -1, &fontHeading, Gdiplus::PointF(cx, cy), &brInk);
+                g.DrawString(L"Windows installation complete", -1, st.FontHeading.get(), Gdiplus::PointF(cx, cy), &brInk);
                 g.DrawString(L"Your boot files and Project Zero setup are ready. Remove any USB installation media before restarting if your firmware boots from USB automatically.",
-                    -1, &fontBody, Gdiplus::RectF(cx, cy + 46.0f * s, cw, 72.0f * s), nullptr, &brSec);
+                    -1, st.FontBody.get(), Gdiplus::RectF(cx, cy + 46.0f * s, cw, 72.0f * s), nullptr, &brSec);
             }
 
-            // Bottom architectural navigation bar
-            g.SetClip(&cardPath);
-            float navBarTop = cardY + cardH - 76.0f * s;
-            {
-                Gdiplus::Pen hp(Gdiplus::Color(255, 239, 235, 247), 1.0f * s);
-                g.DrawLine(&hp, rightX, navBarTop, rightX + rightW, navBarTop);
-            }
-
+            // Bottom footer (unclipped horizontal nav area inside card)
+            g.ResetClip();
             float navCtrlY = navBarTop + 19.0f * s;
-            // Subtle progress indicator segments on left side of footer
             float sx = rightX + 42.0f * s;
             for (int i = 0; i < 3; ++i)
             {
@@ -783,7 +1234,6 @@ namespace pz::winpe
                 sx += sw + 6.0f * s;
             }
 
-            // Quiet Standard Setup link (only when not actively copying files)
             if (st.Step != ScreenStep::Installing && st.Step != ScreenStep::Done)
             {
                 Gdiplus::RectF linkRc(rightX + 104.0f * s, navCtrlY + 4.0f * s, 118.0f * s, 30.0f * s);
@@ -791,21 +1241,21 @@ namespace pz::winpe
                 lf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
                 bool hov = st.HoveredId == L"standard_setup";
                 Gdiplus::SolidBrush lbr(hov ? Gdiplus::Color(255, 91, 70, 217) : Gdiplus::Color(255, 134, 127, 160));
-                g.DrawString(L"Standard Setup", -1, &fontSmallLink, linkRc, &lf, &lbr);
-                st.HitControls.push_back({ L"standard_setup", linkRc, true });
+                g.DrawString(L"Standard Setup", -1, st.FontSmallLink.get(), linkRc, &lf, &lbr);
+                st.HitControls.push_back({ L"standard_setup", linkRc, !st.BusyWorking });
             }
 
             float btnRight = rightX + rightW - 42.0f * s;
             if (st.Step == ScreenStep::Edition)
             {
-                bool canNext = !st.Editions.empty() && st.SelectedEditionIdx >= 0;
+                bool canNext = !st.BusyWorking && !st.Editions.empty() && st.SelectedEditionIdx >= 0;
                 drawBtn(L"nav_next", L"Next", btnRight - 104.0f * s, navCtrlY, 104.0f * s, 38.0f * s, true, canNext);
             }
             else if (st.Step == ScreenStep::Drive)
             {
                 bool hasRow = st.SelectedDriveRow >= 0 && st.SelectedDriveRow < static_cast<int>(st.DriveRows.size());
-                bool canInstall = hasRow && st.DriveRows[st.SelectedDriveRow].CanInstall;
-                drawBtn(L"nav_back", L"Back", btnRight - 196.0f * s, navCtrlY, 84.0f * s, 38.0f * s, false, true);
+                bool canInstall = !st.BusyWorking && hasRow && st.DriveRows[st.SelectedDriveRow].CanInstall;
+                drawBtn(L"nav_back", L"Back", btnRight - 196.0f * s, navCtrlY, 84.0f * s, 38.0f * s, false, !st.BusyWorking);
                 drawBtn(L"nav_install", L"Install", btnRight - 104.0f * s, navCtrlY, 104.0f * s, 38.0f * s, true, canInstall);
             }
             else if (st.Step == ScreenStep::Done)
@@ -815,15 +1265,18 @@ namespace pz::winpe
                 drawBtn(L"nav_restart", rbt, btnRight - 156.0f * s, navCtrlY, 156.0f * s, 38.0f * s, true, true);
             }
 
-            // Outer 1px plum-tinted hairline border (#DFD9EE)
-            g.ResetClip();
+            // Blit cached backbuffer directly to screen DC
+            HDC srcDc = CreateCompatibleDC(hdc);
+            HBITMAP hBmp = nullptr;
+            st.BackBuffer->GetHBITMAP(Gdiplus::Color(255, 255, 255, 255), &hBmp);
+            if (hBmp)
             {
-                Gdiplus::Pen cardBorderPen(Gdiplus::Color(255, 223, 217, 238), 1.0f * s);
-                g.DrawPath(&cardBorderPen, &cardPath);
+                HGDIOBJ old = SelectObject(srcDc, hBmp);
+                BitBlt(hdc, 0, 0, winW, winH, srcDc, 0, 0, SRCCOPY);
+                SelectObject(srcDc, old);
+                DeleteObject(hBmp);
             }
-
-            Gdiplus::Graphics screenG(hdc);
-            screenG.DrawImage(&backBuf, 0, 0);
+            DeleteDC(srcDc);
         }
 
         void HandleClick(AppState& st, const HitControl& ctl)
@@ -861,8 +1314,7 @@ namespace pz::winpe
             }
             if (ctl.Id == L"rescan_media")
             {
-                RefreshStorageAndMedia(st);
-                InvalidateRect(st.Hwnd, nullptr, FALSE);
+                StartAsyncMediaRescan(st);
                 return;
             }
             if (ctl.Id == L"nav_next")
@@ -879,28 +1331,18 @@ namespace pz::winpe
             {
                 st.SelectedDriveRow = ctl.ListIndex;
                 st.ShowConfirmBar = false;
+                st.ShowNewPartBar = false;
                 InvalidateRect(st.Hwnd, nullptr, FALSE);
                 return;
             }
             if (ctl.Id == L"act_refresh")
             {
-                st.ShowConfirmBar = false;
-                if (st.PreviewMode)
-                {
-                    st.Disks = BuildPreviewDisks();
-                    RebuildDriveRows(st);
-                    st.StatusNotice = L"Storage list refreshed.";
-                    st.StatusIsError = false;
-                }
-                else
-                {
-                    std::wstring err;
-                    st.Disks = QueryDisksAndPartitions(err);
-                    st.StatusNotice = err.empty() ? L"Storage devices refreshed." : err;
-                    st.StatusIsError = !err.empty();
-                    RebuildDriveRows(st);
-                }
-                InvalidateRect(st.Hwnd, nullptr, FALSE);
+                StartAsyncDiskWork(st, L"Refreshing storage devices...", false, -1,
+                    [](std::wstring&, std::wstring& okMsg)
+                    {
+                        okMsg = L"Storage devices refreshed.";
+                        return true;
+                    });
                 return;
             }
             if (ctl.Id == L"act_driver")
@@ -914,55 +1356,90 @@ namespace pz::winpe
                 ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
                 if (GetOpenFileNameW(&ofn))
                 {
+                    std::wstring inf(fileBuf);
                     if (st.PreviewMode)
                     {
-                        st.StatusNotice = L"Preview: selected driver " + std::wstring(fileBuf);
+                        st.StatusNotice = L"Preview: driver INF selected (" + inf + L").";
                         st.StatusIsError = false;
+                        InvalidateRect(st.Hwnd, nullptr, FALSE);
                     }
                     else
                     {
-                        std::wstring outLog, err;
-                        bool loaded = LoadDriverInf(fileBuf, outLog);
-                        st.StatusNotice = loaded ? L"Driver loaded. Storage devices refreshed." : L"Driver could not be loaded cleanly.";
-                        st.StatusIsError = !loaded;
-                        st.Disks = QueryDisksAndPartitions(err);
-                        RebuildDriveRows(st);
+                        StartAsyncDiskWork(st, L"Loading storage driver and rescanning disks...", false, -1,
+                            [inf](std::wstring& outErr, std::wstring& okMsg)
+                            {
+                                std::wstring outLog;
+                                if (!LoadDriverInf(inf, outLog))
+                                {
+                                    outErr = L"Driver could not be loaded cleanly.";
+                                    return false;
+                                }
+                                okMsg = L"Driver loaded and storage devices refreshed.";
+                                return true;
+                            });
                     }
-                    InvalidateRect(st.Hwnd, nullptr, FALSE);
                 }
                 return;
             }
             if (ctl.Id == L"act_new" && st.SelectedDriveRow >= 0 && st.SelectedDriveRow < static_cast<int>(st.DriveRows.size()))
             {
-                const auto& r = st.DriveRows[st.SelectedDriveRow];
+                OpenNewPartitionBarForRow(st, st.DriveRows[st.SelectedDriveRow]);
+                InvalidateRect(st.Hwnd, nullptr, FALSE);
+                return;
+            }
+            if (ctl.Id == L"new_minus" || ctl.Id == L"new_plus" || ctl.Id == L"new_max")
+            {
+                double cur = wcstod(st.NewPartSizeInput.c_str(), nullptr);
+                if (ctl.Id == L"new_max") cur = st.NewPartDefaultGb;
+                else if (ctl.Id == L"new_minus") cur = std::max(16.0, cur - 5.0);
+                else if (ctl.Id == L"new_plus") cur = std::min(st.NewPartMaxUsableGb, cur + 5.0);
+                st.NewPartSizeInput = FormatSizeInput(cur);
+                InvalidateRect(st.Hwnd, nullptr, FALSE);
+                return;
+            }
+            if (ctl.Id == L"new_cancel")
+            {
+                st.ShowNewPartBar = false;
+                InvalidateRect(st.Hwnd, nullptr, FALSE);
+                return;
+            }
+            if (ctl.Id == L"new_create")
+            {
+                double gb = wcstod(st.NewPartSizeInput.c_str(), nullptr);
+                if (gb < 16.0 || gb > st.NewPartMaxUsableGb + 0.5)
+                {
+                    st.StatusNotice = L"Enter a partition size between 16.0 GB and " + FormatSizeInput(st.NewPartMaxUsableGb) + L" GB.";
+                    st.StatusIsError = true;
+                    st.ShowNewPartBar = false;
+                    InvalidateRect(st.Hwnd, nullptr, FALSE);
+                    return;
+                }
+                int diskNum = st.NewPartDiskNumber;
+                unsigned long long sizeMb = static_cast<unsigned long long>(std::llround(gb * 1024.0));
+                st.ShowNewPartBar = false;
+
                 if (st.PreviewMode)
                 {
-                    st.StatusNotice = L"Preview: partition creation is simulated on live boot only.";
+                    st.StatusNotice = L"Preview: ready to create " + FormatSizeInput(gb) + L" GB Windows + EFI + Recovery partitions on live boot.";
                     st.StatusIsError = false;
+                    InvalidateRect(st.Hwnd, nullptr, FALSE);
+                    return;
                 }
-                else
-                {
-                    std::wstring err;
-                    if (CreateNewPartition(r.DiskNumber, 0, err))
+
+                StartAsyncDiskWork(st, L"Creating EFI, Windows, and Recovery partitions...", true, diskNum,
+                    [diskNum, sizeMb](std::wstring& outErr, std::wstring& okMsg)
                     {
-                        st.Disks = QueryDisksAndPartitions(err);
-                        RebuildDriveRows(st);
-                        st.StatusNotice = L"Partition created.";
-                        st.StatusIsError = false;
-                    }
-                    else
-                    {
-                        st.StatusNotice = err;
-                        st.StatusIsError = true;
-                    }
-                }
-                InvalidateRect(st.Hwnd, nullptr, FALSE);
+                        if (!CreateNewPartition(diskNum, sizeMb, outErr)) return false;
+                        okMsg = L"Partitions created cleanly. Ready to install.";
+                        return true;
+                    });
                 return;
             }
             if (ctl.Id == L"act_format" || ctl.Id == L"act_delete" || ctl.Id == L"nav_install")
             {
                 if (st.SelectedDriveRow < 0 || st.SelectedDriveRow >= static_cast<int>(st.DriveRows.size())) return;
                 const auto& r = st.DriveRows[st.SelectedDriveRow];
+                st.ShowNewPartBar = false;
                 if (ctl.Id == L"act_format")
                 {
                     st.ConfirmAction = 2;
@@ -1002,39 +1479,33 @@ namespace pz::winpe
             if (ctl.Id == L"confirm_yes" && st.SelectedDriveRow >= 0 && st.SelectedDriveRow < static_cast<int>(st.DriveRows.size()))
             {
                 const auto r = st.DriveRows[st.SelectedDriveRow];
+                int act = st.ConfirmAction;
                 st.ShowConfirmBar = false;
-                if (st.ConfirmAction == 2 || st.ConfirmAction == 3)
+                if (act == 2 || act == 3)
                 {
                     if (st.PreviewMode)
                     {
-                        st.StatusNotice = L"Preview: disk changes are disabled outside WinPE.";
+                        st.StatusNotice = L"Preview: partition formatting and deletion run only inside WinPE.";
                         st.StatusIsError = false;
+                        InvalidateRect(st.Hwnd, nullptr, FALSE);
                     }
                     else
                     {
-                        std::wstring err;
-                        bool ok = (st.ConfirmAction == 2)
-                            ? FormatPartition(r.DiskNumber, r.PartitionNumber, err)
-                            : DeletePartition(r.DiskNumber, r.PartitionNumber, err);
-                        if (ok)
-                        {
-                            st.Disks = QueryDisksAndPartitions(err);
-                            RebuildDriveRows(st);
-                            st.StatusNotice = (st.ConfirmAction == 2) ? L"Partition formatted." : L"Partition deleted.";
-                            st.StatusIsError = false;
-                        }
-                        else
-                        {
-                            st.StatusNotice = err;
-                            st.StatusIsError = true;
-                        }
+                        StartAsyncDiskWork(st, act == 2 ? L"Formatting partition..." : L"Deleting partition...", false, r.DiskNumber,
+                            [r, act](std::wstring& outErr, std::wstring& okMsg)
+                            {
+                                bool ok = (act == 2)
+                                    ? FormatPartition(r.DiskNumber, r.PartitionNumber, outErr)
+                                    : DeletePartition(r.DiskNumber, r.PartitionNumber, outErr);
+                                if (ok) okMsg = (act == 2) ? L"Partition formatted." : L"Partition deleted.";
+                                return ok;
+                            });
                     }
-                    InvalidateRect(st.Hwnd, nullptr, FALSE);
                 }
-                else if (st.ConfirmAction == 1 || st.ConfirmAction == 4)
+                else if (act == 1 || act == 4)
                 {
                     InstallTarget t;
-                    t.WholeDiskCleanInstall = (st.ConfirmAction == 1);
+                    t.WholeDiskCleanInstall = (act == 1);
                     t.DiskNumber = r.DiskNumber;
                     t.PartitionNumber = r.PartitionNumber;
                     StartRealOrPreviewInstall(st, t);
@@ -1044,11 +1515,6 @@ namespace pz::winpe
             if (ctl.Id == L"err_cmd")
             {
                 LaunchCommandPrompt();
-                return;
-            }
-            if (ctl.Id == L"nav_restart")
-            {
-                RebootNow();
             }
         }
 
@@ -1154,11 +1620,47 @@ namespace pz::winpe
             }
             case WM_MOUSEWHEEL:
             {
-                if (!st || st->Step != ScreenStep::Drive) break;
+                if (!st) break;
                 short delta = GET_WHEEL_DELTA_WPARAM(wp);
-                st->DriveScrollY = std::clamp(st->DriveScrollY - (delta / 120.0f) * 38.0f * st->DpiScale, 0.0f, st->DriveMaxScrollY);
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
+                float stepPx = (delta / 120.0f) * 38.0f * st->DpiScale;
+                if (st->Step == ScreenStep::Edition)
+                {
+                    st->EditionScrollY = std::clamp(st->EditionScrollY - stepPx, 0.0f, st->EditionMaxScrollY);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                if (st->Step == ScreenStep::Drive)
+                {
+                    st->DriveScrollY = std::clamp(st->DriveScrollY - stepPx, 0.0f, st->DriveMaxScrollY);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                break;
+            }
+            case WM_CHAR:
+            {
+                if (!st || !st->ShowNewPartBar || st->BusyWorking) break;
+                wchar_t ch = static_cast<wchar_t>(wp);
+                if (ch == L'\r')
+                {
+                    HitControl createCtl{ L"new_create" };
+                    HandleClick(*st, createCtl);
+                    return 0;
+                }
+                if (ch == L'\b')
+                {
+                    if (!st->NewPartSizeInput.empty()) st->NewPartSizeInput.pop_back();
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                if ((ch >= L'0' && ch <= L'9') || ch == L'.')
+                {
+                    if (ch == L'.' && st->NewPartSizeInput.find(L'.') != std::wstring::npos) return 0;
+                    if (st->NewPartSizeInput.size() < 7) st->NewPartSizeInput.push_back(ch);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    return 0;
+                }
+                break;
             }
             case WM_KEYDOWN:
             {
@@ -1173,26 +1675,31 @@ namespace pz::winpe
                     PostQuitMessage(0);
                     return 0;
                 }
-                // Keyboard Up/Down list navigation — zero animation per design rules
                 if (wp == VK_UP || wp == VK_DOWN)
                 {
                     int delta = (wp == VK_DOWN) ? 1 : -1;
                     if (st->Step == ScreenStep::Edition && !st->Editions.empty())
                     {
                         st->SelectedEditionIdx = std::clamp(st->SelectedEditionIdx + delta, 0, static_cast<int>(st->Editions.size()) - 1);
+                        float rowStride = 60.0f * st->DpiScale;
+                        float viewH = 266.0f * st->DpiScale;
+                        float top = st->SelectedEditionIdx * rowStride;
+                        if (top < st->EditionScrollY) st->EditionScrollY = top;
+                        else if (top + rowStride > st->EditionScrollY + viewH) st->EditionScrollY = top + rowStride - viewH;
                         InvalidateRect(hwnd, nullptr, FALSE);
                     }
                     else if (st->Step == ScreenStep::Drive && !st->DriveRows.empty())
                     {
                         st->SelectedDriveRow = std::clamp(st->SelectedDriveRow + delta, 0, static_cast<int>(st->DriveRows.size()) - 1);
                         st->ShowConfirmBar = false;
+                        st->ShowNewPartBar = false;
                         InvalidateRect(hwnd, nullptr, FALSE);
                     }
                     return 0;
                 }
-                if (wp == VK_RETURN)
+                if (wp == VK_RETURN && !st->ShowNewPartBar)
                 {
-                    if (st->Step == ScreenStep::Edition && !st->Editions.empty())
+                    if (st->Step == ScreenStep::Edition && !st->Editions.empty() && !st->BusyWorking)
                     {
                         GoToStep(*st, ScreenStep::Drive);
                         return 0;
@@ -1242,8 +1749,7 @@ namespace pz::winpe
             case WM_APP + 10:
             {
                 if (!st) break;
-                bool ok = (wp == 1);
-                if (ok)
+                if (wp == 1)
                 {
                     st->RebootCountdownSec = 8;
                     st->RebootTickStart = GetTickCount();
@@ -1254,6 +1760,28 @@ namespace pz::winpe
                     KillTimer(hwnd, 2);
                     InvalidateRect(hwnd, nullptr, FALSE);
                 }
+                return 0;
+            }
+            case WM_APP + 11:
+            {
+                if (!st) break;
+                std::lock_guard<std::mutex> lk(st->AsyncMutex);
+                st->BusyWorking = false;
+                st->StatusNotice = st->AsyncNotice;
+                st->StatusIsError = !st->AsyncSuccess;
+                if (st->AsyncReloadEditions)
+                {
+                    st->MediaRoot = st->AsyncMediaRoot;
+                    st->ImagePath = st->AsyncImagePath;
+                    st->Editions = st->AsyncEditions;
+                    SelectDefaultEditionAndScroll(*st, st->AsyncPreferredIndex);
+                }
+                if (st->AsyncReloadDisks)
+                {
+                    st->Disks = st->AsyncDisks;
+                    RebuildDriveRows(*st, st->AsyncSelectFirstPrimaryOnDisk ? st->AsyncTargetDisk : -1);
+                }
+                InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
             }
             case WM_DESTROY:
@@ -1282,12 +1810,24 @@ namespace pz::winpe
         ReleaseDC(nullptr, screenDc);
         state.DpiScale = std::max(1.0f, dpi / 96.0f);
 
-        state.ArtGlobe = LoadArtBitmap(L"art-globe.png");
-        state.ArtDrive = LoadArtBitmap(L"art-drive.png");
-        state.ArtAccount = LoadArtBitmap(L"art-account.png");
-        RefreshStorageAndMedia(state);
+        InitTypography(state);
+        int artPx = static_cast<int>(std::round(276.0f * state.DpiScale));
+        state.ArtGlobeScaled = LoadAndPrescaleArt(L"art-globe.png", artPx);
+        state.ArtDriveScaled = LoadAndPrescaleArt(L"art-drive.png", artPx);
+        state.ArtAccountScaled = LoadAndPrescaleArt(L"art-account.png", artPx);
 
-        if (initialStep >= 0 && initialStep <= 3)
+        RefreshStorageAndMediaSync(state);
+
+        if (initialStep == 11)
+        {
+            state.Step = ScreenStep::Drive;
+            if (state.DriveRows.size() > 3)
+            {
+                state.SelectedDriveRow = 3;
+                OpenNewPartitionBarForRow(state, state.DriveRows[3]);
+            }
+        }
+        else if (initialStep >= 0 && initialStep <= 3)
         {
             state.Step = static_cast<ScreenStep>(initialStep);
             if (state.Step == ScreenStep::Installing)
@@ -1335,6 +1875,8 @@ namespace pz::winpe
             DispatchMessageW(&msg);
         }
 
+        delete state.SemiFamily;
+        delete state.RegFamily;
         Gdiplus::GdiplusShutdown(gdiplusToken);
         CoUninitialize();
         return 0;

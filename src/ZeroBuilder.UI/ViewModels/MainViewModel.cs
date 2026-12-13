@@ -66,6 +66,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _enableClipboardHistory = true;
     private bool _enableStorageSenseDaily = true;
     private bool _bypassHardwareRequirements;
+    private bool _trimOtherEditions;
     private ServicingExecutionReport? _lastServicingReport;
     private string _lastServicingSummary = string.Empty;
     private DependencyCheckResult _dependencyCheck = new(true, []);
@@ -865,6 +866,12 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    public bool TrimOtherEditions
+    {
+        get => _trimOtherEditions;
+        set => SetProperty(ref _trimOtherEditions, value);
+    }
+
     public string LocalAccountUsername
     {
         get => _localAccountUsername;
@@ -925,7 +932,8 @@ public sealed class MainViewModel : ObservableObject
         ComputerName: string.IsNullOrWhiteSpace(ComputerName) ? "ProjectZero" : ComputerName.Trim(),
         EnableClipboardHistory: EnableClipboardHistory,
         EnableStorageSenseDaily: EnableStorageSenseDaily,
-        BypassHardwareRequirements: BypassHardwareRequirements);
+        BypassHardwareRequirements: BypassHardwareRequirements,
+        TrimOtherEditions: TrimOtherEditions);
 
     public DependencyCheckResult DependencyCheck
     {

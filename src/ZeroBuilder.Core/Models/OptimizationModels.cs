@@ -79,7 +79,8 @@ public sealed record StyleAndOobeSettings(
     string ComputerName = "ProjectZero",
     bool EnableClipboardHistory = true,
     bool EnableStorageSenseDaily = true,
-    bool BypassHardwareRequirements = false);
+    bool BypassHardwareRequirements = false,
+    bool TrimOtherEditions = false);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum DependencyIssueSeverity

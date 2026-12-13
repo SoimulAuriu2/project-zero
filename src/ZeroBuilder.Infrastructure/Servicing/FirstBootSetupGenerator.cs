@@ -17,7 +17,8 @@ public static class FirstBootSetupGenerator
         WallpaperChoice wallpaperChoice,
         string? wallpaperFileName,
         StyleAndOobeSettings? style,
-        bool hasCustomIcons)
+        bool hasCustomIcons,
+        int? preferredEditionIndex = null)
     {
         ArgumentNullException.ThrowIfNull(evaluated);
         var effectiveStyle = style ?? new StyleAndOobeSettings();
@@ -63,6 +64,7 @@ public static class FirstBootSetupGenerator
 
         var payload = new
         {
+            PreferredEditionIndex = preferredEditionIndex ?? 0,
             DefaultPcName = defaultPcName,
             DefaultAccountName = defaultAccName,
             WallpaperPath = wallpaperWinPath,
@@ -83,7 +85,8 @@ public static class FirstBootSetupGenerator
         WallpaperChoice wallpaperChoice,
         string? wallpaperFileName,
         StyleAndOobeSettings? style,
-        bool hasCustomIcons)
+        bool hasCustomIcons,
+        int? preferredEditionIndex = null)
     {
         ArgumentNullException.ThrowIfNull(evaluated);
         var effectiveStyle = style ?? new StyleAndOobeSettings();

@@ -267,6 +267,12 @@ function Merge-FsiOverlay($fsiDir, [string]$localDir) {{
             $existing = $fsiDir.Item($name)
             if ($null -ne $existing) {{ $fsiDir.Remove($name) }}
         }} catch {{}}
+        if ($name -ieq 'install.wim') {{
+            try {{
+                $esd = $fsiDir.Item('install.esd')
+                if ($null -ne $esd) {{ $fsiDir.Remove('install.esd') }}
+            }} catch {{}}
+        }}
         $st = New-Object -ComObject ADODB.Stream
         $st.Type = 1
         $st.Open()

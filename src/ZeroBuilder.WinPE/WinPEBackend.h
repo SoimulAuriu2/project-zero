@@ -72,6 +72,7 @@ namespace pz::winpe
     bool IsUefiFirmware();
 
     std::wstring FindInstallMediaRoot(std::wstring& outImagePath);
+    int FindPreferredEditionIndex(const std::wstring& mediaRoot);
     std::vector<WimEdition> QueryWimEditions(const std::wstring& imagePath, std::wstring& outError);
     std::vector<DiskEntry> QueryDisksAndPartitions(std::wstring& outError);
 

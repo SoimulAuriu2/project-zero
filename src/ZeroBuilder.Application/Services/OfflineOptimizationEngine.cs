@@ -580,7 +580,9 @@ public sealed class OfflineOptimizationEngine
                     wallpaperChoice,
                     null,
                     effectiveStyle,
-                    hasCustomIcons);
+                    hasCustomIcons,
+                    preferredEditionIndex: 1);
+                await File.WriteAllTextAsync(Path.Combine(stageSources, "pz-edition.txt"), "1", Encoding.ASCII, ct).ConfigureAwait(false);
 
                 var stageBootWim = Path.Combine(stageSources, "boot.wim");
                 await TryInjectBootWimAsync(stageBootWim, stageBootWim, workDirectory, warnings, status, ct).ConfigureAwait(false);
@@ -772,8 +774,14 @@ public sealed class OfflineOptimizationEngine
                 evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons);
             await File.WriteAllTextAsync(Path.Combine(scriptsDir, "ProjectZero-Specialize.ps1"), specializeScript, Encoding.UTF8, ct).ConfigureAwait(false);
 
+            bool willTrimEditions = effectiveStyle.TrimOtherEditions && iso.Editions.Count > 1;
+            int winPePreferredIdx = willTrimEditions ? 1 : edition.Index;
             StageFirstBootSetupAssets(
-                oemWindowsDir, evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons);
+                oemWindowsDir, evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons, winPePreferredIdx);
+
+            var overlaySourcesDir = Path.Combine(overlayDir, "sources");
+            Directory.CreateDirectory(overlaySourcesDir);
+            await File.WriteAllTextAsync(Path.Combine(overlaySourcesDir, "pz-edition.txt"), winPePreferredIdx.ToString(), Encoding.ASCII, ct).ConfigureAwait(false);
 
             var autounattendXml = UnattendGenerator.GenerateAutounattendXml(effectiveStyle, includeSpecializeSetupScript: true);
             await File.WriteAllTextAsync(Path.Combine(overlayDir, "autounattend.xml"), autounattendXml, Encoding.UTF8, ct).ConfigureAwait(false);
@@ -789,6 +797,37 @@ public sealed class OfflineOptimizationEngine
             progress?.Report(30);
             await using (var lease = await _isoMounter.MountReadOnlyAsync(iso.IsoPath, ct).ConfigureAwait(false))
             {
+                if (willTrimEditions && !string.IsNullOrWhiteSpace(iso.ImageRelativePath))
+                {
+                    var srcImgPath = Path.Combine(lease.RootPath, iso.ImageRelativePath);
+                    var workRoot = Path.GetPathRoot(Path.GetFullPath(workDirectory));
+                    var workFreeGb = !string.IsNullOrWhiteSpace(workRoot)
+                        ? new DriveInfo(workRoot).AvailableFreeSpace / (1024d * 1024d * 1024d)
+                        : 20.0;
+
+                    if (!File.Exists(srcImgPath))
+                    {
+                        warnings.Add($"Could not locate '{iso.ImageRelativePath}' to trim editions.");
+                    }
+                    else if (workFreeGb < 9.5)
+                    {
+                        warnings.Add($"Skipped trimming extra editions ({workFreeGb:N1} GB free in work directory; 9.5 GB needed).");
+                    }
+                    else
+                    {
+                        status?.Report($"Exporting single edition '{edition.Name}' (removing other editions)...");
+                        progress?.Report(32);
+                        var trimmedWim = Path.Combine(overlaySourcesDir, "install.wim");
+                        var exportRes = await _dismRunner.ExportEsdToWimAsync(srcImgPath, edition.Index, trimmedWim, ct).ConfigureAwait(false);
+                        if (!exportRes.Succeeded && File.Exists(trimmedWim))
+                        {
+                            try { File.Delete(trimmedWim); } catch { }
+                            warnings.Add($"Could not export single-edition WIM (DISM exit {exportRes.ExitCode}); keeping all editions.");
+                            await File.WriteAllTextAsync(Path.Combine(overlaySourcesDir, "pz-edition.txt"), edition.Index.ToString(), Encoding.ASCII, ct).ConfigureAwait(false);
+                        }
+                    }
+                }
+
                 var sourceBootWim = Path.Combine(lease.RootPath, "sources", "boot.wim");
                 var overlayBootWim = Path.Combine(overlayDir, "sources", "boot.wim");
                 progress?.Report(36);
@@ -972,13 +1011,14 @@ public sealed class OfflineOptimizationEngine
         WallpaperChoice wallpaperChoice,
         string? stagedWallpaperName,
         StyleAndOobeSettings effectiveStyle,
-        bool hasCustomIcons)
+        bool hasCustomIcons,
+        int? preferredEditionIndex = null)
     {
         var oobeDir = Path.Combine(oemWindowsDir, "Setup", "ProjectZero");
         Directory.CreateDirectory(oobeDir);
 
         var planJson = FirstBootSetupGenerator.GenerateSetupPlanJson(
-            evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons);
+            evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons, preferredEditionIndex);
         File.WriteAllText(Path.Combine(oobeDir, "setup-plan.json"), planJson, new UTF8Encoding(false));
 
         var assetsSetupDir = BootWimServicer.ResolveAssetsSetupDirectory(_paths.AppRoot);

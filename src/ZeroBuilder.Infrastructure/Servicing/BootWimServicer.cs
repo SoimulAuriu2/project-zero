@@ -91,6 +91,17 @@ public sealed class BootWimServicer
                 }
             }
 
+            // Copy upright Segoe UI fonts so WinPE never falls back to Segoe UI Italic
+            var hostFontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            foreach (var fontFile in new[] { "segoeui.ttf", "seguisb.ttf" })
+            {
+                var fontSrc = Path.Combine(hostFontsDir, fontFile);
+                if (File.Exists(fontSrc))
+                {
+                    File.Copy(fontSrc, Path.Combine(pzDir, fontFile), overwrite: true);
+                }
+            }
+
             var winpeshlPath = Path.Combine(mountDir, "Windows", "System32", "winpeshl.ini");
             await File.WriteAllTextAsync(winpeshlPath, BuildWinpeshlIniContent(), new UTF8Encoding(false), ct).ConfigureAwait(false);
 

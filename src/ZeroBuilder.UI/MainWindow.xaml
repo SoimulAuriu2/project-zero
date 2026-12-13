@@ -981,7 +981,7 @@
                                         </Border>
                                     </Grid>
                                     <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,0,0,12" />
-                                    <Grid>
+                                    <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -992,6 +992,19 @@
                                                        Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding BypassHardwareRequirements}" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,0,0,12" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                            <TextBlock Text="Keep only selected edition in ISO" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                            <TextBlock Text="Removes all other Windows editions so boot setup starts cleanly on your chosen edition and keeps the ISO smaller."
+                                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding TrimOtherEditions}" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
