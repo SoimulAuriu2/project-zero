@@ -102,6 +102,7 @@ public sealed class IsoMounter
         var buffer = new byte[1024 * 1024];
         long totalRead = 0;
         long totalLength = stream.Length;
+        int lastPct = -1;
 
         int read;
         while ((read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false)) > 0)
@@ -110,7 +111,12 @@ public sealed class IsoMounter
             totalRead += read;
             if (totalLength > 0)
             {
-                progress?.Report((double)totalRead / totalLength * 100d);
+                int pct = (int)Math.Min(100L, totalRead * 100L / totalLength);
+                if (pct != lastPct)
+                {
+                    lastPct = pct;
+                    progress?.Report(pct);
+                }
             }
         }
 

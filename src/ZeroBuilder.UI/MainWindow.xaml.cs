@@ -47,6 +47,16 @@ public partial class MainWindow : Window
         {
             MotionHelper.AnimateSubtleSettle(ModInspectorCard);
         }
+        else if (e.PropertyName is nameof(MainViewModel.IsBusy)
+              or nameof(MainViewModel.IsoSummary)
+              or nameof(MainViewModel.HasEditions))
+        {
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () =>
+            {
+                RootFrame?.InvalidateVisual();
+                InvalidateVisual();
+            });
+        }
     }
 
     private void AnimateActiveView(int index)

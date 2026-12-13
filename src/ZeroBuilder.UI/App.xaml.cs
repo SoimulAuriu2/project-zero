@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using ZeroBuilder.Application.Services;
 using ZeroBuilder.Infrastructure.Catalog;
 using ZeroBuilder.Infrastructure.Logging;
@@ -15,6 +17,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         base.OnStartup(e);
 
         var paths = new PortablePathResolver();

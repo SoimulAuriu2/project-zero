@@ -34,6 +34,11 @@ public static class MotionHelper
         var translateAnim = new DoubleAnimation(offsetY, 0, duration) { EasingFunction = EaseOut };
         Timeline.SetDesiredFrameRate(opacityAnim, 60);
         Timeline.SetDesiredFrameRate(translateAnim, 60);
+        opacityAnim.Completed += (_, _) =>
+        {
+            target.BeginAnimation(UIElement.OpacityProperty, null);
+            target.Opacity = 1;
+        };
 
         target.BeginAnimation(UIElement.OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
         transform.BeginAnimation(TranslateTransform.YProperty, translateAnim, HandoffBehavior.SnapshotAndReplace);
