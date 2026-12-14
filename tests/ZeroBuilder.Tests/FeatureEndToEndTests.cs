@@ -163,7 +163,7 @@ public sealed class FeatureEndToEndTests : IDisposable
             Assert.Equal(1, bytes[2]); // ICO type
             Assert.Equal(0, bytes[3]);
             ushort count = BitConverter.ToUInt16(bytes, 4);
-            Assert.Equal((ushort)5, count); // 16, 32, 48, 64, 256
+            Assert.Equal((ushort)7, count); // 16, 24, 32, 48, 64, 128, 256
         }
     }
 

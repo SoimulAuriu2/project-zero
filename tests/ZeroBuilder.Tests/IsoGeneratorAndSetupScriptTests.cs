@@ -86,6 +86,12 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
             evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", style, hasCustomIcons: true);
 
         Assert.Contains("$protected = @('Microsoft.WindowsStore', 'Microsoft.SecHealthUI'", oobeScript);
+        Assert.Contains("Microsoft.ScreenSketch", oobeScript);
+        Assert.Contains("Microsoft.WindowsCalculator", oobeScript);
+        Assert.Contains("DelayedDesktopSwitchTimeout", script);
+        Assert.Contains("StartupDelayInMSec", script);
+        Assert.Contains("MenuShowDelay", script);
+        Assert.Contains("dark.theme", script);
         Assert.Contains("settings.ico,0", script);
         Assert.Contains("[Microsoft.Win32.Registry]::SetValue", script);
         Assert.Contains("DisableWindowsSpotlightFeatures", script);
@@ -187,5 +193,30 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("\"ApplyCustomStyle\": true", json);
         Assert.Contains("\"IsLightTheme\": false", json);
         Assert.Contains("Microsoft.OneDriveSync", json);
+    }
+
+    [Fact]
+    public void SetupExecutor_GuaranteesUserSwitchSystemCleanupAndScreenSketchProtection()
+    {
+        var resolver = new PortablePathResolver();
+        var setupExecutorPath = Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Setup", "SetupExecutor.cs");
+        Assert.True(File.Exists(setupExecutorPath), $"Expected SetupExecutor.cs at {setupExecutorPath}");
+        var src = File.ReadAllText(setupExecutorPath);
+
+        Assert.Contains("\"Microsoft.ScreenSketch\"", src);
+        Assert.Contains("\"Microsoft.WindowsCalculator\"", src);
+        Assert.Contains("\"Microsoft.WindowsTerminal\"", src);
+        Assert.Contains("reg delete $wl /v AutoLogonSID /f", src);
+        Assert.Contains("DevicePasswordLessBuildVersion", src);
+        Assert.Contains("Disable-LocalUser -Name $tempUser", src);
+        Assert.Contains("schtasks.exe /create /tn \\\"ProjectZeroCleanup\\\"", src);
+        Assert.Contains("ms-screenclip", src);
+        Assert.Contains("SHChangeNotify", src);
+        Assert.Contains("SendMessageTimeout", src);
+
+        var finishIdx = src.IndexOf("private static string BuildFinishFirstLogonScript", StringComparison.Ordinal);
+        Assert.True(finishIdx > 0);
+        var finishMethod = src.Substring(finishIdx);
+        Assert.DoesNotContain("Stop-Process -Name explorer", finishMethod);
     }
 }

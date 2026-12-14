@@ -404,7 +404,7 @@ public static class FirstBootSetupGenerator
         sb.AppendLine("            $sync.Pct = 100; $sync.Detail = 'Preview simulation completed (no system files touched).'; $sync.Done = $true; return");
         sb.AppendLine("        }");
         sb.AppendLine("        PZLog 'FirstBootSetup started.'");
-        sb.AppendLine("        $protected = @('Microsoft.WindowsStore', 'Microsoft.SecHealthUI', 'Microsoft.StorePurchaseApp', 'Microsoft.DesktopAppInstaller')");
+        sb.AppendLine("        $protected = @('Microsoft.WindowsStore', 'Microsoft.SecHealthUI', 'Microsoft.StorePurchaseApp', 'Microsoft.DesktopAppInstaller', 'Microsoft.ScreenSketch', 'Microsoft.WindowsCalculator', 'Microsoft.WindowsNotepad', 'Microsoft.Paint', 'Microsoft.WindowsTerminal', 'Microsoft.XboxGamingOverlay', 'Microsoft.XboxIdentityProvider', 'Microsoft.Xbox.TCUI', 'Microsoft.GamingApp', 'Microsoft.GamingServices')");
         sb.AppendLine("        if ($AppxPatterns.Count -gt 0) {");
         sb.AppendLine("            $sync.Msg = 'Scanning provisioned apps...'; $sync.Pct = 12");
         sb.AppendLine("            try {");

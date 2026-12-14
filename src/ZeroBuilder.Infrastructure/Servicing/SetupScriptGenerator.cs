@@ -58,6 +58,7 @@ public static class SetupScriptGenerator
         // Keep OOBE BypassNRO and fast first-logon flags active regardless of order
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE' 'BypassNRO' 1");
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'EnableFirstLogonAnimation' 0");
+        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'DelayedDesktopSwitchTimeout' 0");
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE' 'DisablePrivacyExperience' 1");
 
         var approved = evaluated
@@ -187,6 +188,8 @@ public static class SetupScriptGenerator
         sb.AppendLine("& C:\\Windows\\System32\\reg.exe load $defKey $defHive | Out-Null");
         sb.AppendLine("if ($LASTEXITCODE -eq 0) {");
         sb.AppendLine("    try {");
+        sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize\" 'StartupDelayInMSec' 0");
+        sb.AppendLine("        Set-RegString \"$defKey\\Control Panel\\Desktop\" 'MenuShowDelay' '150'");
 
         if (policyIds.Contains("cat-b-gaming-disable-gamedvr"))
         {
@@ -220,6 +223,11 @@ public static class SetupScriptGenerator
             var isLight = effectiveStyle.ThemeMode == ThemeModeChoice.Light ? 1 : 0;
             sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\" 'AppsUseLightTheme' {isLight}");
             sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\" 'SystemUsesLightTheme' {isLight}");
+            if (isLight == 0)
+            {
+                sb.AppendLine("        Set-RegString \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\" 'CurrentTheme' 'C:\\Windows\\Resources\\Themes\\dark.theme'");
+                sb.AppendLine("        Set-RegString \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\" 'InstallTheme' 'C:\\Windows\\Resources\\Themes\\dark.theme'");
+            }
 
             var alignVal = effectiveStyle.TaskbarAlignment == TaskbarAlignmentChoice.Left ? 0 : 1;
             sb.AppendLine("        $adv = \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\"");
@@ -286,6 +294,8 @@ public static class SetupScriptGenerator
         {
             sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\" 'AppsUseLightTheme' 0");
             sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\" 'SystemUsesLightTheme' 0");
+            sb.AppendLine("        Set-RegString \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\" 'CurrentTheme' 'C:\\Windows\\Resources\\Themes\\dark.theme'");
+            sb.AppendLine("        Set-RegString \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\" 'InstallTheme' 'C:\\Windows\\Resources\\Themes\\dark.theme'");
         }
 
         sb.AppendLine("    } finally {");

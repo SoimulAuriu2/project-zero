@@ -22,7 +22,17 @@ namespace ZeroBuilder.Setup
             "Microsoft.WindowsStore",
             "Microsoft.SecHealthUI",
             "Microsoft.StorePurchaseApp",
-            "Microsoft.DesktopAppInstaller"
+            "Microsoft.DesktopAppInstaller",
+            "Microsoft.ScreenSketch",
+            "Microsoft.WindowsCalculator",
+            "Microsoft.WindowsNotepad",
+            "Microsoft.Paint",
+            "Microsoft.WindowsTerminal",
+            "Microsoft.XboxGamingOverlay",
+            "Microsoft.XboxIdentityProvider",
+            "Microsoft.Xbox.TCUI",
+            "Microsoft.GamingApp",
+            "Microsoft.GamingServices"
         };
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
@@ -208,7 +218,8 @@ namespace ZeroBuilder.Setup
         private static void ApplyRemainingAppxAndFeatures(SetupPlan plan, Action<string> log)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("$protected = @('Microsoft.WindowsStore','Microsoft.SecHealthUI','Microsoft.StorePurchaseApp','Microsoft.DesktopAppInstaller')");
+            string protectedArray = string.Join(",", ProtectedAppx.Select(p => $"'{EscapePs(p)}'"));
+            sb.AppendLine($"$protected = @({protectedArray})");
 
             if (plan.AppxPatterns != null && plan.AppxPatterns.Count > 0)
             {
@@ -355,11 +366,18 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 {
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($ss, '{name}', {ssVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                 }
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize', 'StartupDelayInMSec', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'MenuShowDelay', '150', [Microsoft.Win32.RegistryValueKind]::String)");
                 if (plan.ApplyCustomStyle)
                 {
                     int lightVal = plan.IsLightTheme ? 1 : 0;
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'AppsUseLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'SystemUsesLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    if (!plan.IsLightTheme)
+                    {
+                        sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes', 'CurrentTheme', 'C:\\Windows\\Resources\\Themes\\dark.theme', [Microsoft.Win32.RegistryValueKind]::String)");
+                        sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes', 'InstallTheme', 'C:\\Windows\\Resources\\Themes\\dark.theme', [Microsoft.Win32.RegistryValueKind]::String)");
+                    }
                     sb.AppendLine("  $adv = 'HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced'");
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarAl', {(plan.TaskbarLeft ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'ShowTaskViewButton', {(plan.HideTaskViewButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
@@ -470,7 +488,10 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 && !cleanUser.Equals(currentUser, StringComparison.OrdinalIgnoreCase))
             {
                 createdRealAccount = true;
+                string targetDomain = !string.IsNullOrWhiteSpace(cleanPc) ? cleanPc : Environment.MachineName;
                 sb.AppendLine($"$targetUser = '{EscapePs(cleanUser)}'");
+                sb.AppendLine($"$targetDomain = '{EscapePs(targetDomain)}'");
+                sb.AppendLine($"$tempUser = '{EscapePs(currentUser)}'");
                 sb.AppendLine("$existing = Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue");
                 sb.AppendLine("if (-not $existing) {");
                 if (!string.IsNullOrEmpty(password))
@@ -488,9 +509,13 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine("$wl = 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'");
                 sb.AppendLine("reg add $wl /v Shell /t REG_SZ /d 'explorer.exe' /f 2>&1 | Out-Null");
                 sb.AppendLine("reg add $wl /v AutoRestartShell /t REG_DWORD /d 1 /f 2>&1 | Out-Null");
+                sb.AppendLine("reg delete $wl /v AutoLogonSID /f 2>&1 | Out-Null");
                 sb.AppendLine("reg add $wl /v DefaultUserName /t REG_SZ /d $targetUser /f 2>&1 | Out-Null");
+                sb.AppendLine("reg add $wl /v DefaultDomainName /t REG_SZ /d $targetDomain /f 2>&1 | Out-Null");
+                sb.AppendLine("reg add $wl /v LastUsedUsername /t REG_SZ /d $targetUser /f 2>&1 | Out-Null");
                 if (string.IsNullOrEmpty(password))
                 {
+                    sb.AppendLine("reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\PasswordLess\\Device' /v DevicePasswordLessBuildVersion /t REG_DWORD /d 0 /f 2>&1 | Out-Null");
                     sb.AppendLine("reg add $wl /v AutoAdminLogon /t REG_SZ /d '1' /f 2>&1 | Out-Null");
                     sb.AppendLine("reg add $wl /v AutoLogonCount /t REG_DWORD /d 1 /f 2>&1 | Out-Null");
                     sb.AppendLine("reg add $wl /v DefaultPassword /t REG_SZ /d '' /f 2>&1 | Out-Null");
@@ -498,18 +523,24 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 else
                 {
                     sb.AppendLine("reg add $wl /v AutoAdminLogon /t REG_SZ /d '0' /f 2>&1 | Out-Null");
+                    sb.AppendLine("reg delete $wl /v AutoLogonCount /f 2>&1 | Out-Null");
                     sb.AppendLine("reg delete $wl /v DefaultPassword /f 2>&1 | Out-Null");
                 }
+                sb.AppendLine("Disable-LocalUser -Name $tempUser -ErrorAction SilentlyContinue");
 
-                // Stage RunOnce script that applies theme/wallpaper/icons directly inside the real user's session
-                // and removes the temporary ProjectZeroSetup account + profile folder cleanly.
+                // Stage RunOnce script that applies HKCU theme/wallpaper/icons/screenclip directly inside the real user's session
+                // without killing explorer.exe (zero black screen) AND a SYSTEM ONSTART task to remove the temp setup account cleanly.
                 string cleanupPath = @"C:\Windows\Setup\ProjectZero\FinishFirstLogon.ps1";
-                var firstLogonPs = BuildFinishFirstLogonScript(plan, useClassicMenu, currentUser);
+                string systemCleanupPath = @"C:\Windows\Setup\ProjectZero\RemoveTempSetup.ps1";
+                var firstLogonPs = BuildFinishFirstLogonScript(plan, useClassicMenu);
+                var systemCleanupPs = BuildSystemCleanupScript(currentUser);
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(cleanupPath)!);
                     File.WriteAllText(cleanupPath, firstLogonPs, new UTF8Encoding(true));
+                    File.WriteAllText(systemCleanupPath, systemCleanupPs, new UTF8Encoding(true));
                     sb.AppendLine($"reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce' /v ProjectZeroCleanup /t REG_SZ /d 'powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File \"{cleanupPath}\"' /f 2>&1 | Out-Null");
+                    sb.AppendLine($"schtasks.exe /create /tn \"ProjectZeroCleanup\" /tr \"powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File \\\"{systemCleanupPath}\\\"\" /sc ONSTART /ru SYSTEM /rl HIGHEST /f 2>&1 | Out-Null");
                 }
                 catch (Exception ex)
                 {
@@ -544,10 +575,34 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             return createdRealAccount || renamedPc;
         }
 
-        private static string BuildFinishFirstLogonScript(SetupPlan plan, bool useClassicMenu, string tempAccountName)
+        private static string BuildSystemCleanupScript(string tempAccountName)
         {
             var sb = new StringBuilder();
             sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue'");
+            sb.AppendLine($"$temp = '{EscapePs(tempAccountName)}'");
+            sb.AppendLine("Disable-LocalUser -Name $temp -ErrorAction SilentlyContinue");
+            sb.AppendLine("Remove-LocalUser -Name $temp -ErrorAction SilentlyContinue");
+            sb.AppendLine("$profRoot = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList'");
+            sb.AppendLine("Get-ChildItem -Path $profRoot -ErrorAction SilentlyContinue | ForEach-Object {");
+            sb.AppendLine("    $p = (Get-ItemProperty -LiteralPath $_.PSPath -Name ProfileImagePath -ErrorAction SilentlyContinue).ProfileImagePath");
+            sb.AppendLine("    if ($p -and $p.TrimEnd('\\') -like \"*\\$temp\") {");
+            sb.AppendLine("        Remove-Item -LiteralPath $_.PSPath -Recurse -Force -ErrorAction SilentlyContinue");
+            sb.AppendLine("    }");
+            sb.AppendLine("}");
+            sb.AppendLine("$userDir = Join-Path $env:SystemDrive \"Users\\$temp\"");
+            sb.AppendLine("if (Test-Path $userDir) { Remove-Item -LiteralPath $userDir -Recurse -Force -ErrorAction SilentlyContinue }");
+            sb.AppendLine("schtasks.exe /delete /tn \"ProjectZeroCleanup\" /f 2>&1 | Out-Null");
+            sb.AppendLine("Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue");
+            return sb.ToString();
+        }
+
+        private static string BuildFinishFirstLogonScript(SetupPlan plan, bool useClassicMenu)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue'");
+            sb.AppendLine("if (-not ('PZShellRefresh' -as [type])) {");
+            sb.AppendLine("  Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class PZShellRefresh { [DllImport(\"user32.dll\", CharSet=CharSet.Auto)] public static extern int SystemParametersInfo(int a, int b, string c, int d); [DllImport(\"user32.dll\", CharSet=CharSet.Auto, SetLastError=true)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult); [DllImport(\"shell32.dll\")] public static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2); }'");
+            sb.AppendLine("}");
             if (plan.ApplyCustomStyle)
             {
                 int lightVal = plan.IsLightTheme ? 1 : 0;
@@ -565,10 +620,9 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 {
                     sb.AppendLine($"$wp = '{EscapePs(plan.WallpaperPath)}'");
                     sb.AppendLine("if (Test-Path $wp) {");
-                    sb.AppendLine("  Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class PZW2 { [DllImport(\"user32.dll\", CharSet=CharSet.Auto)] public static extern int SystemParametersInfo(int a, int b, string c, int d); }'");
                     sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Control Panel\\Desktop', 'WallpaperStyle', '10', [Microsoft.Win32.RegistryValueKind]::String)");
                     sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Control Panel\\Desktop', 'TileWallpaper', '0', [Microsoft.Win32.RegistryValueKind]::String)");
-                    sb.AppendLine("  [void][PZW2]::SystemParametersInfo(20, 0, $wp, 3)");
+                    sb.AppendLine("  [void][PZShellRefresh]::SystemParametersInfo(20, 0, $wp, 3)");
                     sb.AppendLine("}");
                 }
                 if (plan.ApplyCarbonIcons)
@@ -593,12 +647,19 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32', '', '', [Microsoft.Win32.RegistryValueKind]::String)");
             }
 
+            sb.AppendLine("if (-not (Test-Path 'Registry::HKEY_CLASSES_ROOT\\ms-screenclip')) {");
+            sb.AppendLine("  $clipPkg = Get-AppxPackage -AllUsers Microsoft.ScreenSketch -ErrorAction SilentlyContinue | Select-Object -First 1");
+            sb.AppendLine("  if ($clipPkg -and $clipPkg.InstallLocation) {");
+            sb.AppendLine("    $manifest = Join-Path $clipPkg.InstallLocation 'AppXManifest.xml'");
+            sb.AppendLine("    if (Test-Path $manifest) { Add-AppxPackage -DisableDevelopmentMode -Register $manifest -ErrorAction SilentlyContinue }");
+            sb.AppendLine("  }");
+            sb.AppendLine("}");
             sb.AppendLine("reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v Shell /t REG_SZ /d 'explorer.exe' /f 2>&1 | Out-Null");
             sb.AppendLine("reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v AutoRestartShell /t REG_DWORD /d 1 /f 2>&1 | Out-Null");
+            sb.AppendLine("$res = [UIntPtr]::Zero");
+            sb.AppendLine("[void][PZShellRefresh]::SendMessageTimeout([IntPtr]0xFFFF, 0x001A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 3000, [ref]$res)");
+            sb.AppendLine("[void][PZShellRefresh]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)");
             sb.AppendLine("& C:\\Windows\\System32\\ie4uinit.exe -show | Out-Null");
-            sb.AppendLine("Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; Start-Process explorer.exe");
-            sb.AppendLine($"Remove-LocalUser -Name '{EscapePs(tempAccountName)}' -ErrorAction SilentlyContinue");
-            sb.AppendLine($"Remove-Item -LiteralPath (Join-Path $env:SystemDrive 'Users\\{EscapePs(tempAccountName)}') -Recurse -Force -ErrorAction SilentlyContinue");
             sb.AppendLine("Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue");
             return sb.ToString();
         }
