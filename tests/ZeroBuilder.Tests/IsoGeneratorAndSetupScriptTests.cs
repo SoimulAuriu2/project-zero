@@ -137,8 +137,8 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         var firstBootStyle = new StyleAndOobeSettings(AccountMode: AccountSetupMode.ProjectZeroFirstBootSetup);
         var xmlFirstBoot = UnattendGenerator.GenerateAutounattendXml(firstBootStyle, includeSpecializeSetupScript: true);
         Assert.Contains("ProjectZeroSetup", xmlFirstBoot);
-        Assert.Contains("systray.exe", xmlFirstBoot);
         Assert.Contains("<FirstLogonCommands>", xmlFirstBoot);
+        Assert.DoesNotContain("systray.exe", xmlFirstBoot);
         Assert.DoesNotContain("ZeroUser", xmlFirstBoot);
         Assert.DoesNotContain("ConsentPromptBehaviorAdmin", xmlFirstBoot);
 

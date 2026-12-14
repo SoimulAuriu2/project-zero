@@ -32,11 +32,27 @@ namespace ZeroBuilder.Setup
         {
             try
             {
-                Registry.SetValue(
-                    @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon",
-                    "Shell",
-                    "explorer.exe",
-                    RegistryValueKind.String);
+                const string wl = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon";
+                Registry.SetValue(wl, "Shell", "explorer.exe", RegistryValueKind.String);
+                Registry.SetValue(wl, "AutoRestartShell", 1, RegistryValueKind.DWord);
+            }
+            catch { }
+        }
+
+        public static void SuspendExplorerForSetup()
+        {
+            try
+            {
+                const string wl = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon";
+                Registry.SetValue(wl, "Shell", "explorer.exe", RegistryValueKind.String);
+                Registry.SetValue(wl, "AutoRestartShell", 0, RegistryValueKind.DWord);
+                foreach (var name in new[] { "explorer", "StartMenuExperienceHost" })
+                {
+                    foreach (var p in Process.GetProcessesByName(name))
+                    {
+                        try { p.Kill(); } catch { }
+                    }
+                }
             }
             catch { }
         }
@@ -471,6 +487,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine();
                 sb.AppendLine("$wl = 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'");
                 sb.AppendLine("reg add $wl /v Shell /t REG_SZ /d 'explorer.exe' /f 2>&1 | Out-Null");
+                sb.AppendLine("reg add $wl /v AutoRestartShell /t REG_DWORD /d 1 /f 2>&1 | Out-Null");
                 sb.AppendLine("reg add $wl /v DefaultUserName /t REG_SZ /d $targetUser /f 2>&1 | Out-Null");
                 if (string.IsNullOrEmpty(password))
                 {
@@ -576,6 +593,8 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32', '', '', [Microsoft.Win32.RegistryValueKind]::String)");
             }
 
+            sb.AppendLine("reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v Shell /t REG_SZ /d 'explorer.exe' /f 2>&1 | Out-Null");
+            sb.AppendLine("reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v AutoRestartShell /t REG_DWORD /d 1 /f 2>&1 | Out-Null");
             sb.AppendLine("& C:\\Windows\\System32\\ie4uinit.exe -show | Out-Null");
             sb.AppendLine("Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; Start-Process explorer.exe");
             sb.AppendLine($"Remove-LocalUser -Name '{EscapePs(tempAccountName)}' -ErrorAction SilentlyContinue");

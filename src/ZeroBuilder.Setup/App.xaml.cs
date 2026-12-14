@@ -64,9 +64,8 @@ namespace ZeroBuilder.Setup
                     return;
                 }
 
-                // Restore Winlogon Shell to explorer.exe immediately so even an abrupt
-                // reboot or crash during setup never leaves Windows without a desktop shell.
-                SetupExecutor.EnsureExplorerShellRestored();
+                // Suspend Explorer cleanly via AutoRestartShell=0 while elevated FirstLogonCommands setup runs
+                SetupExecutor.SuspendExplorerForSetup();
             }
 
             DispatcherUnhandledException += OnDispatcherUnhandledException;
@@ -76,6 +75,15 @@ namespace ZeroBuilder.Setup
             var win = new MainWindow(preview, initialStep, capturePath, previewWidth, previewHeight, walkthrough);
             MainWindow = win;
             win.Show();
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            if (!_previewMode)
+            {
+                SetupExecutor.EnsureExplorerShellRestored();
+            }
+            base.OnExit(e);
         }
 
         private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

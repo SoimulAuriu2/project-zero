@@ -77,7 +77,6 @@ public static class UnattendGenerator
 
             if (emitFirstBoot)
             {
-                var useFirstBootShell = effective.AccountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
                 var runSync = new XElement(UnattendNs + "RunSynchronous",
                     new XElement(UnattendNs + "RunSynchronousCommand",
                         new XAttribute(WcmNs + "action", "add"),
@@ -93,23 +92,12 @@ public static class UnattendGenerator
                         new XAttribute(WcmNs + "action", "add"),
                         new XElement(UnattendNs + "Order", "3"),
                         new XElement(UnattendNs + "Path", @"reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f"),
-                        new XElement(UnattendNs + "Description", "Disable stock OOBE privacy prompt")));
-
-                int order = 4;
-                if (useFirstBootShell)
-                {
-                    runSync.Add(new XElement(UnattendNs + "RunSynchronousCommand",
+                        new XElement(UnattendNs + "Description", "Disable stock OOBE privacy prompt")),
+                    new XElement(UnattendNs + "RunSynchronousCommand",
                         new XAttribute(WcmNs + "action", "add"),
-                        new XElement(UnattendNs + "Order", (order++).ToString()),
-                        new XElement(UnattendNs + "Path", @"reg add ""HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"" /v Shell /t REG_SZ /d ""C:\Windows\System32\systray.exe"" /f"),
-                        new XElement(UnattendNs + "Description", "Suppress Explorer desktop flash until FirstLogonCommands setup completes")));
-                }
-
-                runSync.Add(new XElement(UnattendNs + "RunSynchronousCommand",
-                    new XAttribute(WcmNs + "action", "add"),
-                    new XElement(UnattendNs + "Order", order.ToString()),
-                    new XElement(UnattendNs + "Path", @"powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\ProjectZero-Specialize.ps1"),
-                    new XElement(UnattendNs + "Description", "Apply PROJECT ZERO policies, defaults & icons")));
+                        new XElement(UnattendNs + "Order", "4"),
+                        new XElement(UnattendNs + "Path", @"powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\ProjectZero-Specialize.ps1"),
+                        new XElement(UnattendNs + "Description", "Apply PROJECT ZERO policies, defaults & icons")));
 
                 specPass.Add(new XElement(UnattendNs + "component",
                     new XAttribute("name", "Microsoft-Windows-Deployment"),
