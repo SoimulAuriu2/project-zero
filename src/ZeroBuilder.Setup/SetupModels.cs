@@ -10,10 +10,23 @@ namespace ZeroBuilder.Setup
         [DataMember] public string DefaultAccountName { get; set; } = "User";
         [DataMember] public string WallpaperPath { get; set; } = @"C:\Windows\Web\Wallpaper\ProjectZero\project-zero-default.png";
         [DataMember] public bool ApplyCarbonIcons { get; set; } = true;
+        [DataMember] public bool ApplyCustomStyle { get; set; } = true;
+        [DataMember] public bool IsLightTheme { get; set; }
+        [DataMember] public bool TaskbarLeft { get; set; }
+        [DataMember] public bool HideTaskbarSearch { get; set; }
+        [DataMember] public bool HideTaskViewButton { get; set; } = true;
+        [DataMember] public bool HideWidgetsButton { get; set; } = true;
+        [DataMember] public bool HideChatButton { get; set; } = true;
+        [DataMember] public bool ShowFileExtensions { get; set; } = true;
+        [DataMember] public bool ShowHiddenFiles { get; set; }
+        [DataMember] public bool OpenExplorerToThisPc { get; set; } = true;
+        [DataMember] public bool UseCompactExplorerView { get; set; }
+        [DataMember] public bool EnableTaskbarEndTask { get; set; } = true;
+        [DataMember] public string AccentColorHex { get; set; } = string.Empty;
         [DataMember] public bool EnableClipboardHistory { get; set; } = true;
         [DataMember] public bool EnableStorageSenseDaily { get; set; } = true;
         [DataMember] public bool UseClassicContextMenu { get; set; }
-        [DataMember] public bool RemoveOneDrive { get; set; }
+        [DataMember] public bool RemoveOneDrive { get; set; } = true;
         [DataMember] public List<string> AppxPatterns { get; set; } = new List<string>();
         [DataMember] public List<string> CapabilityPatterns { get; set; } = new List<string>();
         [DataMember] public List<string> FeatureNames { get; set; } = new List<string>();

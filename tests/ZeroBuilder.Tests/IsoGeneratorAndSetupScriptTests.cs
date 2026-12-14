@@ -88,6 +88,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("$protected = @('Microsoft.WindowsStore', 'Microsoft.SecHealthUI'", oobeScript);
         Assert.Contains("settings.ico,0", script);
         Assert.Contains("[Microsoft.Win32.Registry]::SetValue", script);
+        Assert.Contains("DisableWindowsSpotlightFeatures", script);
+        Assert.Contains("SubscribedContent-338387Enabled", script);
+        Assert.Contains("ConfigureStartPins", script);
         Assert.Contains("AllowGameDVR", script);
         Assert.Contains("DisableSearchBoxSuggestions", script);
         Assert.Contains("DODownloadMode", script);
@@ -131,6 +134,13 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.DoesNotContain("<LocalAccounts>", xmlOnline);
         Assert.DoesNotContain("<HideOnlineAccountScreens>", xmlOnline);
 
+        var firstBootStyle = new StyleAndOobeSettings(AccountMode: AccountSetupMode.ProjectZeroFirstBootSetup);
+        var xmlFirstBoot = UnattendGenerator.GenerateAutounattendXml(firstBootStyle, includeSpecializeSetupScript: true);
+        Assert.Contains("ProjectZeroSetup", xmlFirstBoot);
+        Assert.Contains("Winlogon", xmlFirstBoot);
+        Assert.DoesNotContain("ZeroUser", xmlFirstBoot);
+        Assert.DoesNotContain("<FirstLogonCommands>", xmlFirstBoot);
+
         var localStyle = new StyleAndOobeSettings(
             AccountMode: AccountSetupMode.PreconfiguredLocalAccount,
             LocalAccountUsername: "PlayerZero");
@@ -143,6 +153,7 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("EnableFirstLogonAnimation", xmlLocal);
         Assert.Contains("-WindowStyle Hidden", xmlLocal);
         Assert.Contains("<HideOnlineAccountScreens>true</HideOnlineAccountScreens>", xmlLocal);
+        Assert.Contains("<FirstLogonCommands>", xmlLocal);
         Assert.Contains("PlayerZero", xmlLocal);
     }
 
@@ -172,6 +183,8 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
             preferredEditionIndex: 1);
 
         Assert.Contains("\"RemoveOneDrive\": true", json);
+        Assert.Contains("\"ApplyCustomStyle\": true", json);
+        Assert.Contains("\"IsLightTheme\": false", json);
         Assert.Contains("Microsoft.OneDriveSync", json);
     }
 }

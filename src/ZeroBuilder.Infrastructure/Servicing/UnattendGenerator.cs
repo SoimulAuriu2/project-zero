@@ -77,6 +77,7 @@ public static class UnattendGenerator
 
             if (emitFirstBoot)
             {
+                var useFirstBootShell = effective.AccountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
                 var runSync = new XElement(UnattendNs + "RunSynchronous",
                     new XElement(UnattendNs + "RunSynchronousCommand",
                         new XAttribute(WcmNs + "action", "add"),
@@ -92,12 +93,23 @@ public static class UnattendGenerator
                         new XAttribute(WcmNs + "action", "add"),
                         new XElement(UnattendNs + "Order", "3"),
                         new XElement(UnattendNs + "Path", @"reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f"),
-                        new XElement(UnattendNs + "Description", "Disable stock OOBE privacy prompt")),
-                    new XElement(UnattendNs + "RunSynchronousCommand",
+                        new XElement(UnattendNs + "Description", "Disable stock OOBE privacy prompt")));
+
+                int order = 4;
+                if (useFirstBootShell)
+                {
+                    runSync.Add(new XElement(UnattendNs + "RunSynchronousCommand",
                         new XAttribute(WcmNs + "action", "add"),
-                        new XElement(UnattendNs + "Order", "4"),
-                        new XElement(UnattendNs + "Path", @"powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\ProjectZero-Specialize.ps1"),
-                        new XElement(UnattendNs + "Description", "Apply PROJECT ZERO policies, defaults & icons")));
+                        new XElement(UnattendNs + "Order", (order++).ToString()),
+                        new XElement(UnattendNs + "Path", @"reg add ""HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"" /v Shell /t REG_SZ /d ""C:\Windows\Setup\ProjectZero\ProjectZeroSetup.exe"" /f"),
+                        new XElement(UnattendNs + "Description", "Launch Project Zero setup shell cleanly before Explorer")));
+                }
+
+                runSync.Add(new XElement(UnattendNs + "RunSynchronousCommand",
+                    new XAttribute(WcmNs + "action", "add"),
+                    new XElement(UnattendNs + "Order", order.ToString()),
+                    new XElement(UnattendNs + "Path", @"powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\ProjectZero-Specialize.ps1"),
+                    new XElement(UnattendNs + "Description", "Apply PROJECT ZERO policies, defaults & icons")));
 
                 specPass.Add(new XElement(UnattendNs + "component",
                     new XAttribute("name", "Microsoft-Windows-Deployment"),
@@ -140,14 +152,17 @@ public static class UnattendGenerator
 
             if (wantsLocalOrFirstBoot)
             {
+                var isFirstBootSetup = effective.AccountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
                 var username = effective.AccountMode == AccountSetupMode.PreconfiguredLocalAccount
                     ? effective.LocalAccountUsername?.Trim() ?? string.Empty
-                    : "ZeroUser";
+                    : "ProjectZeroSetup";
 
                 if (string.IsNullOrWhiteSpace(username))
                 {
                     throw new ArgumentException("Local account username cannot be empty.", nameof(settings));
                 }
+
+                var displayName = isFirstBootSetup ? "Project Zero Setup" : username;
 
                 var password = effective.AccountMode == AccountSetupMode.PreconfiguredLocalAccount
                     ? effective.LocalAccountPassword ?? string.Empty
@@ -160,7 +175,7 @@ public static class UnattendGenerator
                 var localAccountElement = new XElement(UnattendNs + "LocalAccount",
                     new XAttribute(WcmNs + "action", "add"),
                     passwordElement,
-                    new XElement(UnattendNs + "DisplayName", username),
+                    new XElement(UnattendNs + "DisplayName", displayName),
                     new XElement(UnattendNs + "Group", "Administrators"),
                     new XElement(UnattendNs + "Name", username));
 
@@ -186,7 +201,7 @@ public static class UnattendGenerator
                         new XElement(UnattendNs + "PlainText", "true"))));
             }
 
-            if (emitFirstBoot)
+            if (emitFirstBoot && effective.AccountMode != AccountSetupMode.ProjectZeroFirstBootSetup)
             {
                 shellComp.Add(new XElement(UnattendNs + "FirstLogonCommands",
                     new XElement(UnattendNs + "SynchronousCommand",

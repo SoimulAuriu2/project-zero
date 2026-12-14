@@ -17,15 +17,20 @@ namespace ZeroBuilder.Setup
         private readonly bool _previewMode;
         private readonly SetupPlan _plan;
         private readonly string? _capturePath;
+        private readonly int? _previewWidth;
+        private readonly int? _previewHeight;
         private int _currentStep;
         private bool _setupFinished;
+        private bool _needsRebootAfterSetup;
         private string _currentArtFile = string.Empty;
 
-        public MainWindow(bool previewMode, int initialStep, string? capturePath = null)
+        public MainWindow(bool previewMode, int initialStep, string? capturePath = null, int? previewWidth = null, int? previewHeight = null)
         {
             InitializeComponent();
             _previewMode = previewMode;
             _capturePath = capturePath;
+            _previewWidth = previewWidth;
+            _previewHeight = previewHeight;
             _plan = SetupExecutor.LoadPlanOrDefault();
 
             ConfigureWindowChrome();
@@ -76,8 +81,8 @@ namespace ZeroBuilder.Setup
         {
             if (_previewMode)
             {
-                Width = 1120;
-                Height = 700;
+                Width = _previewWidth ?? 1120;
+                Height = _previewHeight ?? 700;
                 Topmost = false;
                 BtnPreviewClose.Visibility = Visibility.Visible;
             }
@@ -256,7 +261,18 @@ namespace ZeroBuilder.Setup
             }
             if (_currentStep == 4 && _setupFinished)
             {
-                if (!_previewMode) SetupExecutor.RestartExplorer();
+                if (!_previewMode)
+                {
+                    SetupExecutor.EnsureExplorerShellRestored();
+                    if (_needsRebootAfterSetup)
+                    {
+                        SetupExecutor.RebootNow();
+                    }
+                    else
+                    {
+                        SetupExecutor.RestartExplorer();
+                    }
+                }
                 Close();
             }
         }
@@ -272,7 +288,7 @@ namespace ZeroBuilder.Setup
             bool sense = ChkStorageSense.IsChecked == true;
             bool classic = ChkClassicMenu.IsChecked == true;
 
-            await SetupExecutor.ExecuteAsync(
+            _needsRebootAfterSetup = await SetupExecutor.ExecuteAsync(
                 _plan, region, keyboard, acc, pc, pwd, clip, sense, classic, _previewMode,
                 (pct, msg) => Dispatcher.Invoke(() =>
                 {
@@ -288,10 +304,12 @@ namespace ZeroBuilder.Setup
 
             _setupFinished = true;
             TxtApplyHeading.Text = "Your PC is ready";
-            TxtApplyDetail.Text = "Microsoft Defender, Windows Update, and Microsoft Store remain active alongside your preferences.";
+            TxtApplyDetail.Text = _needsRebootAfterSetup
+                ? "Your account, region, theme, and icons are saved. Restart once to sign directly into your new desktop."
+                : "Microsoft Defender, Windows Update, and Microsoft Store remain active alongside your preferences.";
             UpdateArtwork(4, animate: true);
-            BtnPrimary.Content = "Start using Windows";
-            BtnPrimary.MinWidth = 176;
+            BtnPrimary.Content = _needsRebootAfterSetup ? "Restart & enter desktop" : "Start using Windows";
+            BtnPrimary.MinWidth = 196;
             BtnPrimary.Visibility = Visibility.Visible;
         }
 

@@ -194,6 +194,146 @@ namespace pz::winpe
             FindClose(hFind);
             return ok;
         }
+
+        bool IsProtectedPackage(const std::wstring& pkgLower)
+        {
+            static const wchar_t* kProtected[] = {
+                L"microsoft.windowsstore",
+                L"microsoft.sechealthui",
+                L"microsoft.storepurchaseapp",
+                L"microsoft.desktopappinstaller",
+                L"microsoft.vclibs",
+                L"microsoft.ui.xaml",
+                L"microsoft.net.native",
+                L"microsoft.windowsterminal",
+                L"microsoft.windowscalculator",
+                L"microsoft.windowsnotepad",
+                L"microsoft.paint",
+                L"microsoft.screensketch",
+                L"microsoft.xboxgamingoverlay",
+                L"microsoft.xboxidentityprovider",
+                L"microsoft.xbox.tcui"
+            };
+            for (const wchar_t* prefix : kProtected)
+            {
+                if (pkgLower.find(prefix) != std::wstring::npos) return true;
+            }
+            return false;
+        }
+
+        std::vector<std::wstring> ParseAppxPatternsFromJson(const std::wstring& jsonPath)
+        {
+            std::vector<std::wstring> patterns;
+            HANDLE h = CreateFileW(jsonPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h == INVALID_HANDLE_VALUE) return patterns;
+            DWORD sz = GetFileSize(h, nullptr);
+            if (sz == INVALID_FILE_SIZE || sz == 0 || sz > 1048576) { CloseHandle(h); return patterns; }
+            std::string raw(sz, '\0');
+            DWORD rd = 0;
+            ReadFile(h, raw.data(), sz, &rd, nullptr);
+            CloseHandle(h);
+            raw.resize(rd);
+
+            size_t keyPos = raw.find("\"AppxPatterns\"");
+            if (keyPos == std::string::npos) return patterns;
+            size_t arrStart = raw.find('[', keyPos);
+            size_t arrEnd = raw.find(']', arrStart);
+            if (arrStart == std::string::npos || arrEnd == std::string::npos || arrEnd <= arrStart) return patterns;
+
+            std::string body = raw.substr(arrStart + 1, arrEnd - arrStart - 1);
+            size_t i = 0;
+            while (i < body.size())
+            {
+                size_t q1 = body.find('"', i);
+                if (q1 == std::string::npos) break;
+                size_t q2 = body.find('"', q1 + 1);
+                if (q2 == std::string::npos) break;
+                std::string token = body.substr(q1 + 1, q2 - q1 - 1);
+                i = q2 + 1;
+
+                // Convert UTF-8 token and split on '|'
+                int wlen = MultiByteToWideChar(CP_UTF8, 0, token.data(), static_cast<int>(token.size()), nullptr, 0);
+                if (wlen <= 0) continue;
+                std::wstring wtok(static_cast<size_t>(wlen), L'\0');
+                MultiByteToWideChar(CP_UTF8, 0, token.data(), static_cast<int>(token.size()), wtok.data(), wlen);
+
+                size_t start = 0;
+                while (start <= wtok.size())
+                {
+                    size_t bar = wtok.find(L'|', start);
+                    std::wstring part = Trim(bar == std::wstring::npos ? wtok.substr(start) : wtok.substr(start, bar - start));
+                    if (!part.empty()) patterns.push_back(ToLower(part));
+                    if (bar == std::wstring::npos) break;
+                    start = bar + 1;
+                }
+            }
+            return patterns;
+        }
+
+        bool MatchesPatternWildcard(const std::wstring& targetLower, const std::wstring& patLower)
+        {
+            if (patLower.empty()) return false;
+            std::wstring core = patLower;
+            core.erase(std::remove(core.begin(), core.end(), L'*'), core.end());
+            if (core.empty()) return false;
+            return targetLower.find(core) != std::wstring::npos;
+        }
+
+        void ApplyOfflineAppxCleanup(
+            const std::wstring& mediaRoot,
+            const std::wstring& winRoot,
+            const std::function<void(int pct, const std::wstring& stage)>& onProgress)
+        {
+            std::wstring planPath = mediaRoot + L"sources\\$OEM$\\$$\\Setup\\ProjectZero\\setup-plan.json";
+            auto patterns = ParseAppxPatternsFromJson(planPath);
+            if (patterns.empty()) return;
+
+            if (onProgress) onProgress(86, L"Checking optional preinstalled apps...");
+            auto listRes = RunProcessCapture(L"dism.exe /English /Image:" + winRoot + L"\\ /Get-ProvisionedAppxPackages");
+            if (listRes.ExitCode != 0)
+            {
+                AppendLog(L"Offline Get-ProvisionedAppxPackages skipped (exit " + std::to_wstring(listRes.ExitCode) + L").");
+                return;
+            }
+
+            std::vector<std::wstring> toRemove;
+            std::wstringstream ss(listRes.StdOut);
+            std::wstring line;
+            while (std::getline(ss, line))
+            {
+                std::wstring t = Trim(line);
+                if (t.rfind(L"PackageName :", 0) != 0) continue;
+                std::wstring pkg = Trim(t.substr(13));
+                if (pkg.empty()) continue;
+                std::wstring pkgLower = ToLower(pkg);
+                if (IsProtectedPackage(pkgLower)) continue;
+
+                for (const auto& pat : patterns)
+                {
+                    if (MatchesPatternWildcard(pkgLower, pat))
+                    {
+                        toRemove.push_back(pkg);
+                        break;
+                    }
+                }
+            }
+
+            if (toRemove.empty()) return;
+            AppendLog(L"Removing " + std::to_wstring(toRemove.size()) + L" provisioned AppX packages offline.");
+
+            for (size_t i = 0; i < toRemove.size(); ++i)
+            {
+                int pct = 86 + static_cast<int>((5.0 * static_cast<double>(i + 1)) / static_cast<double>(toRemove.size()));
+                if (onProgress) onProgress(pct, L"Removing optional preinstalled apps...");
+
+                std::wstring cmd = L"dism.exe /English /Image:" + winRoot + L"\\ /Remove-ProvisionedAppxPackage /PackageName:" + toRemove[i];
+                auto rmRes = RunProcessCapture(cmd);
+                if (rmRes.ExitCode != 0)
+                {
+                    AppendLog(L"Remove-ProvisionedAppxPackage exit=" + std::to_wstring(rmRes.ExitCode) + L" pkg=" + toRemove[i]);
+                }
+            }
+        }
     }
 
     bool IsRunningInWinPE()
@@ -851,7 +991,9 @@ namespace pz::winpe
             return false;
         }
 
-        if (onProgress) onProgress(88, L"Transferring Project Zero setup and drivers...");
+        ApplyOfflineAppxCleanup(mediaRoot, winRoot, onProgress);
+
+        if (onProgress) onProgress(92, L"Transferring Project Zero setup and drivers...");
         CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$$", winRoot + L"\\Windows");
         CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$1", winRoot);
 

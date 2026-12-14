@@ -41,11 +41,17 @@ public static class SetupScriptGenerator
         sb.AppendLine("    if ($Key.StartsWith('HKLM\\')) { return 'HKEY_LOCAL_MACHINE\\' + $Key.Substring(5) }");
         sb.AppendLine("    return $Key");
         sb.AppendLine("}");
-        sb.AppendLine("function Set-RegDword([string]$Key, [string]$Name, [int]$Value) {");
-        sb.AppendLine("    [Microsoft.Win32.Registry]::SetValue((Normalize-RegRoot $Key), $Name, $Value, [Microsoft.Win32.RegistryValueKind]::DWord)");
+        sb.AppendLine("function Set-RegDword([string]$Key, [string]$Name, [object]$Value) {");
+        sb.AppendLine("    try {");
+        sb.AppendLine("        $u = [uint32]$Value");
+        sb.AppendLine("        $signed = [System.BitConverter]::ToInt32([System.BitConverter]::GetBytes($u), 0)");
+        sb.AppendLine("        [Microsoft.Win32.Registry]::SetValue((Normalize-RegRoot $Key), $Name, $signed, [Microsoft.Win32.RegistryValueKind]::DWord)");
+        sb.AppendLine("    } catch { Write-PZLog \"Set-RegDword warn ($Key\\$Name): $_\" }");
         sb.AppendLine("}");
         sb.AppendLine("function Set-RegString([string]$Key, [string]$Name, [string]$Value) {");
-        sb.AppendLine("    [Microsoft.Win32.Registry]::SetValue((Normalize-RegRoot $Key), $Name, $Value, [Microsoft.Win32.RegistryValueKind]::String)");
+        sb.AppendLine("    try {");
+        sb.AppendLine("        [Microsoft.Win32.Registry]::SetValue((Normalize-RegRoot $Key), $Name, [string]$Value, [Microsoft.Win32.RegistryValueKind]::String)");
+        sb.AppendLine("    } catch { Write-PZLog \"Set-RegString warn ($Key\\$Name): $_\" }");
         sb.AppendLine("}");
         sb.AppendLine();
 
@@ -124,6 +130,14 @@ public static class SetupScriptGenerator
             sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\StorageSense' 'ConfigStorageSenseGlobalCadence' 1");
             sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\StorageSense' 'AllowStorageSenseTemporaryFilesCleanup' 1");
         }
+        sb.AppendLine();
+
+        // Disable Spotlight, cloud consumer app pins, and configure a clean minimal Start layout
+        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableWindowsConsumerFeatures' 1");
+        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableWindowsSpotlightFeatures' 1");
+        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableSoftLanding' 1");
+        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableCloudOptimizedContent' 1");
+        sb.AppendLine(@"Set-RegString 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Start' 'ConfigureStartPins' '{""pinnedList"":[{""packagedAppId"":""Microsoft.WindowsStore_8wekyb3d8bbwe!App""},{""packagedAppId"":""windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel""},{""desktopAppLink"":""%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk""},{""desktopAppLink"":""%ALLUSERSPROFILE%\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk""}]}'");
         sb.AppendLine();
 
         // 3. Machine-wide 29-Icon Carbon Shell Icons & Safe ProgIDs
@@ -227,9 +241,10 @@ public static class SetupScriptGenerator
 
             if (OfflineRegistryServicer.TryHexToAbgrDword(effectiveStyle.AccentColorHex, out var abgr))
             {
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'AccentColor' ({abgr})");
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'ColorizationColor' ({abgr})");
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\" 'AccentColorMenu' ({abgr})");
+                int signedAbgr = unchecked((int)abgr);
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'AccentColor' ({signedAbgr})");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'ColorizationColor' ({signedAbgr})");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\" 'AccentColorMenu' ({signedAbgr})");
             }
 
             if (!string.IsNullOrWhiteSpace(wallpaperFileName))
@@ -238,6 +253,13 @@ public static class SetupScriptGenerator
                 sb.AppendLine($"        Set-RegString \"$defKey\\Control Panel\\Desktop\" 'WallPaper' '{EscapePs(winWall)}'");
                 sb.AppendLine("        Set-RegString \"$defKey\\Control Panel\\Desktop\" 'WallpaperStyle' '10'");
                 sb.AppendLine("        Set-RegString \"$defKey\\Control Panel\\Desktop\" 'TileWallpaper' '0'");
+                sb.AppendLine("        $cdm = \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager\"");
+                sb.AppendLine("        Set-RegDword $cdm 'SubscribedContent-338387Enabled' 0");
+                sb.AppendLine("        Set-RegDword $cdm 'RotatingLockScreenEnabled' 0");
+                sb.AppendLine("        Set-RegDword $cdm 'RotatingLockScreenOverlayEnabled' 0");
+                sb.AppendLine("        Set-RegDword $cdm 'ContentDeliveryAllowed' 0");
+                sb.AppendLine("        Set-RegDword $cdm 'SilentInstalledAppsEnabled' 0");
+                sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel\" '{2cc5ca98-6485-489a-920e-b3e88a6ccce3}' 1");
             }
 
             if (effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal && hasCustomIcons)

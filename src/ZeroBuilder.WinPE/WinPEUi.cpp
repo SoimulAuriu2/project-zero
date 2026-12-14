@@ -151,6 +151,28 @@ namespace pz::winpe
             std::unique_ptr<Gdiplus::Bitmap> BackBuffer;
             int BackBufW = 0;
             int BackBufH = 0;
+
+            void ReleaseGdiResources()
+            {
+                FontBrand.reset();
+                FontHeading.reset();
+                FontBody.reset();
+                FontLabel.reset();
+                FontRowTitle.reset();
+                FontRowTitleIdle.reset();
+                FontRowSub.reset();
+                FontBtnPrimary.reset();
+                FontBtnSecondary.reset();
+                FontSmallLink.reset();
+                ArtGlobeScaled.reset();
+                ArtDriveScaled.reset();
+                ArtAccountScaled.reset();
+                StaticBgCache.reset();
+                BackBuffer.reset();
+                delete SemiFamily; SemiFamily = nullptr;
+                delete RegFamily; RegFamily = nullptr;
+                FontCollection.reset();
+            }
         };
 
         std::wstring GetExeDir()
@@ -1938,8 +1960,12 @@ namespace pz::winpe
             DispatchMessageW(&msg);
         }
 
-        delete state.SemiFamily;
-        delete state.RegFamily;
+        if (state.Hwnd && IsWindow(state.Hwnd))
+        {
+            DestroyWindow(state.Hwnd);
+            state.Hwnd = nullptr;
+        }
+        state.ReleaseGdiResources();
         Gdiplus::GdiplusShutdown(gdiplusToken);
         CoUninitialize();
         return 0;

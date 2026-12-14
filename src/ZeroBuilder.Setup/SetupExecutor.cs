@@ -24,6 +24,19 @@ namespace ZeroBuilder.Setup
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern int SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
 
+        public static void EnsureExplorerShellRestored()
+        {
+            try
+            {
+                Registry.SetValue(
+                    @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon",
+                    "Shell",
+                    "explorer.exe",
+                    RegistryValueKind.String);
+            }
+            catch { }
+        }
+
         public static SetupPlan LoadPlanOrDefault()
         {
             string[] candidates =
@@ -54,6 +67,7 @@ namespace ZeroBuilder.Setup
                 DefaultPcName = "ProjectZero",
                 DefaultAccountName = "User",
                 ApplyCarbonIcons = true,
+                ApplyCustomStyle = true,
                 EnableClipboardHistory = true,
                 EnableStorageSenseDaily = true
             };
@@ -64,6 +78,8 @@ namespace ZeroBuilder.Setup
             var trimmed = (raw ?? string.Empty).Trim();
             if (trimmed.Length == 0) return "Enter an account name.";
             if (trimmed.Length > 20) return "Account name must be 20 characters or fewer.";
+            if (trimmed.Equals("ProjectZeroSetup", StringComparison.OrdinalIgnoreCase))
+                return "Choose a personal account name.";
             char[] invalid = { '"', '/', '\\', '[', ']', ':', ';', '|', '=', ',', '+', '*', '?', '<', '>', '@' };
             if (trimmed.IndexOfAny(invalid) >= 0) return "Account name contains characters Windows does not allow.";
             return string.Empty;
@@ -79,7 +95,7 @@ namespace ZeroBuilder.Setup
             return string.Empty;
         }
 
-        public static async Task ExecuteAsync(
+        public static async Task<bool> ExecuteAsync(
             SetupPlan plan,
             RegionOption region,
             KeyboardOption keyboard,
@@ -97,20 +113,20 @@ namespace ZeroBuilder.Setup
                 var steps = new (int pct, string msg)[]
                 {
                     (18, "Applying region, time zone, and keyboard layout..."),
-                    (42, "Removing optional promotional apps while preserving Microsoft Store..."),
-                    (68, "Applying privacy policies and Defender verification..."),
-                    (86, "Applying 4K wallpaper and Project Zero icon pack..."),
+                    (42, "Checking remaining optional promotional apps..."),
+                    (68, "Applying dark theme, privacy defaults, and Carbon icons..."),
+                    (86, "Provisioning your local administrator account..."),
                     (100, "Configuration complete.")
                 };
                 foreach (var s in steps)
                 {
                     reportProgress(s.pct, s.msg);
-                    await Task.Delay(340).ConfigureAwait(false);
+                    await Task.Delay(320).ConfigureAwait(false);
                 }
-                return;
+                return false;
             }
 
-            await Task.Run(() =>
+            return await Task.Run(() =>
             {
                 string logPath = @"C:\Windows\Setup\Scripts\ProjectZero-Apply.log";
                 void Log(string m)
@@ -124,44 +140,46 @@ namespace ZeroBuilder.Setup
                 }
 
                 Log("ProjectZeroSetup live execution started.");
-                reportProgress(8, "Applying region, time zone, and keyboard layout...");
+                EnsureExplorerShellRestored();
+
+                reportProgress(10, "Applying region, time zone, and keyboard layout...");
                 ApplyRegionKeyboardTimeZone(region, keyboard, Log);
 
-                reportProgress(22, "Removing selected optional apps...");
-                ApplyAppxAndFeatureRemovals(plan, (pct, msg) => reportProgress(pct, msg), Log);
+                reportProgress(28, "Checking any remaining optional apps...");
+                ApplyRemainingAppxAndFeatures(plan, Log);
 
-                reportProgress(76, "Configuring everyday defaults...");
+                reportProgress(60, "Applying theme, wallpaper, and everyday defaults...");
                 ApplyUserPreferences(plan, enableClipboard, enableStorageSense, useClassicMenu, Log);
+                ApplyWallpaperIconsAndDefaults(plan, enableClipboard, enableStorageSense, useClassicMenu, Log);
 
-                reportProgress(86, "Applying wallpaper and Carbon system icons...");
-                ApplyWallpaperAndCarbonIcons(plan, Log);
+                reportProgress(86, "Creating your local account and setting PC name...");
+                bool needsReboot = ApplyAccountAndPcName(plan, accountName, pcName, password, useClassicMenu, Log);
 
-                reportProgress(94, "Configuring your account and PC name...");
-                ApplyAccountAndPcName(accountName, pcName, password, Log);
-
-                Log("ProjectZeroSetup live execution complete.");
+                EnsureExplorerShellRestored();
+                Log($"ProjectZeroSetup live execution complete. needsReboot={needsReboot}");
                 reportProgress(100, "All optimizations applied.");
+                return needsReboot;
             }).ConfigureAwait(false);
         }
 
         private static void ApplyRegionKeyboardTimeZone(RegionOption region, KeyboardOption keyboard, Action<string> log)
         {
-            RunProcess("tzutil.exe", $"/s \"{region.TimeZoneId}\"", log);
+            RunProcess("tzutil.exe", $"/s \"{region.TimeZoneId}\"", log, 15000);
             var ps = new StringBuilder();
             ps.AppendLine($"Set-WinHomeLocation -GeoId {region.GeoId} -ErrorAction SilentlyContinue");
-            ps.AppendLine($"Set-Culture '{region.Culture}' -ErrorAction SilentlyContinue");
+            ps.AppendLine($"Set-Culture '{EscapePs(region.Culture)}' -ErrorAction SilentlyContinue");
             ps.AppendLine("Set-WinUILanguageOverride -Language en-US -ErrorAction SilentlyContinue");
-            ps.AppendLine($"$list = New-WinUserLanguageList '{keyboard.LanguageTag}'");
-            ps.AppendLine($"$list[0].InputMethodTips.Clear(); $list[0].InputMethodTips.Add('{keyboard.InputTip}')");
+            ps.AppendLine($"$list = New-WinUserLanguageList '{EscapePs(keyboard.LanguageTag)}'");
+            ps.AppendLine($"$list[0].InputMethodTips.Clear(); $list[0].InputMethodTips.Add('{EscapePs(keyboard.InputTip)}')");
             if (!string.Equals(keyboard.LanguageTag, "en-US", StringComparison.OrdinalIgnoreCase))
             {
                 ps.AppendLine("$en = New-WinUserLanguageList 'en-US'; $list.Add($en[0])");
             }
             ps.AppendLine("Set-WinUserLanguageList $list -Force -ErrorAction SilentlyContinue");
-            RunPowerShell(ps.ToString(), log);
+            RunPowerShellFile(ps.ToString(), log, 25000);
         }
 
-        private static void ApplyAppxAndFeatureRemovals(SetupPlan plan, Action<int, string> report, Action<string> log)
+        private static void ApplyRemainingAppxAndFeatures(SetupPlan plan, Action<string> log)
         {
             var sb = new StringBuilder();
             sb.AppendLine("$protected = @('Microsoft.WindowsStore','Microsoft.SecHealthUI','Microsoft.StorePurchaseApp','Microsoft.DesktopAppInstaller')");
@@ -217,9 +235,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 ");
             }
 
-            report(44, "Updating optional Windows capabilities...");
-            RunPowerShell(sb.ToString(), log);
-            report(70, "Windows Store and Defender verification complete.");
+            RunPowerShellFile(sb.ToString(), log, 45000);
         }
 
         private static void ApplyUserPreferences(SetupPlan plan, bool enableClipboard, bool enableStorageSense, bool useClassicMenu, Action<string> log)
@@ -235,6 +251,25 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 Registry.SetValue(ssKey, "08", ssVal, RegistryValueKind.DWord);
                 Registry.SetValue(ssKey, "256", ssVal, RegistryValueKind.DWord);
 
+                int lightVal = plan.IsLightTheme ? 1 : 0;
+                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", lightVal, RegistryValueKind.DWord);
+                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", lightVal, RegistryValueKind.DWord);
+                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338387Enabled", 0, RegistryValueKind.DWord);
+                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "RotatingLockScreenEnabled", 0, RegistryValueKind.DWord);
+                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel", "{2cc5ca98-6485-489a-920e-b3e88a6ccce3}", 1, RegistryValueKind.DWord);
+
+                const string advKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+                Registry.SetValue(advKey, "TaskbarAl", plan.TaskbarLeft ? 0 : 1, RegistryValueKind.DWord);
+                Registry.SetValue(advKey, "ShowTaskViewButton", plan.HideTaskViewButton ? 0 : 1, RegistryValueKind.DWord);
+                Registry.SetValue(advKey, "TaskbarDa", plan.HideWidgetsButton ? 0 : 1, RegistryValueKind.DWord);
+                Registry.SetValue(advKey, "TaskbarMn", plan.HideChatButton ? 0 : 1, RegistryValueKind.DWord);
+                Registry.SetValue(advKey, "HideFileExt", plan.ShowFileExtensions ? 0 : 1, RegistryValueKind.DWord);
+                Registry.SetValue(advKey, "Hidden", plan.ShowHiddenFiles ? 1 : 2, RegistryValueKind.DWord);
+                Registry.SetValue(advKey, "LaunchTo", plan.OpenExplorerToThisPc ? 1 : 2, RegistryValueKind.DWord);
+                Registry.SetValue(advKey, "UseCompactMode", plan.UseCompactExplorerView ? 1 : 0, RegistryValueKind.DWord);
+                Registry.SetValue($@"{advKey}\TaskbarDeveloperSettings", "TaskbarEndTask", plan.EnableTaskbarEndTask ? 1 : 0, RegistryValueKind.DWord);
+                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", plan.HideTaskbarSearch ? 0 : 1, RegistryValueKind.DWord);
+
                 if (useClassicMenu)
                 {
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32", "", "", RegistryValueKind.String);
@@ -246,7 +281,12 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             }
         }
 
-        private static void ApplyWallpaperAndCarbonIcons(SetupPlan plan, Action<string> log)
+        private static void ApplyWallpaperIconsAndDefaults(
+            SetupPlan plan,
+            bool enableClipboard,
+            bool enableStorageSense,
+            bool useClassicMenu,
+            Action<string> log)
         {
             try
             {
@@ -254,41 +294,96 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 {
                     Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallpaperStyle", "10", RegistryValueKind.String);
                     Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "TileWallpaper", "0", RegistryValueKind.String);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", plan.WallpaperPath, RegistryValueKind.String);
                     SystemParametersInfo(20, 0, plan.WallpaperPath, 3);
                 }
 
                 if (plan.ApplyCarbonIcons)
                 {
                     const string ir = @"C:\Windows\Web\ProjectZero\Icons";
-                    const string cuClsid = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID";
-                    Registry.SetValue($@"{cuClsid}\{{20D04FE0-3AEA-1069-A2D8-08002B30309D}}\DefaultIcon", "", $@"{ir}\this-pc.ico,0", RegistryValueKind.String);
-                    Registry.SetValue($@"{cuClsid}\{{59031A47-3F72-44A7-89C5-5595FE6B30EE}}\DefaultIcon", "", $@"{ir}\user-folder.ico,0", RegistryValueKind.String);
-                    Registry.SetValue($@"{cuClsid}\{{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}}\DefaultIcon", "", $@"{ir}\network.ico,0", RegistryValueKind.String);
-                    Registry.SetValue($@"{cuClsid}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "", $@"{ir}\recycle-empty.ico,0", RegistryValueKind.String);
-                    Registry.SetValue($@"{cuClsid}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "empty", $@"{ir}\recycle-empty.ico,0", RegistryValueKind.String);
-                    Registry.SetValue($@"{cuClsid}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "full", $@"{ir}\recycle-full.ico,0", RegistryValueKind.String);
-                    Registry.SetValue($@"{cuClsid}\{{26EE0668-A00A-44D7-9371-BEB064C98683}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.String);
+                    ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", ir);
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\ms-settings\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
-
-                    var folders = new (Environment.SpecialFolder folder, string ico)[]
-                    {
-                        (Environment.SpecialFolder.DesktopDirectory, "folder-desktop.ico"),
-                        (Environment.SpecialFolder.MyDocuments, "folder-documents.ico"),
-                        (Environment.SpecialFolder.MyPictures, "folder-pictures.ico"),
-                        (Environment.SpecialFolder.MyMusic, "folder-music.ico"),
-                        (Environment.SpecialFolder.MyVideos, "folder-videos.ico")
-                    };
-                    foreach (var f in folders)
-                    {
-                        SetFolderDesktopIni(Environment.GetFolderPath(f.folder), $@"{ir}\{f.ico}");
-                    }
-                    SetFolderDesktopIni(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), $@"{ir}\folder-downloads.ico");
+                    ApplyCarbonFolderIniForCurrentUser(ir);
                 }
+
+                // Also stamp Default\NTUSER.DAT so any newly created real user profile inherits everything cleanly
+                var sb = new StringBuilder();
+                sb.AppendLine("$defHive = 'C:\\Users\\Default\\NTUSER.DAT'");
+                sb.AppendLine("$defKey = 'HKLM\\PZ_DEF_APPLY'");
+                sb.AppendLine("& C:\\Windows\\System32\\reg.exe load $defKey $defHive 2>&1 | Out-Null");
+                sb.AppendLine("if ($LASTEXITCODE -eq 0) { try {");
+                int lightVal = plan.IsLightTheme ? 1 : 0;
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'AppsUseLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'SystemUsesLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Clipboard', 'EnableClipboardHistory', {(enableClipboard ? 1 : 0)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                int ssVal = enableStorageSense ? 1 : 0;
+                sb.AppendLine("  $ss = 'HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\StorageSense\\Parameters\\StoragePolicy'");
+                foreach (var name in new[] { "01", "2048", "04", "08", "256" })
+                {
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($ss, '{name}', {ssVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                }
+                sb.AppendLine("  $adv = 'HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced'");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarAl', {(plan.TaskbarLeft ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'ShowTaskViewButton', {(plan.HideTaskViewButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarDa', {(plan.HideWidgetsButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarMn', {(plan.HideChatButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'HideFileExt', {(plan.ShowFileExtensions ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'Hidden', {(plan.ShowHiddenFiles ? 1 : 2)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'LaunchTo', {(plan.OpenExplorerToThisPc ? 1 : 2)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'UseCompactMode', {(plan.UseCompactExplorerView ? 1 : 0)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue(\"$adv\\TaskbarDeveloperSettings\", 'TaskbarEndTask', {(plan.EnableTaskbarEndTask ? 1 : 0)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Search', 'SearchboxTaskbarMode', {(plan.HideTaskbarSearch ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', 'SubscribedContent-338387Enabled', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel', '{2cc5ca98-6485-489a-920e-b3e88a6ccce3}', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                if (useClassicMenu)
+                {
+                    sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32', '', '', [Microsoft.Win32.RegistryValueKind]::String)");
+                }
+                if (!string.IsNullOrWhiteSpace(plan.WallpaperPath) && File.Exists(plan.WallpaperPath))
+                {
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'WallPaper', '{EscapePs(plan.WallpaperPath)}', [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'WallpaperStyle', '10', [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'TileWallpaper', '0', [Microsoft.Win32.RegistryValueKind]::String)");
+                }
+                sb.AppendLine("} finally {");
+                sb.AppendLine("  [GC]::Collect(); [GC]::WaitForPendingFinalizers()");
+                sb.AppendLine("  for ($i=0; $i -lt 3; $i++) { & C:\\Windows\\System32\\reg.exe unload $defKey 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep -Milliseconds 250 }");
+                sb.AppendLine("} }");
+                RunPowerShellFile(sb.ToString(), log, 20000);
             }
             catch (Exception ex)
             {
                 log("Style warn: " + ex.Message);
             }
+        }
+
+        private static void ApplyCarbonIconsToRoot(string clsidRoot, string ir)
+        {
+            Registry.SetValue($@"{clsidRoot}\{{20D04FE0-3AEA-1069-A2D8-08002B30309D}}\DefaultIcon", "", $@"{ir}\this-pc.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{59031A47-3F72-44A7-89C5-5595FE6B30EE}}\DefaultIcon", "", $@"{ir}\user-folder.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}}\DefaultIcon", "", $@"{ir}\network.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "", $@"{ir}\recycle-empty.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "empty", $@"{ir}\recycle-empty.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "full", $@"{ir}\recycle-full.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{26EE0668-A00A-44D7-9371-BEB064C98683}}\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
+        }
+
+        private static void ApplyCarbonFolderIniForCurrentUser(string ir)
+        {
+            var folders = new (Environment.SpecialFolder folder, string ico)[]
+            {
+                (Environment.SpecialFolder.DesktopDirectory, "folder-desktop.ico"),
+                (Environment.SpecialFolder.MyDocuments, "folder-documents.ico"),
+                (Environment.SpecialFolder.MyPictures, "folder-pictures.ico"),
+                (Environment.SpecialFolder.MyMusic, "folder-music.ico"),
+                (Environment.SpecialFolder.MyVideos, "folder-videos.ico")
+            };
+            foreach (var f in folders)
+            {
+                SetFolderDesktopIni(Environment.GetFolderPath(f.folder), $@"{ir}\{f.ico}");
+            }
+            SetFolderDesktopIni(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), $@"{ir}\folder-downloads.ico");
         }
 
         private static void SetFolderDesktopIni(string folderPath, string iconPath)
@@ -306,34 +401,151 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             catch { }
         }
 
-        private static void ApplyAccountAndPcName(string accountName, string pcName, string password, Action<string> log)
+        private static bool ApplyAccountAndPcName(
+            SetupPlan plan,
+            string accountName,
+            string pcName,
+            string password,
+            bool useClassicMenu,
+            Action<string> log)
         {
-            var sb = new StringBuilder();
             string cleanUser = accountName.Trim();
             string cleanPc = pcName.Trim();
+            string currentUser = Environment.UserName ?? string.Empty;
+            bool isTempSetupAccount = currentUser.Equals("ProjectZeroSetup", StringComparison.OrdinalIgnoreCase)
+                || currentUser.Equals("ZeroUser", StringComparison.OrdinalIgnoreCase);
 
-            if (!string.IsNullOrWhiteSpace(cleanUser))
+            bool renamedPc = !string.IsNullOrWhiteSpace(cleanPc)
+                && !string.Equals(cleanPc, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+
+            var sb = new StringBuilder();
+            bool createdRealAccount = false;
+
+            if (isTempSetupAccount && !string.IsNullOrWhiteSpace(cleanUser)
+                && !cleanUser.Equals(currentUser, StringComparison.OrdinalIgnoreCase))
             {
-                sb.AppendLine($"$cur = $env:USERNAME");
-                sb.AppendLine($"if ($cur -and ($cur -ne '{EscapePs(cleanUser)}')) {{");
-                sb.AppendLine($"  Rename-LocalUser -Name $cur -NewName '{EscapePs(cleanUser)}' -ErrorAction SilentlyContinue");
-                sb.AppendLine($"  Set-LocalUser -Name '{EscapePs(cleanUser)}' -FullName '{EscapePs(cleanUser)}' -ErrorAction SilentlyContinue");
-                sb.AppendLine("}");
+                createdRealAccount = true;
+                sb.AppendLine($"$targetUser = '{EscapePs(cleanUser)}'");
+                sb.AppendLine("$existing = Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue");
+                sb.AppendLine("if (-not $existing) {");
                 if (!string.IsNullOrEmpty(password))
                 {
-                    sb.AppendLine($"$sec = ConvertTo-SecureString '{EscapePs(password)}' -AsPlainText -Force");
-                    sb.AppendLine($"Set-LocalUser -Name '{EscapePs(cleanUser)}' -Password $sec -ErrorAction SilentlyContinue");
-                    sb.AppendLine("reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\" /v AutoAdminLogon /t REG_SZ /d 0 /f 2>&1 | Out-Null");
-                    sb.AppendLine("reg delete \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\" /v DefaultPassword /f 2>&1 | Out-Null");
+                    sb.AppendLine($"  $sec = ConvertTo-SecureString '{EscapePs(password)}' -AsPlainText -Force");
+                    sb.AppendLine("  New-LocalUser -Name $targetUser -Password $sec -FullName $targetUser -PasswordNeverExpires -ErrorAction SilentlyContinue | Out-Null");
+                }
+                else
+                {
+                    sb.AppendLine("  New-LocalUser -Name $targetUser -NoPassword -FullName $targetUser -PasswordNeverExpires -ErrorAction SilentlyContinue | Out-Null");
+                }
+                sb.AppendLine("}");
+                sb.AppendLine("Add-LocalGroupMember -Group 'Administrators' -Member $targetUser -ErrorAction SilentlyContinue");
+                sb.AppendLine();
+                sb.AppendLine("$wl = 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'");
+                sb.AppendLine("reg add $wl /v Shell /t REG_SZ /d 'explorer.exe' /f 2>&1 | Out-Null");
+                sb.AppendLine("reg add $wl /v DefaultUserName /t REG_SZ /d $targetUser /f 2>&1 | Out-Null");
+                if (string.IsNullOrEmpty(password))
+                {
+                    sb.AppendLine("reg add $wl /v AutoAdminLogon /t REG_SZ /d '1' /f 2>&1 | Out-Null");
+                    sb.AppendLine("reg add $wl /v AutoLogonCount /t REG_DWORD /d 1 /f 2>&1 | Out-Null");
+                    sb.AppendLine("reg add $wl /v DefaultPassword /t REG_SZ /d '' /f 2>&1 | Out-Null");
+                }
+                else
+                {
+                    sb.AppendLine("reg add $wl /v AutoAdminLogon /t REG_SZ /d '0' /f 2>&1 | Out-Null");
+                    sb.AppendLine("reg delete $wl /v DefaultPassword /f 2>&1 | Out-Null");
+                }
+
+                // Stage RunOnce script that applies theme/wallpaper/icons directly inside the real user's session
+                // and removes the temporary ProjectZeroSetup account + profile folder cleanly.
+                string cleanupPath = @"C:\Windows\Setup\ProjectZero\FinishFirstLogon.ps1";
+                var firstLogonPs = BuildFinishFirstLogonScript(plan, useClassicMenu, currentUser);
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(cleanupPath)!);
+                    File.WriteAllText(cleanupPath, firstLogonPs, new UTF8Encoding(true));
+                    sb.AppendLine($"reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce' /v ProjectZeroCleanup /t REG_SZ /d 'powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File \"{cleanupPath}\"' /f 2>&1 | Out-Null");
+                }
+                catch (Exception ex)
+                {
+                    log("FinishFirstLogon stage warn: " + ex.Message);
+                }
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(cleanUser))
+                {
+                    sb.AppendLine("$cur = $env:USERNAME");
+                    sb.AppendLine($"if ($cur -and ($cur -ne '{EscapePs(cleanUser)}')) {{");
+                    sb.AppendLine($"  Rename-LocalUser -Name $cur -NewName '{EscapePs(cleanUser)}' -ErrorAction SilentlyContinue");
+                    sb.AppendLine($"  Set-LocalUser -Name '{EscapePs(cleanUser)}' -FullName '{EscapePs(cleanUser)}' -ErrorAction SilentlyContinue");
+                    sb.AppendLine("}");
+                    if (!string.IsNullOrEmpty(password))
+                    {
+                        sb.AppendLine($"$sec = ConvertTo-SecureString '{EscapePs(password)}' -AsPlainText -Force");
+                        sb.AppendLine($"Set-LocalUser -Name '{EscapePs(cleanUser)}' -Password $sec -ErrorAction SilentlyContinue");
+                        sb.AppendLine("reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v AutoAdminLogon /t REG_SZ /d 0 /f 2>&1 | Out-Null");
+                        sb.AppendLine("reg delete 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v DefaultPassword /f 2>&1 | Out-Null");
+                    }
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(cleanPc) && !string.Equals(cleanPc, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+            if (renamedPc)
             {
                 sb.AppendLine($"Rename-Computer -NewName '{EscapePs(cleanPc)}' -Force -ErrorAction SilentlyContinue");
             }
 
-            RunPowerShell(sb.ToString(), log);
+            RunPowerShellFile(sb.ToString(), log, 30000);
+            return createdRealAccount || renamedPc;
+        }
+
+        private static string BuildFinishFirstLogonScript(SetupPlan plan, bool useClassicMenu, string tempAccountName)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue'");
+            int lightVal = plan.IsLightTheme ? 1 : 0;
+            sb.AppendLine($"[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'AppsUseLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+            sb.AppendLine($"[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'SystemUsesLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+            sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', 'SubscribedContent-338387Enabled', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
+            sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel', '{2cc5ca98-6485-489a-920e-b3e88a6ccce3}', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
+            if (useClassicMenu)
+            {
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32', '', '', [Microsoft.Win32.RegistryValueKind]::String)");
+            }
+
+            if (!string.IsNullOrWhiteSpace(plan.WallpaperPath))
+            {
+                sb.AppendLine($"$wp = '{EscapePs(plan.WallpaperPath)}'");
+                sb.AppendLine("if (Test-Path $wp) {");
+                sb.AppendLine("  Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class PZW2 { [DllImport(\"user32.dll\", CharSet=CharSet.Auto)] public static extern int SystemParametersInfo(int a, int b, string c, int d); }'");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Control Panel\\Desktop', 'WallpaperStyle', '10', [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Control Panel\\Desktop', 'TileWallpaper', '0', [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("  [void][PZW2]::SystemParametersInfo(20, 0, $wp, 3)");
+                sb.AppendLine("}");
+            }
+
+            if (plan.ApplyCarbonIcons)
+            {
+                sb.AppendLine("$ir = 'C:\\Windows\\Web\\ProjectZero\\Icons'");
+                sb.AppendLine("$cu = 'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID'");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\DefaultIcon\", '', \"$ir\\this-pc.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{59031A47-3F72-44A7-89C5-5595FE6B30EE}\\DefaultIcon\", '', \"$ir\\user-folder.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\\DefaultIcon\", '', \"$ir\\network.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\", '', \"$ir\\recycle-empty.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\", 'empty', \"$ir\\recycle-empty.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\", 'full', \"$ir\\recycle-full.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}\\DefaultIcon\", '', \"$ir\\control-panel.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{26EE0668-A00A-44D7-9371-BEB064C98683}\\DefaultIcon\", '', \"$ir\\settings.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Classes\\ms-settings\\DefaultIcon', '', \"$ir\\settings.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("$libMap = @{ Desktop='folder-desktop.ico'; Documents='folder-documents.ico'; Downloads='folder-downloads.ico'; Pictures='folder-pictures.ico'; Music='folder-music.ico'; Videos='folder-videos.ico' }");
+                sb.AppendLine("foreach ($k in $libMap.Keys) { $dir = Join-Path $env:USERPROFILE $k; $ico = Join-Path $ir $libMap[$k]; if ((Test-Path $dir) -and (Test-Path $ico)) { $ini = Join-Path $dir 'desktop.ini'; if (Test-Path $ini) { attrib.exe -h -s $ini | Out-Null }; Set-Content -Path $ini -Value \"[.ShellClassInfo]`r`nIconResource=$ico,0\" -Encoding Unicode -Force; attrib.exe +h +s $ini | Out-Null; attrib.exe +r $dir | Out-Null } }");
+            }
+
+            sb.AppendLine("& C:\\Windows\\System32\\ie4uinit.exe -show | Out-Null");
+            sb.AppendLine("Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; Start-Process explorer.exe");
+            sb.AppendLine($"Remove-LocalUser -Name '{EscapePs(tempAccountName)}' -ErrorAction SilentlyContinue");
+            sb.AppendLine($"Remove-Item -LiteralPath (Join-Path $env:SystemDrive 'Users\\{EscapePs(tempAccountName)}') -Recurse -Force -ErrorAction SilentlyContinue");
+            sb.AppendLine("Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue");
+            return sb.ToString();
         }
 
         public static void RestartExplorer()
@@ -349,14 +561,42 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             catch { }
         }
 
-        private static void RunPowerShell(string script, Action<string> log)
+        public static void RebootNow()
         {
-            if (string.IsNullOrWhiteSpace(script)) return;
-            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-            RunProcess("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}", log);
+            EnsureExplorerShellRestored();
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "shutdown.exe",
+                    Arguments = "/r /t 0 /f",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+            }
+            catch { }
         }
 
-        private static void RunProcess(string file, string args, Action<string> log)
+        private static void RunPowerShellFile(string script, Action<string> log, int timeoutMs)
+        {
+            if (string.IsNullOrWhiteSpace(script)) return;
+            string psPath = Path.Combine(Path.GetTempPath(), $"pz_step_{Guid.NewGuid():N}.ps1");
+            try
+            {
+                File.WriteAllText(psPath, script, new UTF8Encoding(true));
+                RunProcess("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{psPath}\"", log, timeoutMs);
+            }
+            catch (Exception ex)
+            {
+                log("RunPowerShellFile warn: " + ex.Message);
+            }
+            finally
+            {
+                try { if (File.Exists(psPath)) File.Delete(psPath); } catch { }
+            }
+        }
+
+        private static void RunProcess(string file, string args, Action<string> log, int timeoutMs)
         {
             try
             {
@@ -369,7 +609,11 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     WindowStyle = ProcessWindowStyle.Hidden
                 }))
                 {
-                    p?.WaitForExit(180000);
+                    if (p != null && !p.WaitForExit(timeoutMs))
+                    {
+                        try { p.Kill(); } catch { }
+                        log($"{file} timed out after {timeoutMs}ms.");
+                    }
                 }
             }
             catch (Exception ex)

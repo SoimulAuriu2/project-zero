@@ -1,7 +1,9 @@
 using System;
+using System.IO;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace ZeroBuilder.Setup
 {
@@ -12,11 +14,12 @@ namespace ZeroBuilder.Setup
             // Force software WPF compositing so ProjectZeroSetup never stalls or renders
             // black on basic virtual display adapters before GPU drivers are installed.
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
-            base.OnStartup(e);
 
             bool preview = false;
             int initialStep = 0;
             string? capturePath = null;
+            int? previewWidth = null;
+            int? previewHeight = null;
 
             foreach (var raw in e.Args)
             {
@@ -33,11 +36,55 @@ namespace ZeroBuilder.Setup
                 {
                     capturePath = raw.Substring(10).Trim('"');
                 }
+                else if (raw.StartsWith("--w=", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (int.TryParse(raw.Substring(4), out int w) && w >= 640) previewWidth = w;
+                }
+                else if (raw.StartsWith("--h=", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (int.TryParse(raw.Substring(4), out int h) && h >= 480) previewHeight = h;
+                }
             }
 
-            var win = new MainWindow(preview, initialStep, capturePath);
+            if (!preview)
+            {
+                // Restore Winlogon Shell to explorer.exe immediately so even an abrupt
+                // reboot or crash during setup never leaves Windows without a desktop shell.
+                SetupExecutor.EnsureExplorerShellRestored();
+            }
+
+            DispatcherUnhandledException += OnDispatcherUnhandledException;
+
+            base.OnStartup(e);
+
+            var win = new MainWindow(preview, initialStep, capturePath, previewWidth, previewHeight);
             MainWindow = win;
             win.Show();
+        }
+
+        private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+        {
+            try
+            {
+                Directory.CreateDirectory(@"C:\Windows\Setup\Scripts");
+                File.AppendAllText(
+                    @"C:\Windows\Setup\Scripts\ProjectZero-Apply.log",
+                    $"[{DateTime.Now:HH:mm:ss}] FATAL UI: {e.Exception}{Environment.NewLine}");
+                SetupExecutor.EnsureExplorerShellRestored();
+            }
+            catch { }
+
+            e.Handled = true;
+            try
+            {
+                MessageBox.Show(
+                    "Project Zero Setup encountered an unexpected error and restored standard Windows Explorer.\n\n" + e.Exception.Message,
+                    "Project Zero Setup",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                Shutdown(1);
+            }
+            catch { }
         }
     }
 }
