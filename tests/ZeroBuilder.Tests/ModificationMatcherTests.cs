@@ -55,6 +55,33 @@ public sealed class ModificationMatcherTests
         Assert.Equal(ModificationCategory.B_Optional, unknown.Definition.Category);
     }
 
+    [Fact]
+    public void Evaluate_KeepsOneDriveDetectedAndApproved_EvenWithoutOneDriveAppx()
+    {
+        var catalog = new List<ModificationDefinition>
+        {
+            CreateDef("cat-a-onedrive", ModificationCategory.A_Safe, ModificationTargetType.ProvisionedAppx, "Microsoft.OneDriveSync", defaultApproved: true)
+        };
+
+        var inventory = new ImageInventory(
+            EditionIndex: 6,
+            EditionName: "Windows 11 Pro",
+            CapturedUtc: DateTimeOffset.UtcNow,
+            WasReadOnlyMount: true,
+            UsedCachedWimFromEsd: false,
+            ProvisionedApps: [new ProvisionedAppxItem("Microsoft.WindowsStore", "22506", "neutral", "~", "Microsoft.WindowsStore_22506")],
+            Features: [],
+            Capabilities: [],
+            Packages: [],
+            Notes: []);
+
+        var evaluated = new ModificationMatcher().Evaluate(catalog, inventory);
+        var od = Assert.Single(evaluated, e => e.Definition.Id == "cat-a-onedrive");
+        Assert.True(od.DetectedInImage);
+        Assert.True(od.IsApproved);
+        Assert.Equal("Detected in inspected image", od.StatusSummary);
+    }
+
     private static ModificationDefinition CreateDef(
         string id,
         ModificationCategory category,

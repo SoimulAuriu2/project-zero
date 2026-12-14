@@ -128,6 +128,11 @@ public sealed class ModificationMatcher
                         matches.Add(app.DisplayName);
                     }
                 }
+                // OneDrive ships as inbox Win32 OneDriveSetup.exe on Windows 11 even when Microsoft.OneDriveSync AppX is absent.
+                if (matches.Count == 0 && def.Id.Equals("cat-a-onedrive", StringComparison.OrdinalIgnoreCase))
+                {
+                    matches.Add("OneDriveSetup.exe (inbox Win32 installer)");
+                }
                 break;
 
             case ModificationTargetType.Capability:
