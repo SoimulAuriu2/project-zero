@@ -60,11 +60,6 @@
             <Setter Property="Padding" Value="20,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
-            <Setter Property="RenderTransform">
-                <Setter.Value>
-                    <ScaleTransform ScaleX="1" ScaleY="1" />
-                </Setter.Value>
-            </Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -100,11 +95,6 @@
             <Setter Property="Padding" Value="18,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
-            <Setter Property="RenderTransform">
-                <Setter.Value>
-                    <ScaleTransform ScaleX="1" ScaleY="1" />
-                </Setter.Value>
-            </Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -508,14 +498,22 @@
                                         PreviewMouseLeftButtonDown="Button_PressDown"
                                         PreviewMouseLeftButtonUp="Button_PressUp"
                                         MouseLeave="Button_PressUp"
-                                        Click="BtnBack_Click" />
+                                        Click="BtnBack_Click">
+                                    <Button.RenderTransform>
+                                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                                    </Button.RenderTransform>
+                                </Button>
                                 <Button x:Name="BtnPrimary"
                                         Style="{StaticResource PrimaryActionButton}"
                                         Content="Next"
                                         PreviewMouseLeftButtonDown="Button_PressDown"
                                         PreviewMouseLeftButtonUp="Button_PressUp"
                                         MouseLeave="Button_PressUp"
-                                        Click="BtnPrimary_Click" />
+                                        Click="BtnPrimary_Click">
+                                    <Button.RenderTransform>
+                                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                                    </Button.RenderTransform>
+                                </Button>
                             </StackPanel>
                         </Grid>
                     </Border>

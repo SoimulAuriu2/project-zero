@@ -15,6 +15,7 @@ namespace ZeroBuilder.Setup
     public partial class MainWindow : Window
     {
         private readonly bool _previewMode;
+        private readonly bool _walkthroughMode;
         private readonly SetupPlan _plan;
         private readonly string? _capturePath;
         private readonly int? _previewWidth;
@@ -24,10 +25,11 @@ namespace ZeroBuilder.Setup
         private bool _needsRebootAfterSetup;
         private string _currentArtFile = string.Empty;
 
-        public MainWindow(bool previewMode, int initialStep, string? capturePath = null, int? previewWidth = null, int? previewHeight = null)
+        public MainWindow(bool previewMode, int initialStep, string? capturePath = null, int? previewWidth = null, int? previewHeight = null, bool walkthroughMode = false)
         {
             InitializeComponent();
             _previewMode = previewMode;
+            _walkthroughMode = walkthroughMode;
             _capturePath = capturePath;
             _previewWidth = previewWidth;
             _previewHeight = previewHeight;
@@ -46,6 +48,49 @@ namespace ZeroBuilder.Setup
             if (!string.IsNullOrWhiteSpace(_capturePath))
             {
                 ContentRendered += OnContentRenderedCapture;
+            }
+            else if (_walkthroughMode && _previewMode)
+            {
+                ContentRendered += OnContentRenderedWalkthrough;
+            }
+        }
+
+        private async void OnContentRenderedWalkthrough(object? sender, EventArgs e)
+        {
+            ContentRendered -= OnContentRenderedWalkthrough;
+            try
+            {
+                // Exercise press down/up transforms and step transitions 0 -> 1 -> 2 -> 3 -> 4 -> finish
+                for (int step = 0; step <= 3; step++)
+                {
+                    await System.Threading.Tasks.Task.Delay(120);
+                    Button_PressDown(BtnPrimary, null!);
+                    await System.Threading.Tasks.Task.Delay(60);
+                    Button_PressUp(BtnPrimary, null!);
+                    BtnPrimary_Click(BtnPrimary, new RoutedEventArgs());
+                }
+
+                // Wait for simulated setup (step 4) to reach _setupFinished
+                var deadline = DateTime.UtcNow.AddSeconds(10);
+                while (!_setupFinished && DateTime.UtcNow < deadline)
+                {
+                    await System.Threading.Tasks.Task.Delay(80);
+                }
+
+                if (!_setupFinished)
+                {
+                    Application.Current.Shutdown(2);
+                    return;
+                }
+
+                Button_PressDown(BtnPrimary, null!);
+                await System.Threading.Tasks.Task.Delay(60);
+                Button_PressUp(BtnPrimary, null!);
+                BtnPrimary_Click(BtnPrimary, new RoutedEventArgs());
+            }
+            catch
+            {
+                Application.Current.Shutdown(2);
             }
         }
 
@@ -148,16 +193,24 @@ namespace ZeroBuilder.Setup
             }
         }
 
+        private static readonly Brush DotActiveBrush = CreateFrozenBrush(0x5B, 0x46, 0xD9);
+        private static readonly Brush DotIdleBrush = CreateFrozenBrush(0xDF, 0xD9, 0xEE);
+
+        private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+        {
+            var br = new SolidColorBrush(Color.FromRgb(r, g, b));
+            br.Freeze();
+            return br;
+        }
+
         private void UpdateStepDots(int step)
         {
             Border[] dots = { Dot0, Dot1, Dot2, Dot3, Dot4 };
-            var activeBrush = (Brush)FindResource("IrisAccent");
-            var idleBrush = (Brush)FindResource("BorderPlum");
             for (int i = 0; i < dots.Length; i++)
             {
                 bool active = i == step;
                 dots[i].Width = active ? 18 : 6;
-                dots[i].Background = active ? activeBrush : idleBrush;
+                dots[i].Background = active ? DotActiveBrush : DotIdleBrush;
             }
         }
 
@@ -313,10 +366,20 @@ namespace ZeroBuilder.Setup
             BtnPrimary.Visibility = Visibility.Visible;
         }
 
+        private static ScaleTransform EnsureMutableScale(Button btn)
+        {
+            if (btn.RenderTransform is ScaleTransform existing && !existing.IsFrozen) return existing;
+            var fresh = new ScaleTransform(1.0, 1.0);
+            btn.RenderTransformOrigin = new Point(0.5, 0.5);
+            btn.RenderTransform = fresh;
+            return fresh;
+        }
+
         private void Button_PressDown(object sender, MouseButtonEventArgs e)
         {
-            if (sender is Button btn && btn.RenderTransform is ScaleTransform st)
+            if (sender is Button btn)
             {
+                var st = EnsureMutableScale(btn);
                 var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
                 var dur = TimeSpan.FromMilliseconds(100);
                 st.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, dur) { EasingFunction = ease });
@@ -326,8 +389,9 @@ namespace ZeroBuilder.Setup
 
         private void Button_PressUp(object sender, MouseEventArgs e)
         {
-            if (sender is Button btn && btn.RenderTransform is ScaleTransform st)
+            if (sender is Button btn)
             {
+                var st = EnsureMutableScale(btn);
                 var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
                 var dur = TimeSpan.FromMilliseconds(140);
                 st.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.0, dur) { EasingFunction = ease });

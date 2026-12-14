@@ -9,6 +9,8 @@ namespace ZeroBuilder.Setup
 {
     public partial class App : Application
     {
+        private bool _previewMode;
+
         protected override void OnStartup(StartupEventArgs e)
         {
             // Force software WPF compositing so ProjectZeroSetup never stalls or renders
@@ -16,6 +18,7 @@ namespace ZeroBuilder.Setup
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
             bool preview = false;
+            bool walkthrough = false;
             int initialStep = 0;
             string? capturePath = null;
             int? previewWidth = null;
@@ -27,6 +30,10 @@ namespace ZeroBuilder.Setup
                     raw.Equals("-preview", StringComparison.OrdinalIgnoreCase))
                 {
                     preview = true;
+                }
+                else if (raw.Equals("--walkthrough", StringComparison.OrdinalIgnoreCase))
+                {
+                    walkthrough = true;
                 }
                 else if (raw.StartsWith("--step=", StringComparison.OrdinalIgnoreCase))
                 {
@@ -46,6 +53,7 @@ namespace ZeroBuilder.Setup
                 }
             }
 
+            _previewMode = preview;
             if (!preview)
             {
                 // Restore Winlogon Shell to explorer.exe immediately so even an abrupt
@@ -57,7 +65,7 @@ namespace ZeroBuilder.Setup
 
             base.OnStartup(e);
 
-            var win = new MainWindow(preview, initialStep, capturePath, previewWidth, previewHeight);
+            var win = new MainWindow(preview, initialStep, capturePath, previewWidth, previewHeight, walkthrough);
             MainWindow = win;
             win.Show();
         }
@@ -70,18 +78,26 @@ namespace ZeroBuilder.Setup
                 File.AppendAllText(
                     @"C:\Windows\Setup\Scripts\ProjectZero-Apply.log",
                     $"[{DateTime.Now:HH:mm:ss}] FATAL UI: {e.Exception}{Environment.NewLine}");
-                SetupExecutor.EnsureExplorerShellRestored();
             }
             catch { }
+
+            if (!_previewMode)
+            {
+                SetupExecutor.EnsureExplorerShellRestored();
+                SetupExecutor.RestartExplorer();
+            }
 
             e.Handled = true;
             try
             {
-                MessageBox.Show(
-                    "Project Zero Setup encountered an unexpected error and restored standard Windows Explorer.\n\n" + e.Exception.Message,
-                    "Project Zero Setup",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                if (!_previewMode)
+                {
+                    MessageBox.Show(
+                        "Project Zero Setup encountered an unexpected error and started Windows Explorer.\n\n" + e.Exception.Message,
+                        "Project Zero Setup",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
                 Shutdown(1);
             }
             catch { }
