@@ -101,8 +101,8 @@ public static class UnattendGenerator
                     runSync.Add(new XElement(UnattendNs + "RunSynchronousCommand",
                         new XAttribute(WcmNs + "action", "add"),
                         new XElement(UnattendNs + "Order", (order++).ToString()),
-                        new XElement(UnattendNs + "Path", @"reg add ""HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"" /v Shell /t REG_SZ /d ""C:\Windows\Setup\ProjectZero\ProjectZeroSetup.exe"" /f"),
-                        new XElement(UnattendNs + "Description", "Launch Project Zero setup shell cleanly before Explorer")));
+                        new XElement(UnattendNs + "Path", @"reg add ""HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"" /v Shell /t REG_SZ /d ""C:\Windows\System32\systray.exe"" /f"),
+                        new XElement(UnattendNs + "Description", "Suppress Explorer desktop flash until FirstLogonCommands setup completes")));
                 }
 
                 runSync.Add(new XElement(UnattendNs + "RunSynchronousCommand",
@@ -201,7 +201,7 @@ public static class UnattendGenerator
                         new XElement(UnattendNs + "PlainText", "true"))));
             }
 
-            if (emitFirstBoot && effective.AccountMode != AccountSetupMode.ProjectZeroFirstBootSetup)
+            if (emitFirstBoot)
             {
                 shellComp.Add(new XElement(UnattendNs + "FirstLogonCommands",
                     new XElement(UnattendNs + "SynchronousCommand",

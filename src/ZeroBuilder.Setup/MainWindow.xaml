@@ -205,11 +205,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <Border x:Name="Track" Width="44" Height="24" CornerRadius="12" Background="#DDD7EC">
-                            <Ellipse x:Name="Knob" Width="18" Height="18" Fill="#FFFFFF" HorizontalAlignment="Left" Margin="3,0,0,0">
-                                <Ellipse.Effect>
-                                    <DropShadowEffect Color="#241B4B" Opacity="0.16" BlurRadius="4" ShadowDepth="1" />
-                                </Ellipse.Effect>
-                            </Ellipse>
+                            <Ellipse x:Name="Knob" Width="18" Height="18" Fill="#FFFFFF" HorizontalAlignment="Left" Margin="3,0,0,0" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
@@ -258,16 +254,14 @@
             </Button.Template>
         </Button>
 
-        <!-- Responsive Ceramic White Architectural Window (scales down cleanly on 800x600..4K) -->
+        <!-- Responsive Ceramic White Architectural Window (zero-blur halo, scales cleanly 800x600..4K) -->
         <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border Background="#12241B4B" Padding="2" CornerRadius="18">
         <Border Width="960" Height="620"
                 Background="#FFFFFF"
-                BorderBrush="#DFD9EE"
+                BorderBrush="#DCD5EC"
                 BorderThickness="1"
                 CornerRadius="16">
-            <Border.Effect>
-                <DropShadowEffect Color="#241B4B" Opacity="0.10" BlurRadius="36" ShadowDepth="10" Direction="270" />
-            </Border.Effect>
 
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -290,15 +284,11 @@
                         <Image x:Name="StageArtwork"
                                Width="284" Height="284"
                                Stretch="Uniform"
-                               RenderOptions.BitmapScalingMode="HighQuality"
-                               RenderTransformOrigin="0.5,0.5"
+                               CacheMode="BitmapCache"
+                               RenderOptions.BitmapScalingMode="Linear"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
-                               Margin="0,12,0,0">
-                            <Image.RenderTransform>
-                                <ScaleTransform x:Name="ArtworkScale" ScaleX="1" ScaleY="1" />
-                            </Image.RenderTransform>
-                        </Image>
+                               Margin="0,12,0,0" />
                     </Grid>
                 </Border>
 
@@ -470,8 +460,12 @@
                             <TextBlock x:Name="TxtApplyHeading" Text="Finishing your setup" FontSize="26" FontWeight="SemiBold" Foreground="#171422" />
                             <TextBlock x:Name="TxtApplyDetail" Text="Applying your preferences..." FontSize="13.5" Foreground="#5C5670" Margin="0,8,0,22" TextWrapping="Wrap" />
 
-                            <Border x:Name="ProgressTrack" Height="8" CornerRadius="4" Background="#ECE8F6">
-                                <Border x:Name="ProgressFill" Height="8" CornerRadius="4" HorizontalAlignment="Left" Width="24" Background="#5B46D9" />
+                            <Border x:Name="ProgressTrack" Height="8" CornerRadius="4" Background="#ECE8F6" ClipToBounds="True">
+                                <Border x:Name="ProgressFill" Height="8" CornerRadius="4" HorizontalAlignment="Stretch" Background="#5B46D9" RenderTransformOrigin="0,0.5">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform x:Name="ProgressScale" ScaleX="0.04" ScaleY="1" />
+                                    </Border.RenderTransform>
+                                </Border>
                             </Border>
                             <TextBlock x:Name="TxtApplyPct" Text="0%" FontSize="12.5" FontWeight="SemiBold" Foreground="#5B46D9" Margin="0,10,0,0" />
                         </StackPanel>
@@ -519,6 +513,7 @@
                     </Border>
                 </Grid>
             </Grid>
+        </Border>
         </Border>
         </Viewbox>
     </Grid>

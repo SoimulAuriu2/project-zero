@@ -24,6 +24,7 @@ namespace ZeroBuilder.Setup
         private bool _setupFinished;
         private bool _needsRebootAfterSetup;
         private string _currentArtFile = string.Empty;
+        private readonly Dictionary<string, BitmapImage> _artworkCache = new Dictionary<string, BitmapImage>(StringComparer.OrdinalIgnoreCase);
 
         public MainWindow(bool previewMode, int initialStep, string? capturePath = null, int? previewWidth = null, int? previewHeight = null, bool walkthroughMode = false)
         {
@@ -36,6 +37,7 @@ namespace ZeroBuilder.Setup
             _plan = SetupExecutor.LoadPlanOrDefault();
 
             ConfigureWindowChrome();
+            PreloadArtworks();
             PopulateInitialState();
 
             int start = Math.Max(0, Math.Min(4, initialStep));
@@ -178,11 +180,9 @@ namespace ZeroBuilder.Setup
             if (animate)
             {
                 var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-                var dur = TimeSpan.FromMilliseconds(240);
+                var dur = TimeSpan.FromMilliseconds(130);
                 ContentSlide.BeginAnimation(TranslateTransform.XProperty,
-                    new DoubleAnimation(direction >= 0 ? 24 : -24, 0, dur) { EasingFunction = ease });
-                ContentHost.BeginAnimation(OpacityProperty,
-                    new DoubleAnimation(0.0, 1.0, dur) { EasingFunction = ease });
+                    new DoubleAnimation(direction >= 0 ? 14 : -14, 0, dur) { EasingFunction = ease });
             }
 
             if (nextStep == 1 && ListRegions.SelectedItem is RegionOption reg)
@@ -214,6 +214,34 @@ namespace ZeroBuilder.Setup
             }
         }
 
+        private void PreloadArtworks()
+        {
+            string[] files = { "art-globe.png", "art-keyboard.png", "art-account.png", "art-drive.png" };
+            foreach (var f in files)
+            {
+                string[] candidates =
+                {
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, f),
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", f),
+                    @"C:\Windows\Setup\ProjectZero\Assets\" + f
+                };
+                string? resolved = candidates.FirstOrDefault(File.Exists);
+                if (resolved == null) continue;
+                try
+                {
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.UriSource = new Uri(resolved, UriKind.Absolute);
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.DecodePixelWidth = 380;
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    _artworkCache[f] = bmp;
+                }
+                catch { }
+            }
+        }
+
         private void UpdateArtwork(int step, bool animate)
         {
             string targetFile = step switch
@@ -228,30 +256,9 @@ namespace ZeroBuilder.Setup
             if (targetFile == _currentArtFile && StageArtwork.Source != null) return;
             _currentArtFile = targetFile;
 
-            string[] candidates =
+            if (_artworkCache.TryGetValue(targetFile, out var cached))
             {
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, targetFile),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", targetFile),
-                @"C:\Windows\Setup\ProjectZero\Assets\" + targetFile
-            };
-
-            string? resolved = candidates.FirstOrDefault(File.Exists);
-            if (resolved == null) return;
-
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.UriSource = new Uri(resolved, UriKind.Absolute);
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.EndInit();
-            StageArtwork.Source = bmp;
-
-            if (animate)
-            {
-                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-                var dur = TimeSpan.FromMilliseconds(220);
-                StageArtwork.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1.0, dur) { EasingFunction = ease });
-                ArtworkScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, 1.0, dur) { EasingFunction = ease });
-                ArtworkScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, 1.0, dur) { EasingFunction = ease });
+                StageArtwork.Source = cached;
             }
         }
 
@@ -347,9 +354,8 @@ namespace ZeroBuilder.Setup
                 {
                     TxtApplyDetail.Text = msg;
                     TxtApplyPct.Text = pct + "%";
-                    double maxW = Math.Max(200, ProgressTrack.ActualWidth > 0 ? ProgressTrack.ActualWidth : 440);
-                    double targetW = Math.Max(24, maxW * Math.Max(0, Math.Min(100, pct)) / 100.0);
-                    ProgressFill.BeginAnimation(WidthProperty, new DoubleAnimation(targetW, TimeSpan.FromMilliseconds(260))
+                    double frac = Math.Max(0.04, Math.Min(1.0, pct / 100.0));
+                    ProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(frac, TimeSpan.FromMilliseconds(180))
                     {
                         EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                     });

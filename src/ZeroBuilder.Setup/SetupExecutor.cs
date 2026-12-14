@@ -13,6 +13,10 @@ namespace ZeroBuilder.Setup
 {
     public static class SetupExecutor
     {
+        public const string CompletedMarkerPath = @"C:\Windows\Setup\ProjectZero\.completed";
+
+        public static bool IsSetupAlreadyCompleted() => File.Exists(CompletedMarkerPath);
+
         public static readonly string[] ProtectedAppx =
         {
             "Microsoft.WindowsStore",
@@ -156,6 +160,12 @@ namespace ZeroBuilder.Setup
                 bool needsReboot = ApplyAccountAndPcName(plan, accountName, pcName, password, useClassicMenu, Log);
 
                 EnsureExplorerShellRestored();
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(CompletedMarkerPath)!);
+                    File.WriteAllText(CompletedMarkerPath, DateTime.UtcNow.ToString("O"), Encoding.UTF8);
+                }
+                catch { }
                 Log($"ProjectZeroSetup live execution complete. needsReboot={needsReboot}");
                 reportProgress(100, "All optimizations applied.");
                 return needsReboot;
@@ -251,24 +261,34 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 Registry.SetValue(ssKey, "08", ssVal, RegistryValueKind.DWord);
                 Registry.SetValue(ssKey, "256", ssVal, RegistryValueKind.DWord);
 
-                int lightVal = plan.IsLightTheme ? 1 : 0;
-                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", lightVal, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", lightVal, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338387Enabled", 0, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "RotatingLockScreenEnabled", 0, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel", "{2cc5ca98-6485-489a-920e-b3e88a6ccce3}", 1, RegistryValueKind.DWord);
+                if (plan.ApplyCustomStyle)
+                {
+                    int lightVal = plan.IsLightTheme ? 1 : 0;
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", lightVal, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", lightVal, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338387Enabled", 0, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "RotatingLockScreenEnabled", 0, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel", "{2cc5ca98-6485-489a-920e-b3e88a6ccce3}", 1, RegistryValueKind.DWord);
 
-                const string advKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
-                Registry.SetValue(advKey, "TaskbarAl", plan.TaskbarLeft ? 0 : 1, RegistryValueKind.DWord);
-                Registry.SetValue(advKey, "ShowTaskViewButton", plan.HideTaskViewButton ? 0 : 1, RegistryValueKind.DWord);
-                Registry.SetValue(advKey, "TaskbarDa", plan.HideWidgetsButton ? 0 : 1, RegistryValueKind.DWord);
-                Registry.SetValue(advKey, "TaskbarMn", plan.HideChatButton ? 0 : 1, RegistryValueKind.DWord);
-                Registry.SetValue(advKey, "HideFileExt", plan.ShowFileExtensions ? 0 : 1, RegistryValueKind.DWord);
-                Registry.SetValue(advKey, "Hidden", plan.ShowHiddenFiles ? 1 : 2, RegistryValueKind.DWord);
-                Registry.SetValue(advKey, "LaunchTo", plan.OpenExplorerToThisPc ? 1 : 2, RegistryValueKind.DWord);
-                Registry.SetValue(advKey, "UseCompactMode", plan.UseCompactExplorerView ? 1 : 0, RegistryValueKind.DWord);
-                Registry.SetValue($@"{advKey}\TaskbarDeveloperSettings", "TaskbarEndTask", plan.EnableTaskbarEndTask ? 1 : 0, RegistryValueKind.DWord);
-                Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", plan.HideTaskbarSearch ? 0 : 1, RegistryValueKind.DWord);
+                    const string advKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+                    Registry.SetValue(advKey, "TaskbarAl", plan.TaskbarLeft ? 0 : 1, RegistryValueKind.DWord);
+                    Registry.SetValue(advKey, "ShowTaskViewButton", plan.HideTaskViewButton ? 0 : 1, RegistryValueKind.DWord);
+                    Registry.SetValue(advKey, "TaskbarDa", plan.HideWidgetsButton ? 0 : 1, RegistryValueKind.DWord);
+                    Registry.SetValue(advKey, "TaskbarMn", plan.HideChatButton ? 0 : 1, RegistryValueKind.DWord);
+                    Registry.SetValue(advKey, "HideFileExt", plan.ShowFileExtensions ? 0 : 1, RegistryValueKind.DWord);
+                    Registry.SetValue(advKey, "Hidden", plan.ShowHiddenFiles ? 1 : 2, RegistryValueKind.DWord);
+                    Registry.SetValue(advKey, "LaunchTo", plan.OpenExplorerToThisPc ? 1 : 2, RegistryValueKind.DWord);
+                    Registry.SetValue(advKey, "UseCompactMode", plan.UseCompactExplorerView ? 1 : 0, RegistryValueKind.DWord);
+                    Registry.SetValue($@"{advKey}\TaskbarDeveloperSettings", "TaskbarEndTask", plan.EnableTaskbarEndTask ? 1 : 0, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", plan.HideTaskbarSearch ? 0 : 1, RegistryValueKind.DWord);
+
+                    if (TryHexToAbgrInt32(plan.AccentColorHex, out int abgr))
+                    {
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "AccentColor", abgr, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "ColorizationColor", abgr, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentColorMenu", abgr, RegistryValueKind.DWord);
+                    }
+                }
 
                 if (useClassicMenu)
                 {
@@ -290,7 +310,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
         {
             try
             {
-                if (!string.IsNullOrWhiteSpace(plan.WallpaperPath) && File.Exists(plan.WallpaperPath))
+                if (plan.ApplyCustomStyle && !string.IsNullOrWhiteSpace(plan.WallpaperPath) && File.Exists(plan.WallpaperPath))
                 {
                     Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallpaperStyle", "10", RegistryValueKind.String);
                     Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "TileWallpaper", "0", RegistryValueKind.String);
@@ -298,7 +318,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     SystemParametersInfo(20, 0, plan.WallpaperPath, 3);
                 }
 
-                if (plan.ApplyCarbonIcons)
+                if (plan.ApplyCustomStyle && plan.ApplyCarbonIcons)
                 {
                     const string ir = @"C:\Windows\Web\ProjectZero\Icons";
                     ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", ir);
@@ -312,9 +332,6 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine("$defKey = 'HKLM\\PZ_DEF_APPLY'");
                 sb.AppendLine("& C:\\Windows\\System32\\reg.exe load $defKey $defHive 2>&1 | Out-Null");
                 sb.AppendLine("if ($LASTEXITCODE -eq 0) { try {");
-                int lightVal = plan.IsLightTheme ? 1 : 0;
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'AppsUseLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'SystemUsesLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                 sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Clipboard', 'EnableClipboardHistory', {(enableClipboard ? 1 : 0)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                 int ssVal = enableStorageSense ? 1 : 0;
                 sb.AppendLine("  $ss = 'HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\StorageSense\\Parameters\\StoragePolicy'");
@@ -322,28 +339,40 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 {
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($ss, '{name}', {ssVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                 }
-                sb.AppendLine("  $adv = 'HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced'");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarAl', {(plan.TaskbarLeft ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'ShowTaskViewButton', {(plan.HideTaskViewButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarDa', {(plan.HideWidgetsButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarMn', {(plan.HideChatButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'HideFileExt', {(plan.ShowFileExtensions ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'Hidden', {(plan.ShowHiddenFiles ? 1 : 2)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'LaunchTo', {(plan.OpenExplorerToThisPc ? 1 : 2)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'UseCompactMode', {(plan.UseCompactExplorerView ? 1 : 0)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue(\"$adv\\TaskbarDeveloperSettings\", 'TaskbarEndTask', {(plan.EnableTaskbarEndTask ? 1 : 0)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Search', 'SearchboxTaskbarMode', {(plan.HideTaskbarSearch ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', 'SubscribedContent-338387Enabled', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel', '{2cc5ca98-6485-489a-920e-b3e88a6ccce3}', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                if (plan.ApplyCustomStyle)
+                {
+                    int lightVal = plan.IsLightTheme ? 1 : 0;
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'AppsUseLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'SystemUsesLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine("  $adv = 'HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced'");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarAl', {(plan.TaskbarLeft ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'ShowTaskViewButton', {(plan.HideTaskViewButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarDa', {(plan.HideWidgetsButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarMn', {(plan.HideChatButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'HideFileExt', {(plan.ShowFileExtensions ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'Hidden', {(plan.ShowHiddenFiles ? 1 : 2)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'LaunchTo', {(plan.OpenExplorerToThisPc ? 1 : 2)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'UseCompactMode', {(plan.UseCompactExplorerView ? 1 : 0)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue(\"$adv\\TaskbarDeveloperSettings\", 'TaskbarEndTask', {(plan.EnableTaskbarEndTask ? 1 : 0)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Search', 'SearchboxTaskbarMode', {(plan.HideTaskbarSearch ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', 'SubscribedContent-338387Enabled', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel', '{2cc5ca98-6485-489a-920e-b3e88a6ccce3}', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    if (TryHexToAbgrInt32(plan.AccentColorHex, out int abgr))
+                    {
+                        sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\DWM', 'AccentColor', {abgr}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                        sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\DWM', 'ColorizationColor', {abgr}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                        sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent', 'AccentColorMenu', {abgr}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    }
+                    if (!string.IsNullOrWhiteSpace(plan.WallpaperPath) && File.Exists(plan.WallpaperPath))
+                    {
+                        sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'WallPaper', '{EscapePs(plan.WallpaperPath)}', [Microsoft.Win32.RegistryValueKind]::String)");
+                        sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'WallpaperStyle', '10', [Microsoft.Win32.RegistryValueKind]::String)");
+                        sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'TileWallpaper', '0', [Microsoft.Win32.RegistryValueKind]::String)");
+                    }
+                }
                 if (useClassicMenu)
                 {
                     sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32', '', '', [Microsoft.Win32.RegistryValueKind]::String)");
-                }
-                if (!string.IsNullOrWhiteSpace(plan.WallpaperPath) && File.Exists(plan.WallpaperPath))
-                {
-                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'WallPaper', '{EscapePs(plan.WallpaperPath)}', [Microsoft.Win32.RegistryValueKind]::String)");
-                    sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'WallpaperStyle', '10', [Microsoft.Win32.RegistryValueKind]::String)");
-                    sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'TileWallpaper', '0', [Microsoft.Win32.RegistryValueKind]::String)");
                 }
                 sb.AppendLine("} finally {");
                 sb.AppendLine("  [GC]::Collect(); [GC]::WaitForPendingFinalizers()");
@@ -502,42 +531,49 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
         {
             var sb = new StringBuilder();
             sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue'");
-            int lightVal = plan.IsLightTheme ? 1 : 0;
-            sb.AppendLine($"[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'AppsUseLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-            sb.AppendLine($"[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'SystemUsesLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-            sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', 'SubscribedContent-338387Enabled', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
-            sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel', '{2cc5ca98-6485-489a-920e-b3e88a6ccce3}', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
+            if (plan.ApplyCustomStyle)
+            {
+                int lightVal = plan.IsLightTheme ? 1 : 0;
+                sb.AppendLine($"[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'AppsUseLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine($"[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'SystemUsesLightTheme', {lightVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', 'SubscribedContent-338387Enabled', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel', '{2cc5ca98-6485-489a-920e-b3e88a6ccce3}', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                if (TryHexToAbgrInt32(plan.AccentColorHex, out int abgr))
+                {
+                    sb.AppendLine($"[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\DWM', 'AccentColor', {abgr}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\DWM', 'ColorizationColor', {abgr}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent', 'AccentColorMenu', {abgr}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                }
+                if (!string.IsNullOrWhiteSpace(plan.WallpaperPath))
+                {
+                    sb.AppendLine($"$wp = '{EscapePs(plan.WallpaperPath)}'");
+                    sb.AppendLine("if (Test-Path $wp) {");
+                    sb.AppendLine("  Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class PZW2 { [DllImport(\"user32.dll\", CharSet=CharSet.Auto)] public static extern int SystemParametersInfo(int a, int b, string c, int d); }'");
+                    sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Control Panel\\Desktop', 'WallpaperStyle', '10', [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Control Panel\\Desktop', 'TileWallpaper', '0', [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("  [void][PZW2]::SystemParametersInfo(20, 0, $wp, 3)");
+                    sb.AppendLine("}");
+                }
+                if (plan.ApplyCarbonIcons)
+                {
+                    sb.AppendLine("$ir = 'C:\\Windows\\Web\\ProjectZero\\Icons'");
+                    sb.AppendLine("$cu = 'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID'");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\DefaultIcon\", '', \"$ir\\this-pc.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{59031A47-3F72-44A7-89C5-5595FE6B30EE}\\DefaultIcon\", '', \"$ir\\user-folder.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\\DefaultIcon\", '', \"$ir\\network.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\", '', \"$ir\\recycle-empty.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\", 'empty', \"$ir\\recycle-empty.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\", 'full', \"$ir\\recycle-full.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}\\DefaultIcon\", '', \"$ir\\control-panel.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{26EE0668-A00A-44D7-9371-BEB064C98683}\\DefaultIcon\", '', \"$ir\\settings.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Classes\\ms-settings\\DefaultIcon', '', \"$ir\\settings.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("$libMap = @{ Desktop='folder-desktop.ico'; Documents='folder-documents.ico'; Downloads='folder-downloads.ico'; Pictures='folder-pictures.ico'; Music='folder-music.ico'; Videos='folder-videos.ico' }");
+                    sb.AppendLine("foreach ($k in $libMap.Keys) { $dir = Join-Path $env:USERPROFILE $k; $ico = Join-Path $ir $libMap[$k]; if ((Test-Path $dir) -and (Test-Path $ico)) { $ini = Join-Path $dir 'desktop.ini'; if (Test-Path $ini) { attrib.exe -h -s $ini | Out-Null }; Set-Content -Path $ini -Value \"[.ShellClassInfo]`r`nIconResource=$ico,0\" -Encoding Unicode -Force; attrib.exe +h +s $ini | Out-Null; attrib.exe +r $dir | Out-Null } }");
+                }
+            }
             if (useClassicMenu)
             {
                 sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32', '', '', [Microsoft.Win32.RegistryValueKind]::String)");
-            }
-
-            if (!string.IsNullOrWhiteSpace(plan.WallpaperPath))
-            {
-                sb.AppendLine($"$wp = '{EscapePs(plan.WallpaperPath)}'");
-                sb.AppendLine("if (Test-Path $wp) {");
-                sb.AppendLine("  Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class PZW2 { [DllImport(\"user32.dll\", CharSet=CharSet.Auto)] public static extern int SystemParametersInfo(int a, int b, string c, int d); }'");
-                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Control Panel\\Desktop', 'WallpaperStyle', '10', [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Control Panel\\Desktop', 'TileWallpaper', '0', [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("  [void][PZW2]::SystemParametersInfo(20, 0, $wp, 3)");
-                sb.AppendLine("}");
-            }
-
-            if (plan.ApplyCarbonIcons)
-            {
-                sb.AppendLine("$ir = 'C:\\Windows\\Web\\ProjectZero\\Icons'");
-                sb.AppendLine("$cu = 'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID'");
-                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\DefaultIcon\", '', \"$ir\\this-pc.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{59031A47-3F72-44A7-89C5-5595FE6B30EE}\\DefaultIcon\", '', \"$ir\\user-folder.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\\DefaultIcon\", '', \"$ir\\network.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\", '', \"$ir\\recycle-empty.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\", 'empty', \"$ir\\recycle-empty.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\", 'full', \"$ir\\recycle-full.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}\\DefaultIcon\", '', \"$ir\\control-panel.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{26EE0668-A00A-44D7-9371-BEB064C98683}\\DefaultIcon\", '', \"$ir\\settings.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Classes\\ms-settings\\DefaultIcon', '', \"$ir\\settings.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("$libMap = @{ Desktop='folder-desktop.ico'; Documents='folder-documents.ico'; Downloads='folder-downloads.ico'; Pictures='folder-pictures.ico'; Music='folder-music.ico'; Videos='folder-videos.ico' }");
-                sb.AppendLine("foreach ($k in $libMap.Keys) { $dir = Join-Path $env:USERPROFILE $k; $ico = Join-Path $ir $libMap[$k]; if ((Test-Path $dir) -and (Test-Path $ico)) { $ini = Join-Path $dir 'desktop.ini'; if (Test-Path $ini) { attrib.exe -h -s $ini | Out-Null }; Set-Content -Path $ini -Value \"[.ShellClassInfo]`r`nIconResource=$ico,0\" -Encoding Unicode -Force; attrib.exe +h +s $ini | Out-Null; attrib.exe +r $dir | Out-Null } }");
             }
 
             sb.AppendLine("& C:\\Windows\\System32\\ie4uinit.exe -show | Out-Null");
@@ -546,6 +582,21 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             sb.AppendLine($"Remove-Item -LiteralPath (Join-Path $env:SystemDrive 'Users\\{EscapePs(tempAccountName)}') -Recurse -Force -ErrorAction SilentlyContinue");
             sb.AppendLine("Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue");
             return sb.ToString();
+        }
+
+        private static bool TryHexToAbgrInt32(string hex, out int abgr)
+        {
+            abgr = 0;
+            if (string.IsNullOrWhiteSpace(hex) || hex.Equals("Default", StringComparison.OrdinalIgnoreCase)) return false;
+            var clean = hex.Trim().TrimStart('#');
+            if (clean.Length != 6) return false;
+            if (!uint.TryParse(clean, System.Globalization.NumberStyles.HexNumber, null, out uint rgb)) return false;
+            uint r = (rgb >> 16) & 0xFF;
+            uint g = (rgb >> 8) & 0xFF;
+            uint b = rgb & 0xFF;
+            uint packed = 0xFF000000u | (b << 16) | (g << 8) | r;
+            abgr = unchecked((int)packed);
+            return true;
         }
 
         public static void RestartExplorer()

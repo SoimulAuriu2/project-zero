@@ -97,10 +97,10 @@ public sealed class IsoGeneratorService
     {
         const string engine = "Windows ADK oscdimg (BIOS + UEFI)";
         var biosBoot = Path.Combine(stagedIsoDir, "boot", "etfsboot.com");
-        var uefiNoPrompt = Path.Combine(stagedIsoDir, "efi", "microsoft", "boot", "efisys_noprompt.bin");
         var uefiPrompt = Path.Combine(stagedIsoDir, "efi", "microsoft", "boot", "efisys.bin");
-        var uefiBoot = File.Exists(uefiNoPrompt) ? uefiNoPrompt
-            : File.Exists(uefiPrompt) ? uefiPrompt
+        var uefiNoPrompt = Path.Combine(stagedIsoDir, "efi", "microsoft", "boot", "efisys_noprompt.bin");
+        var uefiBoot = File.Exists(uefiPrompt) ? uefiPrompt
+            : File.Exists(uefiNoPrompt) ? uefiNoPrompt
             : null;
 
         if (uefiBoot is null && !File.Exists(biosBoot))
@@ -171,10 +171,10 @@ public sealed class IsoGeneratorService
         CancellationToken ct)
     {
         const string engine = "Windows IMAPI2 (UEFI UDF 1.02)";
-        var uefiNoPrompt = Path.Combine(baseIsoRootDir, "efi", "microsoft", "boot", "efisys_noprompt.bin");
         var uefiPrompt = Path.Combine(baseIsoRootDir, "efi", "microsoft", "boot", "efisys.bin");
-        var uefiBoot = File.Exists(uefiNoPrompt) ? uefiNoPrompt
-            : File.Exists(uefiPrompt) ? uefiPrompt
+        var uefiNoPrompt = Path.Combine(baseIsoRootDir, "efi", "microsoft", "boot", "efisys_noprompt.bin");
+        var uefiBoot = File.Exists(uefiPrompt) ? uefiPrompt
+            : File.Exists(uefiNoPrompt) ? uefiNoPrompt
             : null;
 
         if (uefiBoot is null)

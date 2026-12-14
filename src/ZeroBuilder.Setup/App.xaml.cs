@@ -56,6 +56,14 @@ namespace ZeroBuilder.Setup
             _previewMode = preview;
             if (!preview)
             {
+                if (SetupExecutor.IsSetupAlreadyCompleted())
+                {
+                    SetupExecutor.EnsureExplorerShellRestored();
+                    SetupExecutor.RestartExplorer();
+                    Shutdown(0);
+                    return;
+                }
+
                 // Restore Winlogon Shell to explorer.exe immediately so even an abrupt
                 // reboot or crash during setup never leaves Windows without a desktop shell.
                 SetupExecutor.EnsureExplorerShellRestored();
