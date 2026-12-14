@@ -62,6 +62,8 @@ public static class FirstBootSetupGenerator
             && effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal
             && hasCustomIcons;
 
+        var removeOneDrive = approved.Any(e => e.Definition.Id.Equals("cat-a-onedrive", StringComparison.OrdinalIgnoreCase));
+
         var payload = new
         {
             PreferredEditionIndex = preferredEditionIndex ?? 0,
@@ -72,6 +74,7 @@ public static class FirstBootSetupGenerator
             EnableClipboardHistory = effectiveStyle.EnableClipboardHistory,
             EnableStorageSenseDaily = effectiveStyle.EnableStorageSenseDaily,
             UseClassicContextMenu = effectiveStyle.UseClassicContextMenu,
+            RemoveOneDrive = removeOneDrive,
             AppxPatterns = appxPatterns,
             CapabilityPatterns = capPatterns,
             FeatureNames = featPatterns

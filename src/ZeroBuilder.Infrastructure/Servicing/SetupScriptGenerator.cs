@@ -49,8 +49,10 @@ public static class SetupScriptGenerator
         sb.AppendLine("}");
         sb.AppendLine();
 
-        // Keep OOBE BypassNRO active regardless of order
+        // Keep OOBE BypassNRO and fast first-logon flags active regardless of order
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE' 'BypassNRO' 1");
+        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'EnableFirstLogonAnimation' 0");
+        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE' 'DisablePrivacyExperience' 1");
 
         var approved = evaluated
             .Where(e => e.IsApproved && !e.IsLocked && !ProtectedComponentGuard.IsLocked(e.Definition))
@@ -191,6 +193,12 @@ public static class SetupScriptGenerator
             sb.AppendLine("        Set-RegDword $ss '08' 1");
             sb.AppendLine("        Set-RegDword $ss '256' 1");
             sb.AppendLine("        Set-RegDword $ss '32' 0");
+        }
+
+        var removeOneDrive = approved.Any(e => e.Definition.Id.Equals("cat-a-onedrive", StringComparison.OrdinalIgnoreCase));
+        if (removeOneDrive)
+        {
+            sb.AppendLine("        & C:\\Windows\\System32\\reg.exe delete \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v OneDriveSetup /f 2>&1 | Out-Null");
         }
 
         if (effectiveStyle.ApplyCustomStyle)

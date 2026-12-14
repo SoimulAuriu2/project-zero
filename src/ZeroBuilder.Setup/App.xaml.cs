@@ -1,5 +1,7 @@
 using System;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace ZeroBuilder.Setup
 {
@@ -7,6 +9,9 @@ namespace ZeroBuilder.Setup
     {
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Force software WPF compositing so ProjectZeroSetup never stalls or renders
+            // black on basic virtual display adapters before GPU drivers are installed.
+            RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
             base.OnStartup(e);
 
             bool preview = false;

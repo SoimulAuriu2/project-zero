@@ -203,6 +203,20 @@ foreach ($p in $targets) {
                 sb.AppendLine($"foreach ($fn in @({arr})) {{ Disable-WindowsOptionalFeature -Online -FeatureName $fn -NoRestart -ErrorAction SilentlyContinue | Out-Null }}");
             }
 
+            if (plan.RemoveOneDrive)
+            {
+                sb.AppendLine(@"
+Get-Process OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+$od64 = Join-Path $env:SystemRoot 'SysWOW64\OneDriveSetup.exe'
+$od32 = Join-Path $env:SystemRoot 'System32\OneDriveSetup.exe'
+$odExe = if (Test-Path $od64) { $od64 } elseif (Test-Path $od32) { $od32 } else { $null }
+if ($odExe) { Start-Process -FilePath $odExe -ArgumentList '/uninstall' -NoNewWindow -Wait -ErrorAction SilentlyContinue }
+reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v System.IsPinnedToNameSpaceTree /t REG_DWORD /d 0 /f 2>&1 | Out-Null
+reg add 'HKCR\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v System.IsPinnedToNameSpaceTree /t REG_DWORD /d 0 /f 2>&1 | Out-Null
+reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v System.IsPinnedToNameSpaceTree /t REG_DWORD /d 0 /f 2>&1 | Out-Null
+");
+            }
+
             report(44, "Updating optional Windows capabilities...");
             RunPowerShell(sb.ToString(), log);
             report(70, "Windows Store and Defender verification complete.");

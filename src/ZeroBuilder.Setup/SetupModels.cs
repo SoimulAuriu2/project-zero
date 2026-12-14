@@ -13,6 +13,7 @@ namespace ZeroBuilder.Setup
         [DataMember] public bool EnableClipboardHistory { get; set; } = true;
         [DataMember] public bool EnableStorageSenseDaily { get; set; } = true;
         [DataMember] public bool UseClassicContextMenu { get; set; }
+        [DataMember] public bool RemoveOneDrive { get; set; }
         [DataMember] public List<string> AppxPatterns { get; set; } = new List<string>();
         [DataMember] public List<string> CapabilityPatterns { get; set; } = new List<string>();
         [DataMember] public List<string> FeatureNames { get; set; } = new List<string>();

@@ -1,14 +1,16 @@
 $ErrorActionPreference = 'Stop'
 $srcDir = $PSScriptRoot
-$outDir = 'D:\Project Zero\Assets\Setup'
+$repoRoot = Split-Path (Split-Path $srcDir -Parent) -Parent
+$outDir = Join-Path $repoRoot 'Assets\Setup'
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 $outExe = Join-Path $outDir 'ProjectZeroWinPE.exe'
 $objDir = Join-Path $srcDir 'obj'
 New-Item -ItemType Directory -Path $objDir -Force | Out-Null
 
-$vs = 'C:\Program Files\Microsoft Visual Studio\18\Community'
-$vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
-if (-not (Test-Path $vcvars)) { throw "vcvars64.bat not found at $vcvars" }
+$vcvars = Get-ChildItem -Path 'C:\Program Files\Microsoft Visual Studio', 'C:\Program Files (x86)\Microsoft Visual Studio' `
+    -Filter 'vcvars64.bat' -Recurse -ErrorAction SilentlyContinue |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $vcvars) { throw "vcvars64.bat not found under Visual Studio installations." }
 
 $bat = Join-Path $objDir 'compile_winpe.bat'
 @"

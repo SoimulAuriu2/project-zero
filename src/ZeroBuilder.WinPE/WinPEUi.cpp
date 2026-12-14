@@ -458,7 +458,7 @@ namespace pz::winpe
                 }
             }
             bool uefi = IsUefiFirmware();
-            double overheadGb = uefi ? (hasSys ? 0.9 : 1.4) : (hasSys ? 0.1 : 0.25);
+            double overheadGb = uefi ? (hasSys ? 0.72 : 1.0) : (hasSys ? 0.05 : 0.15);
             double usable = std::max(16.0, std::floor((freeGb - overheadGb) * 10.0) / 10.0);
             if (usable > freeGb) usable = std::floor(freeGb * 10.0) / 10.0;
 
@@ -1296,6 +1296,11 @@ namespace pz::winpe
                 PostQuitMessage(0);
                 return;
             }
+            if (ctl.Id == L"nav_restart")
+            {
+                RebootNow();
+                return;
+            }
             if (ctl.Id == L"standard_setup")
             {
                 if (st.PreviewMode)
@@ -1425,7 +1430,8 @@ namespace pz::winpe
                     return;
                 }
                 int diskNum = st.NewPartDiskNumber;
-                unsigned long long sizeMb = static_cast<unsigned long long>(std::llround(gb * 1024.0));
+                bool useFullDisk = std::abs(gb - st.NewPartDefaultGb) < 0.08;
+                unsigned long long sizeMb = useFullDisk ? 0ULL : static_cast<unsigned long long>(std::llround(gb * 1024.0));
                 st.ShowNewPartBar = false;
 
                 if (st.PreviewMode)

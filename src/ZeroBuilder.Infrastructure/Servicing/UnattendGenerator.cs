@@ -71,7 +71,8 @@ public static class UnattendGenerator
                     new XAttribute("publicKeyToken", "31bf3856ad364e35"),
                     new XAttribute("language", "neutral"),
                     new XAttribute("versionScope", "nonSxS"),
-                    new XElement(UnattendNs + "ComputerName", computerName)));
+                    new XElement(UnattendNs + "ComputerName", computerName),
+                    new XElement(UnattendNs + "TimeZone", "UTC")));
             }
 
             if (emitFirstBoot)
@@ -85,7 +86,17 @@ public static class UnattendGenerator
                     new XElement(UnattendNs + "RunSynchronousCommand",
                         new XAttribute(WcmNs + "action", "add"),
                         new XElement(UnattendNs + "Order", "2"),
-                        new XElement(UnattendNs + "Path", @"powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\ProjectZero-Specialize.ps1"),
+                        new XElement(UnattendNs + "Path", @"reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System /v EnableFirstLogonAnimation /t REG_DWORD /d 0 /f"),
+                        new XElement(UnattendNs + "Description", "Skip slow first-logon welcome animation")),
+                    new XElement(UnattendNs + "RunSynchronousCommand",
+                        new XAttribute(WcmNs + "action", "add"),
+                        new XElement(UnattendNs + "Order", "3"),
+                        new XElement(UnattendNs + "Path", @"reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f"),
+                        new XElement(UnattendNs + "Description", "Disable stock OOBE privacy prompt")),
+                    new XElement(UnattendNs + "RunSynchronousCommand",
+                        new XAttribute(WcmNs + "action", "add"),
+                        new XElement(UnattendNs + "Order", "4"),
+                        new XElement(UnattendNs + "Path", @"powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\ProjectZero-Specialize.ps1"),
                         new XElement(UnattendNs + "Description", "Apply PROJECT ZERO policies, defaults & icons")));
 
                 specPass.Add(new XElement(UnattendNs + "component",
@@ -100,9 +111,26 @@ public static class UnattendGenerator
             unattendRoot.Add(specPass);
         }
 
-        // 3. oobeSystem pass: Local/FirstBoot account + Win11 24H2/26H2 OOBE loop prevention + Project Zero Setup launch
+        // 3. oobeSystem pass: International-Core + Local/FirstBoot account + Win11 24H2/26H2 OOBE bypass + Project Zero Setup launch
         if (wantsLocalOrFirstBoot || emitFirstBoot)
         {
+            var oobePass = new XElement(UnattendNs + "settings", new XAttribute("pass", "oobeSystem"));
+
+            if (wantsLocalOrFirstBoot)
+            {
+                oobePass.Add(new XElement(UnattendNs + "component",
+                    new XAttribute("name", "Microsoft-Windows-International-Core"),
+                    new XAttribute("processorArchitecture", "amd64"),
+                    new XAttribute("publicKeyToken", "31bf3856ad364e35"),
+                    new XAttribute("language", "neutral"),
+                    new XAttribute("versionScope", "nonSxS"),
+                    new XElement(UnattendNs + "InputLocale", "0409:00000409"),
+                    new XElement(UnattendNs + "SystemLocale", "en-US"),
+                    new XElement(UnattendNs + "UILanguage", "en-US"),
+                    new XElement(UnattendNs + "UILanguageFallback", "en-US"),
+                    new XElement(UnattendNs + "UserLocale", "en-US")));
+            }
+
             var shellComp = new XElement(UnattendNs + "component",
                 new XAttribute("name", "Microsoft-Windows-Shell-Setup"),
                 new XAttribute("processorArchitecture", "amd64"),
@@ -145,6 +173,8 @@ public static class UnattendGenerator
                     new XElement(UnattendNs + "HideOnlineAccountScreens", "true"),
                     new XElement(UnattendNs + "HideOEMRegistrationScreen", "true"),
                     new XElement(UnattendNs + "HideWirelessSetupInOOBE", "true"),
+                    new XElement(UnattendNs + "SkipMachineOOBE", "true"),
+                    new XElement(UnattendNs + "SkipUserOOBE", "true"),
                     new XElement(UnattendNs + "ProtectYourPC", "3")));
 
                 shellComp.Add(new XElement(UnattendNs + "AutoLogon",
@@ -166,9 +196,8 @@ public static class UnattendGenerator
                         new XElement(UnattendNs + "Description", "Launch PROJECT ZERO Interactive First-Boot Setup"))));
             }
 
-            unattendRoot.Add(new XElement(UnattendNs + "settings",
-                new XAttribute("pass", "oobeSystem"),
-                shellComp));
+            oobePass.Add(shellComp);
+            unattendRoot.Add(oobePass);
         }
 
         var doc = new XDocument(new XDeclaration("1.0", "utf-8", null), unattendRoot);

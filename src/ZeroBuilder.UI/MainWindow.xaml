@@ -1130,6 +1130,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Text="Settings &amp; diagnostics" Style="{StaticResource PageTitleStyle}" Margin="0,0,0,16" />
@@ -1221,6 +1222,20 @@
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
+                            </Grid>
+                        </Border>
+
+                        <!-- Credits & Repository -->
+                        <Border Grid.Row="3" Margin="0,12,0,0" Padding="4,2">
+                            <Grid>
+                                <TextBlock Text="Made by SoimulAuriu · GPL-3.0 open-source Windows 11 customizer"
+                                           Style="{StaticResource CaptionTextStyle}"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Left" />
+                                <Button Style="{StaticResource GhostButtonStyle}"
+                                        Content="GitHub · SoimulAuriu2/project-zero"
+                                        Command="{Binding OpenGitHubCommand}"
+                                        HorizontalAlignment="Right" />
                             </Grid>
                         </Border>
                     </Grid>

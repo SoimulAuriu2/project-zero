@@ -628,7 +628,7 @@ namespace pz::winpe
         }
 
         unsigned long long freeMb = static_cast<unsigned long long>(std::max(0.0, freeGb * 1024.0));
-        unsigned long long overheadMb = uefi ? (hasSysPart ? 768ULL : 1400ULL) : (hasSysPart ? 64ULL : 200ULL);
+        unsigned long long overheadMb = uefi ? (hasSysPart ? 740ULL : 1024ULL) : (hasSysPart ? 64ULL : 150ULL);
         unsigned long long targetWinMb = sizeMb;
         if (targetWinMb > 0 && freeMb > overheadMb + 4096ULL && targetWinMb > freeMb - overheadMb)
         {
@@ -917,7 +917,16 @@ namespace pz::winpe
     {
         if (IsRunningInWinPE())
         {
-            RunProcessCapture(L"wpeutil.exe reboot");
+            STARTUPINFOW si{ sizeof(si) };
+            si.dwFlags = STARTF_USESHOWWINDOW;
+            si.wShowWindow = SW_HIDE;
+            PROCESS_INFORMATION pi{};
+            std::wstring cmd = L"wpeutil.exe reboot";
+            if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+            {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
         }
         PostQuitMessage(0);
     }

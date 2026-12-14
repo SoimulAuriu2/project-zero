@@ -125,6 +125,7 @@ public sealed class MainViewModel : ObservableObject
         RestartAsAdminCommand = new RelayCommand(RestartAsAdministrator);
         OpenLogsFolderCommand = new RelayCommand(OpenLogsFolder);
         OpenOutputFolderCommand = new RelayCommand(OpenOutputFolder);
+        OpenGitHubCommand = new RelayCommand(OpenGitHub);
         OpenDocsUrlCommand = new RelayCommand(OpenSelectedModificationDocs, () => !string.IsNullOrWhiteSpace(SelectedModification?.Def.MicrosoftDocsUrl));
 
         ContinueToCustomizeCommand = new RelayCommand(() => SelectedNavIndex = 1);
@@ -1046,6 +1047,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand RestartAsAdminCommand { get; }
     public RelayCommand OpenLogsFolderCommand { get; }
     public RelayCommand OpenOutputFolderCommand { get; }
+    public RelayCommand OpenGitHubCommand { get; }
     public RelayCommand OpenDocsUrlCommand { get; }
     public RelayCommand ContinueToCustomizeCommand { get; }
     public RelayCommand ContinueToStyleCommand { get; }
@@ -1126,9 +1128,12 @@ public sealed class MainViewModel : ObservableObject
 
     private void BrowseIso()
     {
-        var initialDir = Directory.Exists(@"D:\PrismDownloads\Compressed") ? @"D:\PrismDownloads\Compressed"
-            : Directory.Exists(@"D:\PrismDownloads") ? @"D:\PrismDownloads"
-            : Directory.Exists(Path.Combine(_paths.AppRoot, "sources")) ? Path.Combine(_paths.AppRoot, "sources")
+        var userDownloads = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(userDownloads))
+            userDownloads = Path.Combine(userDownloads, "Downloads");
+
+        var initialDir = Directory.Exists(Path.Combine(_paths.AppRoot, "sources")) ? Path.Combine(_paths.AppRoot, "sources")
+            : !string.IsNullOrWhiteSpace(userDownloads) && Directory.Exists(userDownloads) ? userDownloads
             : _paths.AppRoot;
 
         var dlg = new OpenFileDialog
@@ -1249,6 +1254,19 @@ public sealed class MainViewModel : ObservableObject
         var url = SelectedModification?.Def.MicrosoftDocsUrl;
         if (string.IsNullOrWhiteSpace(url)) return;
         Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+    }
+
+    private void OpenGitHub()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "https://github.com/SoimulAuriu2/project-zero",
+                UseShellExecute = true
+            });
+        }
+        catch { }
     }
 
     private void CancelActiveOperation()
@@ -1694,6 +1712,7 @@ public sealed class MainViewModel : ObservableObject
         "cat-b-privacy-diag-required",
         "cat-b-privacy-advertising-id",
         "cat-b-privacy-consumer-features",
+        "cat-b-privacy-copilot-policy",
         "cat-b-privacy-activity-history",
         "cat-b-privacy-start-websearch",
         "cat-b-privacy-lockscreen-tips",

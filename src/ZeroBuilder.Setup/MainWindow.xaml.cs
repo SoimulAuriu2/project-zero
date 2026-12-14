@@ -174,8 +174,7 @@ namespace ZeroBuilder.Setup
             {
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, targetFile),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", targetFile),
-                @"C:\Windows\Setup\ProjectZero\Assets\" + targetFile,
-                @"D:\Project Zero\Assets\Setup\" + targetFile
+                @"C:\Windows\Setup\ProjectZero\Assets\" + targetFile
             };
 
             string? resolved = candidates.FirstOrDefault(File.Exists);

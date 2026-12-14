@@ -13,6 +13,7 @@ public sealed class ProfilePresetService
         "cat-b-privacy-diag-required",
         "cat-b-privacy-advertising-id",
         "cat-b-privacy-consumer-features",
+        "cat-b-privacy-copilot-policy",
         "cat-b-privacy-start-websearch",
         "cat-b-privacy-lockscreen-tips",
         "cat-b-privacy-delivery-opt"

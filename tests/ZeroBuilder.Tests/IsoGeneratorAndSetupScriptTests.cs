@@ -137,7 +137,41 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         var xmlLocal = UnattendGenerator.GenerateAutounattendXml(localStyle, includeSpecializeSetupScript: true);
         Assert.Contains("pass=\"specialize\"", xmlLocal);
         Assert.Contains("pass=\"oobeSystem\"", xmlLocal);
+        Assert.Contains("Microsoft-Windows-International-Core", xmlLocal);
+        Assert.Contains("<SkipMachineOOBE>true</SkipMachineOOBE>", xmlLocal);
+        Assert.Contains("<SkipUserOOBE>true</SkipUserOOBE>", xmlLocal);
+        Assert.Contains("EnableFirstLogonAnimation", xmlLocal);
+        Assert.Contains("-WindowStyle Hidden", xmlLocal);
         Assert.Contains("<HideOnlineAccountScreens>true</HideOnlineAccountScreens>", xmlLocal);
         Assert.Contains("PlayerZero", xmlLocal);
+    }
+
+    [Fact]
+    public void FirstBootSetupPlan_EnablesOneDriveRemovalWhenApproved()
+    {
+        var resolver = new PortablePathResolver();
+        var loader = new JsonCatalogLoader();
+        var mods = loader.LoadModifications(resolver.CatalogDirectory);
+
+        var oneDriveDef = Assert.Single(mods, m => m.Id == "cat-a-onedrive");
+        var copilotDef = Assert.Single(mods, m => m.Id == "cat-a-copilot");
+        Assert.True(oneDriveDef.DefaultApproved);
+        Assert.True(copilotDef.DefaultApproved);
+
+        var evaluated = new List<EvaluatedModification>
+        {
+            new(oneDriveDef, detectedInImage: true, ["Microsoft.OneDriveSync"], isApproved: true, isLocked: false, "Approved")
+        };
+
+        var json = FirstBootSetupGenerator.GenerateSetupPlanJson(
+            evaluated,
+            WallpaperChoice.Wallpaper1,
+            "project-zero-default.png",
+            new StyleAndOobeSettings(),
+            hasCustomIcons: true,
+            preferredEditionIndex: 1);
+
+        Assert.Contains("\"RemoveOneDrive\": true", json);
+        Assert.Contains("Microsoft.OneDriveSync", json);
     }
 }
