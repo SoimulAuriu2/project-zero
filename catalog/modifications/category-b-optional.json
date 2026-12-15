@@ -275,7 +275,7 @@
     "testingRequirements": "Verify taskbar renders cleanly without Widgets errors.",
     "microsoftDocsUrl": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-newsandinterests",
     "riskLevel": "Low",
-    "defaultApproved": false,
+    "defaultApproved": true,
     "experimental": false,
     "locked": false
   },
@@ -515,7 +515,7 @@
     "testingRequirements": "Verify Edge, Store, Widgets/WebView2 apps launch cleanly with no background msedge.exe processes after closing Edge.",
     "microsoftDocsUrl": "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies#backgroundmodeenabled",
     "riskLevel": "Low",
-    "defaultApproved": false,
+    "defaultApproved": true,
     "experimental": false,
     "locked": false
   }

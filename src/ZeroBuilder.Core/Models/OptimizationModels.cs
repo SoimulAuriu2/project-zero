@@ -7,7 +7,8 @@ public enum ConfigurationProfileKind
 {
     MinimalSafe,
     BalancedPrivacy,
-    GamingClean
+    GamingClean,
+    MaximumClean
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]

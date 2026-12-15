@@ -466,9 +466,10 @@
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <Button Style="{StaticResource GhostButtonStyle}" Content="Load..." Command="{Binding LoadConfigCommand}" Margin="0,0,6,0" />
-                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Minimal safe" Command="{Binding ApplySafeDefaultsCommand}" Margin="0,0,6,0" />
-                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Balanced privacy" Command="{Binding ApplyBalancedPrivacyCommand}" Margin="0,0,6,0" />
-                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Gaming clean" Command="{Binding ApplyGamingCleanCommand}" Margin="0,0,6,0" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Minimal" Command="{Binding ApplySafeDefaultsCommand}" ToolTip="Removes obvious promo bloat (Copilot, OneDrive, social stubs) while keeping utilities like Clock, Sticky Notes, Camera and Sound Recorder; disables Widgets and Edge background boost." Margin="0,0,6,0" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Privacy" Command="{Binding ApplyBalancedPrivacyCommand}" ToolTip="Removes promo bloat plus telemetry/tracking/Recall/Widgets/Edge background while keeping Game DVR, Camera, and Mic permissions open." Margin="0,0,6,0" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Gaming" Command="{Binding ApplyGamingCleanCommand}" ToolTip="Removes consumer bloat, disables Game DVR + Background Store apps + Widgets + Edge background, while preserving Xbox Gaming Services and legacy WMP video codecs." Margin="0,0,6,0" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Max clean" Command="{Binding ApplyMaximumCleanCommand}" ToolTip="Deletes all safe non-essential apps, legacy capabilities (WordPad, ISE, XPS, Fax, Work Folders, Recall), and background bloat while protecting Defender, Store, Update, and hardware mics/cams." Margin="0,0,6,0" />
                                 <Button Style="{StaticResource GhostButtonStyle}" Content="Keep all" Command="{Binding RejectAllCommand}" />
                             </StackPanel>
                         </Grid>
@@ -628,7 +629,7 @@
                             <StackPanel HorizontalAlignment="Left" MaxWidth="600">
                                 <TextBlock Text="Privacy &amp; features" Style="{StaticResource PageTitleStyle}" />
                                 <TextBlock Style="{StaticResource PageSubtitleStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                           Text="Limit tracking, device access and unused Windows features. Everything starts off, and every setting can be reversed later." />
+                                           Text="Limit tracking, background bloat and unused Windows features. Widgets and Edge idle background boost are off by default, and every change is reversible." />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                                 <TextBlock VerticalAlignment="Center" Margin="0,0,12,0" Style="{StaticResource CaptionTextStyle}">

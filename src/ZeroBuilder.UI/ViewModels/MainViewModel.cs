@@ -142,6 +142,7 @@ public sealed class MainViewModel : ObservableObject
         ApplySafeDefaultsCommand = new RelayCommand(ApplySafeDefaults, () => !IsBusy);
         ApplyBalancedPrivacyCommand = new RelayCommand(() => ApplyProfile(ConfigurationProfileKind.BalancedPrivacy, "Balanced privacy"), () => !IsBusy);
         ApplyGamingCleanCommand = new RelayCommand(() => ApplyProfile(ConfigurationProfileKind.GamingClean, "Gaming clean"), () => !IsBusy);
+        ApplyMaximumCleanCommand = new RelayCommand(() => ApplyProfile(ConfigurationProfileKind.MaximumClean, "Max clean (safe)"), () => !IsBusy);
         RejectAllCommand = new RelayCommand(RejectAllModifications, () => !IsBusy);
         CancelOperationCommand = new RelayCommand(CancelActiveOperation, () => IsBusy);
 
@@ -1062,6 +1063,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand ApplySafeDefaultsCommand { get; }
     public RelayCommand ApplyBalancedPrivacyCommand { get; }
     public RelayCommand ApplyGamingCleanCommand { get; }
+    public RelayCommand ApplyMaximumCleanCommand { get; }
     public RelayCommand RejectAllCommand { get; }
     public RelayCommand CancelOperationCommand { get; }
 
@@ -1677,7 +1679,7 @@ public sealed class MainViewModel : ObservableObject
         NotifyApprovalCounters();
     }
 
-    private void ApplySafeDefaults() => ApplyProfile(ConfigurationProfileKind.MinimalSafe, "Safe defaults");
+    private void ApplySafeDefaults() => ApplyProfile(ConfigurationProfileKind.MinimalSafe, "Minimal");
 
     private void ApplyProfile(ConfigurationProfileKind profile, string label)
     {
@@ -1713,10 +1715,14 @@ public sealed class MainViewModel : ObservableObject
         "cat-b-privacy-advertising-id",
         "cat-b-privacy-consumer-features",
         "cat-b-privacy-copilot-policy",
+        "cat-b-privacy-widgets-policy",
         "cat-b-privacy-activity-history",
         "cat-b-privacy-start-websearch",
         "cat-b-privacy-lockscreen-tips",
-        "cat-b-privacy-delivery-opt"
+        "cat-b-privacy-delivery-opt",
+        "cat-b-privacy-remote-assist",
+        "cat-b-edge-background-off",
+        "cat-b-feat-recall"
     };
 
     private void LoadIconPreviews()
@@ -1946,6 +1952,7 @@ public sealed class MainViewModel : ObservableObject
         ApplySafeDefaultsCommand.RaiseCanExecuteChanged();
         ApplyBalancedPrivacyCommand.RaiseCanExecuteChanged();
         ApplyGamingCleanCommand.RaiseCanExecuteChanged();
+        ApplyMaximumCleanCommand.RaiseCanExecuteChanged();
         PrivacyRecommendedCommand.RaiseCanExecuteChanged();
         PrivacyAllOffCommand.RaiseCanExecuteChanged();
         RejectAllCommand.RaiseCanExecuteChanged();

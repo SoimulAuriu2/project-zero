@@ -122,7 +122,9 @@ public sealed class OptimizationEngineTests : IDisposable
         Assert.Contains(catalog, m => m.Id == "cat-b-gaming-disable-gamedvr");
         Assert.Contains(catalog, m => m.Id == "cat-b-privacy-start-websearch");
         Assert.All(catalog.Where(m => m.Category == ModificationCategory.C_Protected), m => Assert.True(m.Locked && !m.DefaultApproved));
-        Assert.All(catalog.Where(m => m.Category == ModificationCategory.B_Optional), m => Assert.False(m.DefaultApproved));
+        var defaultOnCatB = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cat-b-privacy-widgets-policy", "cat-b-edge-background-off" };
+        Assert.All(catalog.Where(m => m.Category == ModificationCategory.B_Optional && defaultOnCatB.Contains(m.Id)), m => Assert.True(m.DefaultApproved));
+        Assert.All(catalog.Where(m => m.Category == ModificationCategory.B_Optional && !defaultOnCatB.Contains(m.Id)), m => Assert.False(m.DefaultApproved));
     }
 
     [Fact]

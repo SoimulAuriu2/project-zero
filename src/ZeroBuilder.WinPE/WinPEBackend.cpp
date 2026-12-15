@@ -958,7 +958,7 @@ namespace pz::winpe
         if (onProgress) onProgress(10, L"Installing Windows files...");
 
         std::wstring dismCmd = L"dism.exe /English /Apply-Image /ImageFile:\"" + imagePath +
-            L"\" /Index:" + std::to_wstring(editionIndex) + L" /ApplyDir:" + winRoot + L"\\";
+            L"\" /Index:" + std::to_wstring(editionIndex) + L" /ApplyDir:" + winRoot + L"\\ /Compact";
         AppendLog(L"Running: " + dismCmd);
 
         int lastDismPct = 0;
@@ -992,6 +992,10 @@ namespace pz::winpe
         }
 
         ApplyOfflineAppxCleanup(mediaRoot, winRoot, onProgress);
+
+        // Safely disable Windows Reserved Storage (~3-7 GB locked space); Windows Update remains 100% functional
+        auto resStorage = RunProcessCapture(L"dism.exe /English /Image:" + winRoot + L"\\ /Set-ReservedStorageState /State:Disabled");
+        AppendLog(L"DISM Set-ReservedStorageState Disabled exit=" + std::to_wstring(resStorage.ExitCode));
 
         if (onProgress) onProgress(92, L"Transferring Project Zero setup and drivers...");
         CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$$", winRoot + L"\\Windows");

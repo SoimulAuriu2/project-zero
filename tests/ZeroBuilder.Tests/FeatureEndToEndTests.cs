@@ -27,33 +27,53 @@ public sealed class FeatureEndToEndTests : IDisposable
     }
 
     [Fact]
-    public void ProfilePresets_AllThreeProfilesEnforceSafetyAndExpectedRules()
+    public void ProfilePresets_AllFourProfilesAreDistinctAndEnforceSafetyRules()
     {
         var resolver = new PortablePathResolver();
         var catalog = new JsonCatalogLoader().LoadModifications(resolver.CatalogDirectory);
         var service = new ProfilePresetService();
 
-        // 1. MinimalSafe -> only safe Category A non-experimental apps
+        // 1. MinimalSafe -> removes obvious promo bloat while keeping Clock/Sticky Notes, disables Widgets & Edge bg
         var evalMin = new ModificationMatcher().Evaluate(catalog, null);
         service.ApplyProfile(ConfigurationProfileKind.MinimalSafe, evalMin, hasInventory: false);
-        Assert.Contains(evalMin, e => e.Definition.Category == ModificationCategory.A_Safe && e.IsApproved);
-        Assert.DoesNotContain(evalMin, e => e.Definition.Category == ModificationCategory.B_Optional && e.IsApproved);
+        Assert.True(evalMin.Single(e => e.Definition.Id == "cat-a-clipchamp").IsApproved);
+        Assert.False(evalMin.Single(e => e.Definition.Id == "cat-a-alarms").IsApproved);
+        Assert.False(evalMin.Single(e => e.Definition.Id == "cat-a-sticky-notes").IsApproved);
+        Assert.True(evalMin.Single(e => e.Definition.Id == "cat-b-privacy-widgets-policy").IsApproved);
+        Assert.True(evalMin.Single(e => e.Definition.Id == "cat-b-edge-background-off").IsApproved);
+        Assert.False(evalMin.Single(e => e.Definition.Id == "cat-b-privacy-diag-required").IsApproved);
         Assert.DoesNotContain(evalMin, e => e.Definition.Category == ModificationCategory.C_Protected && e.IsApproved);
 
-        // 2. BalancedPrivacy -> Category A + non-intrusive Privacy policies
+        // 2. BalancedPrivacy -> Category A bloat + Privacy + Recall + Widgets/Edge off, keeps GameDVR & Camera
         var evalBal = new ModificationMatcher().Evaluate(catalog, null);
         service.ApplyProfile(ConfigurationProfileKind.BalancedPrivacy, evalBal, hasInventory: false);
         Assert.True(evalBal.Single(e => e.Definition.Id == "cat-b-privacy-diag-required").IsApproved);
         Assert.True(evalBal.Single(e => e.Definition.Id == "cat-b-privacy-start-websearch").IsApproved);
+        Assert.True(evalBal.Single(e => e.Definition.Id == "cat-b-feat-recall").IsApproved);
         Assert.False(evalBal.Single(e => e.Definition.Id == "cat-b-gaming-disable-gamedvr").IsApproved);
+        Assert.False(evalBal.Single(e => e.Definition.Id == "cat-a-camera").IsApproved);
         Assert.DoesNotContain(evalBal, e => e.Definition.Category == ModificationCategory.C_Protected && e.IsApproved);
 
-        // 3. GamingClean -> Category A + Privacy + Game DVR off, keeps WMP Legacy for older games
+        // 3. GamingClean -> Privacy + Game DVR off + Bg Apps off, keeps WMP Legacy for older games
         var evalGame = new ModificationMatcher().Evaluate(catalog, null);
         service.ApplyProfile(ConfigurationProfileKind.GamingClean, evalGame, hasInventory: false);
         Assert.True(evalGame.Single(e => e.Definition.Id == "cat-b-gaming-disable-gamedvr").IsApproved);
+        Assert.True(evalGame.Single(e => e.Definition.Id == "cat-b-privacy-bg-apps").IsApproved);
         Assert.False(evalGame.Single(e => e.Definition.Id == "cat-b-cap-wmp-legacy").IsApproved);
         Assert.DoesNotContain(evalGame, e => e.Definition.Category == ModificationCategory.C_Protected && e.IsApproved);
+
+        // 4. MaximumClean -> removes ALL safe Category A apps + low-risk legacy features while keeping hardware cams/mics & Category C safe
+        var evalMax = new ModificationMatcher().Evaluate(catalog, null);
+        service.ApplyProfile(ConfigurationProfileKind.MaximumClean, evalMax, hasInventory: false);
+        Assert.True(evalMax.Single(e => e.Definition.Id == "cat-a-camera").IsApproved);
+        Assert.True(evalMax.Single(e => e.Definition.Id == "cat-a-soundrecorder").IsApproved);
+        Assert.True(evalMax.Single(e => e.Definition.Id == "cat-b-cap-wordpad").IsApproved);
+        Assert.True(evalMax.Single(e => e.Definition.Id == "cat-b-feat-xps").IsApproved);
+        Assert.True(evalMax.Single(e => e.Definition.Id == "cat-b-perm-location").IsApproved);
+        Assert.False(evalMax.Single(e => e.Definition.Id == "cat-b-cap-wmp-legacy").IsApproved);
+        Assert.False(evalMax.Single(e => e.Definition.Id == "cat-b-perm-camera").IsApproved);
+        Assert.False(evalMax.Single(e => e.Definition.Id == "cat-b-perm-microphone").IsApproved);
+        Assert.DoesNotContain(evalMax, e => e.Definition.Category == ModificationCategory.C_Protected && e.IsApproved);
     }
 
     [Fact]
