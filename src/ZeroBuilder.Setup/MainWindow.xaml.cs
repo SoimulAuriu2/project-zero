@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -25,6 +26,9 @@ namespace ZeroBuilder.Setup
         private bool _needsRebootAfterSetup;
         private string _currentArtFile = string.Empty;
         private readonly Dictionary<string, BitmapImage> _artworkCache = new Dictionary<string, BitmapImage>(StringComparer.OrdinalIgnoreCase);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr LoadKeyboardLayout(string pwszKLID, uint flags);
 
         public MainWindow(bool previewMode, int initialStep, string? capturePath = null, int? previewWidth = null, int? previewHeight = null, bool walkthroughMode = false)
         {
@@ -290,6 +294,20 @@ namespace ZeroBuilder.Setup
         private void IdentityField_Changed(object sender, RoutedEventArgs e)
         {
             if (TxtAccountError.Visibility == Visibility.Visible) ValidateAccountStep();
+        }
+
+        private void ListKeyboards_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_previewMode) return;
+            if (ListKeyboards.SelectedItem is KeyboardOption kb && !string.IsNullOrWhiteSpace(kb.InputTip))
+            {
+                int colon = kb.InputTip.IndexOf(':');
+                string klid = colon >= 0 ? kb.InputTip.Substring(colon + 1).Trim() : kb.InputTip.Trim();
+                if (klid.Length == 8)
+                {
+                    try { LoadKeyboardLayout(klid, 1); } catch { }
+                }
+            }
         }
 
         private void BtnBack_Click(object sender, RoutedEventArgs e)

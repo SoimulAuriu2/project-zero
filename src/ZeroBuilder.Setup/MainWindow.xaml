@@ -122,13 +122,13 @@
             <Setter Property="Background" Value="#FAF9FD" />
             <Setter Property="BorderBrush" Value="#DFD9EE" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Padding" Value="12,8" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Padding="{TemplateBinding Padding}" Focusable="False" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
@@ -150,13 +150,13 @@
             <Setter Property="Background" Value="#FAF9FD" />
             <Setter Property="BorderBrush" Value="#DFD9EE" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Padding" Value="12,8" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="PasswordBox">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Padding="{TemplateBinding Padding}" Focusable="False" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
@@ -358,6 +358,7 @@
                                      Background="Transparent"
                                      IsTextSearchEnabled="True"
                                      TextSearch.TextPath="Name"
+                                     SelectionChanged="ListKeyboards_SelectionChanged"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      ItemContainerStyle="{StaticResource SetupListItem}">
                                 <ListBox.Resources>

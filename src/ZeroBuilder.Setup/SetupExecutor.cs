@@ -430,6 +430,12 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "full", $@"{ir}\recycle-full.ico,0", RegistryValueKind.String);
             Registry.SetValue($@"{clsidRoot}\{{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.String);
             Registry.SetValue($@"{clsidRoot}\{{26EE0668-A00A-44D7-9371-BEB064C98683}}\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}}\DefaultIcon", "", $@"{ir}\folder-desktop.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{d3162b92-9365-467a-956b-92703aca08af}}\DefaultIcon", "", $@"{ir}\folder-documents.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{088e3905-0323-4b02-9826-5d99428e115f}}\DefaultIcon", "", $@"{ir}\folder-downloads.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{24ad3ad4-a569-4530-98e1-ab02f941dfa4}}\DefaultIcon", "", $@"{ir}\folder-pictures.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}}\DefaultIcon", "", $@"{ir}\folder-music.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}}\DefaultIcon", "", $@"{ir}\folder-videos.ico,0", RegistryValueKind.String);
         }
 
         private static void ApplyCarbonFolderIniForCurrentUser(string ir)
@@ -639,6 +645,12 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\", 'full', \"$ir\\recycle-full.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
                     sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}\\DefaultIcon\", '', \"$ir\\control-panel.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
                     sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{26EE0668-A00A-44D7-9371-BEB064C98683}\\DefaultIcon\", '', \"$ir\\settings.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\\DefaultIcon\", '', \"$ir\\folder-desktop.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{d3162b92-9365-467a-956b-92703aca08af}\\DefaultIcon\", '', \"$ir\\folder-documents.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{088e3905-0323-4b02-9826-5d99428e115f}\\DefaultIcon\", '', \"$ir\\folder-downloads.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{24ad3ad4-a569-4530-98e1-ab02f941dfa4}\\DefaultIcon\", '', \"$ir\\folder-pictures.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}\\DefaultIcon\", '', \"$ir\\folder-music.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}\\DefaultIcon\", '', \"$ir\\folder-videos.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
                     sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Classes\\ms-settings\\DefaultIcon', '', \"$ir\\settings.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
                     sb.AppendLine("$libMap = @{ Desktop='folder-desktop.ico'; Documents='folder-documents.ico'; Downloads='folder-downloads.ico'; Pictures='folder-pictures.ico'; Music='folder-music.ico'; Videos='folder-videos.ico' }");
                     sb.AppendLine("foreach ($k in $libMap.Keys) { $dir = Join-Path $env:USERPROFILE $k; $ico = Join-Path $ir $libMap[$k]; if ((Test-Path $dir) -and (Test-Path $ico)) { $ini = Join-Path $dir 'desktop.ini'; if (Test-Path $ini) { attrib.exe -h -s $ini | Out-Null }; Set-Content -Path $ini -Value \"[.ShellClassInfo]`r`nIconResource=$ico,0\" -Encoding Unicode -Force; attrib.exe +h +s $ini | Out-Null; attrib.exe +r $dir | Out-Null } }");

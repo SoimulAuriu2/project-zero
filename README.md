@@ -30,7 +30,7 @@ An approval-based Windows 11 Pro x64 ISO builder paired with a clean two-stage i
 
 Most Windows debloaters make two awkward demands: either download a multi-gigabyte Windows ADK first, or let a script silently delete components until Microsoft Store, Windows Update, or Xbox services stop working.
 
-Zero Builder works from an official Microsoft Windows 11 ISO you provide locally, leaves your source ISO untouched, lets you review every app and policy change with its risks before building, and writes a bootable UEFI ISO using Windows' built-in IMAPI2 engine. No Windows ADK install is needed for standard builds.
+Zero Builder works from an official Microsoft Windows 11 ISO you provide locally, leaves your source ISO untouched, lets you review every app and policy change before building, and writes a bootable UEFI ISO using Windows' built-in IMAPI2 engine. No Windows ADK download or third-party ISO packager is needed.
 
 ## Screenshots
 
@@ -43,7 +43,7 @@ Zero Builder works from an official Microsoft Windows 11 ISO you provide locally
     <td width="50%">
       <img src="docs/screenshots/zerobuilder-style.png" alt="Zero Builder Style and Account Defaults" />
       <br />
-      <sub><strong>Style and account defaults.</strong> Configure dark mode, 4K wallpapers, taskbar layout, and the Carbon icon pack before building.</sub>
+      <sub><strong>Style and account defaults.</strong> Configure dark mode, 4K wallpapers, taskbar layout, and the Titanium-Slate icon pack before building.</sub>
     </td>
     <td width="50%">
       <img src="docs/screenshots/winpe-drive.png" alt="Project Zero WinPE Drive Installer" />
@@ -65,6 +65,12 @@ Zero Builder works from an official Microsoft Windows 11 ISO you provide locally
   </tr>
 </table>
 
+<p align="center">
+  <img src="docs/screenshots/icons-titanium-slate.png" alt="29 Custom Titanium-Slate System Icons" width="760" />
+  <br />
+  <sub><strong>29 Titanium-Slate system icons.</strong> High-contrast folders, drives, settings, and file cards embedded at 16, 24, 32, 48, 64, 128, and 256 px.</sub>
+</p>
+
 ---
 
 ## Safety and protections
@@ -75,12 +81,12 @@ Modifications live in declarative JSON files under `catalog/modifications/` and 
 | :--- | :--- | :--- |
 | **Protected (Category C)** | Microsoft Defender, Windows Update, Microsoft Store, Windows Security, WinRE recovery, networking, audio/USB, DirectX, .NET and VC++ runtimes | Hard-locked. Cannot be unchecked or removed during build or setup. |
 | **Safe candidates (Category A)** | Consumer promo apps (Clipchamp, News, Solitaire, consumer Teams, Outlook web app, Copilot, OneDrive) | User-approved. Each item lists expected impact and how to reinstall it later. |
-| **Optional policies (Category B)** | Diagnostic level (`Required`), Advertising ID, Game DVR background capture, Windows Consumer Features, Widgets and Chat buttons | Disabled by default or applied via presets; reversible inside Windows Settings. |
-| **Style and setup options** | Dark theme, 4K wallpapers, 29-icon Carbon pack (including Settings), Clipboard History, daily Storage Sense, single-edition ISO trim, `LabConfig` hardware bypass | Applied non-destructively on first sign-in. |
+| **Optional policies (Category B)** | Diagnostic level (`Required`), Advertising ID, Edge background/startup boost off, Game DVR capture, Consumer Features, Widgets and Chat buttons | Disabled by default or applied via presets; reversible inside Windows Settings. |
+| **Style and setup options** | Dark theme, 4K wallpapers, 29-icon Titanium-Slate pack (including Settings and Explorer libraries), Clipboard History, daily Storage Sense, single-edition ISO trim, `LabConfig` hardware bypass | Applied non-destructively on first sign-in. |
 
 ### Non-destructive icon pack
 
-The 29 Carbon `.ico` assets under `CustomIcons/pack/` are applied via Explorer CLSID registry overrides, `Shell Icons`, `ms-settings\DefaultIcon`, and `desktop.ini` files. Core Windows binaries such as `imageres.dll` and `shell32.dll` are never patched on disk, so running `sfc /scannow` or installing cumulative Windows Updates will not corrupt system files.
+The 29 original Titanium-Slate `.ico` assets under `CustomIcons/pack/` are applied via Explorer CLSID registry overrides, `Shell Icons`, `ms-settings\DefaultIcon`, and `desktop.ini` files. Core Windows binaries such as `imageres.dll` and `shell32.dll` are never patched on disk, so running `sfc /scannow` or installing cumulative Windows Updates will not corrupt system files.
 
 ---
 
@@ -88,20 +94,23 @@ The 29 Carbon `.ico` assets under `CustomIcons/pack/` are applied via Explorer C
 
 1. **Inspect (`ZeroBuilder.exe`)**: Mounts your official Microsoft Windows 11 ISO read-only and reads `install.wim` or `install.esd` edition indexes, build metadata, and provisioned packages.
 2. **Select and approve**: Pick Windows 11 Pro (or another edition), toggle apps and privacy policies, choose out-of-the-box style options, and optionally enable single-edition trimming (`/Compress:max`) or `LabConfig` checks (`TPM`, `Secure Boot`, `RAM`, `CPU`, `Storage`).
-3. **Build the ISO (~15 MB temp)**: Generates `autounattend.xml` (`International-Core`, `SkipMachineOOBE`, `SkipUserOOBE`, `FirstLogonCommands`) and `setup-plan.json`, injects `ProjectZeroWinPE.exe` into `boot.wim`, copies `ProjectZeroSetup.exe` under `sources\$OEM$`, and streams a UDF 1.02 UEFI ISO via 64-bit Win32 `SHCreateStreamOnFileEx` and `IMAPI2FS` (handling WIM files above 4 GB without truncation).
-4. **Stage 1, USB boot (`ProjectZeroWinPE.exe`)**: Pure Win32 + GDI+ binary statically linked (`/MT`) against inbox WinPE DLLs (`user32`, `gdi32`, `gdiplus`, `comdlg32`, `shell32`, `ole32`, `kernel32`). Handles edition selection, partitioning, `Load driver` (`drvload.exe`), `dism.exe` deployment, `bcdboot`, and includes a one-click `Standard Setup` (`X:\sources\setup.exe`) fallback.
-5. **Stage 2, First boot (`ProjectZeroSetup.exe`)**: Lightweight `.NET Framework 4.7.2` WPF app rendered in software mode (`RenderMode.SoftwareOnly`) so it runs reliably on virtual machines and fresh installs before GPU drivers load.
+3. **Build the ISO (~15 MB temp)**: Generates `autounattend.xml` and `setup-plan.json`, injects `ProjectZeroWinPE.exe` into `boot.wim`, copies `ProjectZeroSetup.exe` under `sources\$OEM$`, and streams a UDF 1.02 UEFI ISO directly with Windows' built-in `IMAPI2FS` COM API and 64-bit `SHCreateStreamOnFileEx` (no third-party `fastiso` binaries needed; handles WIM files above 4 GB without truncation).
+4. **Stage 1, USB boot (`ProjectZeroWinPE.exe`)**: Pure C++20 Win32 and GDI+ binary statically linked (`/MT`) against inbox WinPE DLLs (`user32`, `gdi32`, `gdiplus`, `comdlg32`, `advapi32`, `shell32`, `ole32`). Handles edition selection, partitioning, `Load driver` (`drvload.exe`), `dism.exe` deployment, offline AppX cleanup, `bcdboot`, and includes a one-click `Standard Setup` (`X:\sources\setup.exe`) fallback.
+5. **Stage 2, First boot (`ProjectZeroSetup.exe`)**: Native 64-bit `.NET Framework 4.7.2` WPF app rendered in software mode (`RenderMode.SoftwareOnly`) so it runs reliably on virtual machines and fresh installs before GPU drivers load.
 
 ---
 
 ## Quick start
 
-1. Obtain an official Microsoft Windows 11 x64 ISO from Microsoft.
-2. Download or build the `ZeroBuilder\` portable folder and run `ZeroBuilder.exe` as Administrator (elevation is required by Windows DISM and ISO mounting).
-3. Select your ISO, choose your edition and preferences, and click **Build custom ISO**.
-4. Flash the output ISO to USB or mount it in VirtualBox / Hyper-V. Your original ISO is never modified.
+No compilation is needed to use Zero Builder.
 
-> Requires Windows 11 x64, Administrator rights, and free space for the new ISO (~6 to 8 GB when single-edition trimming is enabled, or more in Full Offline WIM mode).
+1. Download `ZeroBuilder-win-x64.zip` from the latest [GitHub Release](https://github.com/SoimulAuriu2/project-zero/releases) and extract it anywhere (requires the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) if not already installed).
+2. Download an official Microsoft Windows 11 x64 ISO from Microsoft.
+3. Right-click `ZeroBuilder.exe` and choose **Run as administrator** (elevation is required by Windows DISM and ISO mounting).
+4. Pick your ISO, review apps and preferences, and click **Build custom ISO**.
+5. Flash the output ISO to USB (for example with Rufus) or attach it to a VM. Your original ISO stays untouched.
+
+> Requires Windows 11 x64, Administrator rights, and ~6 to 8 GB of free space for the output ISO (more when keeping all 11 editions in Full Offline WIM mode).
 
 ---
 
@@ -116,11 +125,11 @@ The 29 Carbon `.ico` assets under `CustomIcons/pack/` are applied via Explorer C
 # Run the automated test suite
 dotnet test "src\ZeroBuilder.sln" -c Release --nologo
 
-# Publish the portable ZeroBuilder folder
-dotnet publish "src\ZeroBuilder.UI\ZeroBuilder.UI.csproj" -c Release -o "ZeroBuilder"
-
-# Recompile Stage 2 First-Boot Setup (.NET Framework 4.7.2)
+# Recompile Stage 2 First-Boot Setup (native x64 .NET Framework 4.7.2)
 dotnet build "src\ZeroBuilder.Setup\ZeroBuilder.Setup.csproj" -c Release --nologo
+
+# Publish the portable ZeroBuilder folder
+dotnet publish "src\ZeroBuilder.UI\ZeroBuilder.UI.csproj" -c Release -r win-x64 --self-contained false -o "ZeroBuilder"
 ```
 
 From an x64 Native Tools Command Prompt for Visual Studio, recompile the WinPE installer with:
@@ -138,10 +147,10 @@ cl /nologo /std:c++20 /O2 /MT /DUNICODE /D_UNICODE /EHsc ^
 
 ```text
 Project Zero/
-├── .github/workflows/   # Public CI build & test workflow
+├── .github/workflows/   # Public CI build, test & tagged ZIP release workflow
 ├── Assets/Setup/        # Compiled WinPE + Setup executables and 3D artwork
 ├── catalog/             # Declarative release metadata & modification definitions (JSON)
-├── CustomIcons/pack/    # 29 Carbon system icons (.ico) including Settings
+├── CustomIcons/pack/    # 29 Titanium-Slate system icons (.ico) including Settings
 ├── docs/screenshots/    # Verified application and installer screenshots
 ├── src/
 │   ├── ZeroBuilder.Core/            # Domain models, rules, presets

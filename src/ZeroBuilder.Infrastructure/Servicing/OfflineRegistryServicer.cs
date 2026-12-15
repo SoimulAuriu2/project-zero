@@ -39,6 +39,7 @@ public sealed class OfflineRegistryServicer
             or "cat-b-privacy-lockscreen-tips"
             or "cat-b-privacy-delivery-opt"
             or "cat-b-privacy-remote-assist"
+            or "cat-b-edge-background-off"
             or "cat-b-visual-dark-wallpaper";
 
     public async Task<(bool Succeeded, string Detail)> ApplyPoliciesAsync(
@@ -147,6 +148,14 @@ public sealed class OfflineRegistryServicer
                         case "cat-b-privacy-remote-assist":
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows NT\Terminal Services", "fAllowToGetHelp", 0, ct).ConfigureAwait(false);
                             appliedDetails.Add("fAllowToGetHelp=0");
+                            break;
+
+                        case "cat-b-edge-background-off":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "StartupBoostEnabled", 0, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "BackgroundModeEnabled", 0, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "HubsSidebarEnabled", 0, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "EdgeShoppingAssistantEnabled", 0, ct).ConfigureAwait(false);
+                            appliedDetails.Add("EdgeBackgroundMode=Disabled");
                             break;
                     }
                 }

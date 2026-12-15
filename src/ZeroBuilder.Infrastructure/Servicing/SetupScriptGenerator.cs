@@ -117,6 +117,13 @@ public static class SetupScriptGenerator
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' 'DODownloadMode' 1");
             if (policyIds.Contains("cat-b-privacy-remote-assist"))
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services' 'fAllowToGetHelp' 0");
+            if (policyIds.Contains("cat-b-edge-background-off"))
+            {
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'StartupBoostEnabled' 0");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'BackgroundModeEnabled' 0");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'HubsSidebarEnabled' 0");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'EdgeShoppingAssistantEnabled' 0");
+            }
             sb.AppendLine();
         }
 

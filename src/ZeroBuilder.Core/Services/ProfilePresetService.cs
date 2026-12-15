@@ -16,7 +16,8 @@ public sealed class ProfilePresetService
         "cat-b-privacy-copilot-policy",
         "cat-b-privacy-start-websearch",
         "cat-b-privacy-lockscreen-tips",
-        "cat-b-privacy-delivery-opt"
+        "cat-b-privacy-delivery-opt",
+        "cat-b-edge-background-off"
     };
 
     private static readonly HashSet<string> GamingExtraIds = new(StringComparer.OrdinalIgnoreCase)

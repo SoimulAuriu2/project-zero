@@ -91,6 +91,8 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("DelayedDesktopSwitchTimeout", script);
         Assert.Contains("StartupDelayInMSec", script);
         Assert.Contains("MenuShowDelay", script);
+        Assert.Contains("StartupBoostEnabled", script);
+        Assert.Contains("BackgroundModeEnabled", script);
         Assert.Contains("dark.theme", script);
         Assert.Contains("settings.ico,0", script);
         Assert.Contains("[Microsoft.Win32.Registry]::SetValue", script);
@@ -232,6 +234,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         var finishIdx = src.IndexOf("private static string BuildFinishFirstLogonScript", StringComparison.Ordinal);
         Assert.True(finishIdx > 0);
         var finishMethod = src.Substring(finishIdx);
+        Assert.Contains("folder-downloads.ico", finishMethod);
+        Assert.Contains("folder-documents.ico", finishMethod);
+        Assert.Contains("folder-pictures.ico", finishMethod);
         Assert.DoesNotContain("Stop-Process -Name explorer", finishMethod);
     }
 }
