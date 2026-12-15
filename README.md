@@ -66,9 +66,9 @@ Zero Builder works from an official Microsoft Windows 11 ISO you provide locally
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/icons-titanium-slate.png" alt="29 Custom Titanium-Slate System Icons" width="760" />
+  <img src="docs/screenshots/icons-titanium-slate.png" alt="36 Custom Titanium-Slate System Icons" width="760" />
   <br />
-  <sub><strong>29 Titanium-Slate system icons.</strong> High-contrast folders, drives, settings, and file cards embedded at 16, 24, 32, 48, 64, 128, and 256 px.</sub>
+  <sub><strong>36 Titanium-Slate system icons.</strong> High-contrast folders, drives, hardware dial Control Panel, and file types embedded at 16, 24, 32, 48, 64, 128, and 256 px.</sub>
 </p>
 
 ---
@@ -82,11 +82,11 @@ Modifications live in declarative JSON files under `catalog/modifications/` and 
 | **Protected (Category C)** | Microsoft Defender, Windows Update, Microsoft Store, Windows Security, WinRE recovery, networking, audio/USB, DirectX, .NET and VC++ runtimes | Hard-locked. Cannot be unchecked or removed during build or setup. |
 | **Safe candidates (Category A)** | Consumer promo apps (Clipchamp, News, Solitaire, consumer Teams, Outlook web app, Copilot, OneDrive) | User-approved. Each item lists expected impact and how to reinstall it later. |
 | **Optional policies (Category B)** | Diagnostic level (`Required`), Advertising ID, Edge background/startup boost off, Game DVR capture, Consumer Features, Widgets and Chat buttons | Disabled by default or applied via presets; reversible inside Windows Settings. |
-| **Style and setup options** | Dark theme, 4K wallpapers, 29-icon Titanium-Slate pack (including Settings and Explorer libraries), Clipboard History, daily Storage Sense, single-edition ISO trim, `LabConfig` hardware bypass | Applied non-destructively on first sign-in. |
+| **Style and setup options** | Dark theme, 4K wallpapers, 36-icon Titanium-Slate pack (including Settings, Control Panel, Explorer libraries, ISO/DLL/PS1/MSI/REG/Font), Clipboard History, daily Storage Sense, single-edition ISO trim, `LabConfig` hardware bypass | Applied non-destructively on first sign-in. |
 
-### Non-destructive icon pack
+### Non-destructive icon pack and one-click restore
 
-The 29 original Titanium-Slate `.ico` assets under `CustomIcons/pack/` are applied via Explorer CLSID registry overrides, `Shell Icons`, `ms-settings\DefaultIcon`, and `desktop.ini` files. Core Windows binaries such as `imageres.dll` and `shell32.dll` are never patched on disk, so running `sfc /scannow` or installing cumulative Windows Updates will not corrupt system files.
+The 36 original Titanium-Slate `.ico` assets under `CustomIcons/pack/` are applied via Explorer CLSID registry overrides, `Shell Icons`, `ms-settings\DefaultIcon`, `desktop.ini` files, and safe file-type ProgIDs. Core Windows binaries such as `imageres.dll` and `shell32.dll` are never patched on disk, so running `sfc /scannow` or installing cumulative Windows Updates will not corrupt system files. Every built system also includes `C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1` to revert icons or optional policies back to stock Windows 11 in one click.
 
 ---
 
@@ -104,7 +104,7 @@ The 29 original Titanium-Slate `.ico` assets under `CustomIcons/pack/` are appli
 
 No compilation is needed to use Zero Builder.
 
-1. Download `ZeroBuilder-win-x64.zip` from the latest [GitHub Release](https://github.com/SoimulAuriu2/project-zero/releases) and extract it anywhere (requires the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) if not already installed).
+1. Download `ZeroBuilder-win-x64.zip` from the latest [GitHub Release](https://github.com/SoimulAuriu2/project-zero/releases) and extract it anywhere (self-contained build, no separate `.NET` or Windows ADK download required).
 2. Download an official Microsoft Windows 11 x64 ISO from Microsoft.
 3. Right-click `ZeroBuilder.exe` and choose **Run as administrator** (elevation is required by Windows DISM and ISO mounting).
 4. Pick your ISO, review apps and preferences, and click **Build custom ISO**.
@@ -150,7 +150,7 @@ Project Zero/
 ├── .github/workflows/   # Public CI build, test & tagged ZIP release workflow
 ├── Assets/Setup/        # Compiled WinPE + Setup executables and 3D artwork
 ├── catalog/             # Declarative release metadata & modification definitions (JSON)
-├── CustomIcons/pack/    # 29 Titanium-Slate system icons (.ico) including Settings
+├── CustomIcons/pack/    # 36 Titanium-Slate system icons (.ico) including Settings & Control Panel
 ├── docs/screenshots/    # Verified application and installer screenshots
 ├── src/
 │   ├── ZeroBuilder.Core/            # Domain models, rules, presets

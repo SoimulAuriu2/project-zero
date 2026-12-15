@@ -113,6 +113,13 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("file-generic.ico,0", script);
         Assert.Contains("file-archive.ico,0", script);
         Assert.Contains("app-default.ico,0", script);
+        Assert.Contains("file-iso.ico,0", script);
+        Assert.Contains("file-dll.ico,0", script);
+        Assert.Contains("file-msi.ico,0", script);
+        Assert.Contains("file-reg.ico,0", script);
+        Assert.Contains("file-font.ico,0", script);
+        Assert.Contains("file-config.ico,0", script);
+        Assert.Contains("file-ps1.ico,0", script);
 
         // Verify the generated script has zero PowerShell syntax errors
         var scriptPath = Path.Combine(_tempDir, "ProjectZero-Specialize.ps1");
@@ -238,5 +245,31 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("folder-documents.ico", finishMethod);
         Assert.Contains("folder-pictures.ico", finishMethod);
         Assert.DoesNotContain("Stop-Process -Name explorer", finishMethod);
+    }
+
+    [Fact]
+    public void RestoreDefaultsScript_RevertsIconsAndPoliciesSafelyWithZeroSyntaxErrors()
+    {
+        var restore = SetupScriptGenerator.GenerateRestoreDefaultsScript();
+        Assert.Contains("Shell Icons", restore);
+        Assert.Contains("Windows.IsoFile", restore);
+        Assert.Contains("Microsoft.PowerShellScript.1", restore);
+        Assert.Contains("IconsOnly", restore);
+        Assert.Contains("ie4uinit.exe", restore);
+        Assert.DoesNotContain("Remove-Appx", restore);
+
+        var psPath = Path.Combine(_tempDir, "Restore-Defaults.ps1");
+        File.WriteAllText(psPath, restore);
+        var psi = new global::System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = $"-NoProfile -NonInteractive -Command \"$err = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('{psPath.Replace("'", "''")}', [ref]$null, [ref]$err); if ($err.Count -gt 0) {{ throw ($err | Out-String) }}\"",
+            UseShellExecute = false,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        using var proc = global::System.Diagnostics.Process.Start(psi)!;
+        proc.WaitForExit();
+        Assert.Equal(0, proc.ExitCode);
     }
 }

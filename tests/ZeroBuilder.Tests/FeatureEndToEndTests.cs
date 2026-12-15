@@ -172,7 +172,7 @@ public sealed class FeatureEndToEndTests : IDisposable
     {
         var packDir = Path.Combine(new PortablePathResolver().AppRoot, "CustomIcons", "pack");
         var files = Directory.GetFiles(packDir, "*.ico");
-        Assert.Equal(29, files.Length);
+        Assert.Equal(36, files.Length);
 
         foreach (var ico in files)
         {

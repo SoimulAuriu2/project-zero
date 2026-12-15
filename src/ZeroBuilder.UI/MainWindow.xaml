@@ -812,11 +812,11 @@
                                             <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4" HorizontalAlignment="Left">
                                                 <StackPanel Orientation="Horizontal">
                                                     <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Windows 11 default" IsChecked="{Binding IsIconPackDefault}" />
-                                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Project Zero Carbon (29 icons)" IsChecked="{Binding IsIconPackProjectZero}" Margin="0" />
+                                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Project Zero Titanium-Slate (36 icons)" IsChecked="{Binding IsIconPackProjectZero}" Margin="0" />
                                                 </StackPanel>
                                             </Border>
                                             <Button Style="{StaticResource GhostButtonStyle}"
-                                                    Content="View all 29 icons"
+                                                    Content="View all 36 icons"
                                                     Command="{Binding OpenIconGalleryCommand}"
                                                     Visibility="{Binding HasAllProjectZeroIcons, Converter={StaticResource BoolToVis}}"
                                                     VerticalAlignment="Center"
@@ -1302,8 +1302,8 @@
 
                         <Grid Grid.Row="0" Margin="0,0,0,16">
                             <StackPanel>
-                                <TextBlock Text="Project Zero Carbon — Full 29-Icon Pack" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
-                                <TextBlock Text="Architectural Carbon &amp; Prism icons applied cleanly via Shell Icons, Known Folders &amp; ProgIDs — zero system DLLs modified."
+                                <TextBlock Text="Project Zero Titanium-Slate — Full 36-Icon Pack" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                <TextBlock Text="Machined Titanium-Slate &amp; Prism icons applied cleanly via Shell Icons, Known Folders &amp; ProgIDs — zero system DLLs modified."
                                            Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                             </StackPanel>
                             <Button Style="{StaticResource GhostButtonStyle}"

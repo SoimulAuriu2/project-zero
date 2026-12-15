@@ -185,6 +185,17 @@ public static class SetupScriptGenerator
             sb.AppendLine("Set-RegString \"$cls\\WMP11.AssocFile.MP3\\DefaultIcon\" '' \"$ir\\file-audio.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\SoundRec\\DefaultIcon\" '' \"$ir\\file-audio.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\WMP11.AssocFile.MP4\\DefaultIcon\" '' \"$ir\\file-video.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\Windows.IsoFile\\DefaultIcon\" '' \"$ir\\file-iso.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\dllfile\\DefaultIcon\" '' \"$ir\\file-dll.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\sysfile\\DefaultIcon\" '' \"$ir\\file-dll.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\Msi.Package\\DefaultIcon\" '' \"$ir\\file-msi.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\regfile\\DefaultIcon\" '' \"$ir\\file-reg.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\ttffile\\DefaultIcon\" '' \"$ir\\file-font.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\otffile\\DefaultIcon\" '' \"$ir\\file-font.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\inffile\\DefaultIcon\" '' \"$ir\\file-config.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\xmlfile\\DefaultIcon\" '' \"$ir\\file-config.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\jsonfile\\DefaultIcon\" '' \"$ir\\file-config.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\Microsoft.PowerShellScript.1\\DefaultIcon\" '' \"$ir\\file-ps1.ico,0\"");
             sb.AppendLine();
         }
 
@@ -316,6 +327,80 @@ public static class SetupScriptGenerator
         sb.AppendLine("} else { Write-PZLog 'Warning: Could not load Default User NTUSER.DAT hive.' }");
         sb.AppendLine();
         sb.AppendLine("Write-PZLog 'PROJECT ZERO fast specialize pass finished.'");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Generates a user-facing C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1 script so users can cleanly
+    /// revert custom Titanium-Slate icons and optional policies back to stock Windows 11 defaults at any time.
+    /// Never modifies Windows Defender, Windows Update, or Microsoft Store.
+    /// </summary>
+    public static string GenerateRestoreDefaultsScript()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# PROJECT ZERO - Restore Stock Windows 11 Icons and Policies");
+        sb.AppendLine("# Run as Administrator. Preserves Windows Defender, Windows Update, and Microsoft Store.");
+        sb.AppendLine("param([switch]$IconsOnly)");
+        sb.AppendLine();
+        sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue'");
+        sb.AppendLine("Write-Host 'Restoring stock Windows 11 Explorer and Shell icons...' -ForegroundColor Cyan");
+        sb.AppendLine();
+        sb.AppendLine("$shellIcons = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Icons'");
+        sb.AppendLine("if (Test-Path $shellIcons) {");
+        sb.AppendLine("    '0','1','2','3','4','7','8','9','10','11','15','17','18','21','31','32','106','107','179' | ForEach-Object {");
+        sb.AppendLine("        Remove-ItemProperty -Path $shellIcons -Name $_ -ErrorAction SilentlyContinue");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        sb.AppendLine();
+        sb.AppendLine("$progIds = @('ms-settings','txtfile','inifile','CompressedFolder','batfile','cmdfile','jpegfile','pngfile','WMP11.AssocFile.MP3','SoundRec','WMP11.AssocFile.MP4','Windows.IsoFile','dllfile','sysfile','Msi.Package','regfile','ttffile','otffile','inffile','xmlfile','jsonfile','Microsoft.PowerShellScript.1')");
+        sb.AppendLine("foreach ($p in $progIds) {");
+        sb.AppendLine("    $cur = Get-ItemPropertyValue -Path \"Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\$p\\DefaultIcon\" -Name '(default)' -ErrorAction SilentlyContinue");
+        sb.AppendLine("    if ($cur -like '*ProjectZero\\Icons*') {");
+        sb.AppendLine("        Remove-Item -Path \"Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\$p\\DefaultIcon\" -Recurse -Force -ErrorAction SilentlyContinue");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        sb.AppendLine("Remove-Item -Path 'HKCU:\\Software\\Classes\\ms-settings\\DefaultIcon' -Recurse -Force -ErrorAction SilentlyContinue");
+        sb.AppendLine();
+        sb.AppendLine("$clsidRoots = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'Registry::HKEY_USERS\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID')");
+        sb.AppendLine("$clsids = @('{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031A47-3F72-44A7-89C5-5595FE6B30EE}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}','{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}','{26EE0668-A00A-44D7-9371-BEB064C98683}','{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}','{d3162b92-9365-467a-956b-92703aca08af}','{088e3905-0323-4b02-9826-5d99428e115f}','{24ad3ad4-a569-4530-98e1-ab02f941dfa4}','{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}','{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}')");
+        sb.AppendLine("foreach ($root in $clsidRoots) {");
+        sb.AppendLine("    foreach ($id in $clsids) {");
+        sb.AppendLine("        $k = Join-Path $root \"$id\\DefaultIcon\"");
+        sb.AppendLine("        if (Test-Path $k) { Remove-Item -Path $k -Recurse -Force -ErrorAction SilentlyContinue }");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        sb.AppendLine();
+        sb.AppendLine("foreach ($f in @('Desktop','Documents','Downloads','Pictures','Music','Videos')) {");
+        sb.AppendLine("    $ini = Join-Path (Join-Path $env:USERPROFILE $f) 'desktop.ini'");
+        sb.AppendLine("    if (Test-Path $ini) {");
+        sb.AppendLine("        $txt = Get-Content -Path $ini -Raw -ErrorAction SilentlyContinue");
+        sb.AppendLine("        if ($txt -like '*ProjectZero\\Icons*') {");
+        sb.AppendLine("            & attrib.exe -h -s $ini | Out-Null");
+        sb.AppendLine("            Remove-Item -LiteralPath $ini -Force -ErrorAction SilentlyContinue");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        sb.AppendLine();
+        sb.AppendLine("if (-not $IconsOnly) {");
+        sb.AppendLine("    Write-Host 'Reverting Project Zero optional privacy and Edge policies...' -ForegroundColor Cyan");
+        sb.AppendLine("    $policyPaths = @(");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection',");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo',");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent',");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot',");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh',");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR',");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization',");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge'");
+        sb.AppendLine("    )");
+        sb.AppendLine("    foreach ($pp in $policyPaths) {");
+        sb.AppendLine("        if (Test-Path $pp) { Remove-Item -Path $pp -Recurse -Force -ErrorAction SilentlyContinue }");
+        sb.AppendLine("    }");
+        sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer' -Name 'DisableSearchBoxSuggestions' -ErrorAction SilentlyContinue");
+        sb.AppendLine("}");
+        sb.AppendLine();
+        sb.AppendLine("& C:\\Windows\\System32\\ie4uinit.exe -show | Out-Null");
+        sb.AppendLine("Write-Host 'Done. Sign out or restart File Explorer to complete icon cache refresh.' -ForegroundColor Green");
         return sb.ToString();
     }
 

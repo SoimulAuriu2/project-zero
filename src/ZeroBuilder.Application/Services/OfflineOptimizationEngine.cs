@@ -608,6 +608,7 @@ public sealed class OfflineOptimizationEngine
 
                 isoEngineUsed = isoResult.EngineUsed;
                 outputIsoPath = targetIso;
+                await VerifyBuiltIsoIntegrityAsync(targetIso, warnings, status, ct).ConfigureAwait(false);
                 status?.Report("Computing SHA-256 of new bootable ISO...");
                 outputIsoSha256 = await _isoMounter.ComputeSha256Async(targetIso, null, ct).ConfigureAwait(false);
             }
@@ -848,6 +849,7 @@ public sealed class OfflineOptimizationEngine
                 outputIsoPath = targetIso;
             }
 
+            await VerifyBuiltIsoIntegrityAsync(outputIsoPath, warnings, status, ct).ConfigureAwait(false);
             status?.Report("Computing SHA-256 of new bootable ISO...");
             progress?.Report(88);
             outputIsoSha256 = await _isoMounter.ComputeSha256Async(outputIsoPath, null, ct).ConfigureAwait(false);
@@ -1021,6 +1023,7 @@ public sealed class OfflineOptimizationEngine
         var planJson = FirstBootSetupGenerator.GenerateSetupPlanJson(
             evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons, preferredEditionIndex);
         File.WriteAllText(Path.Combine(oobeDir, "setup-plan.json"), planJson, new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(oobeDir, "Restore-Defaults.ps1"), SetupScriptGenerator.GenerateRestoreDefaultsScript(), new UTF8Encoding(true));
 
         var assetsSetupDir = BootWimServicer.ResolveAssetsSetupDirectory(_paths.AppRoot);
         if (string.IsNullOrWhiteSpace(assetsSetupDir))
@@ -1043,6 +1046,57 @@ public sealed class OfflineOptimizationEngine
         foreach (var art in Directory.GetFiles(assetsSetupDir, "art-*.png"))
         {
             File.Copy(art, Path.Combine(oobeAssetsDir, Path.GetFileName(art)), overwrite: true);
+        }
+    }
+
+    private async Task VerifyBuiltIsoIntegrityAsync(
+        string isoPath,
+        List<string> warnings,
+        IProgress<string>? status,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(isoPath) || !File.Exists(isoPath)) return;
+        status?.Report("Verifying generated ISO structure and setup files...");
+        try
+        {
+            await using var lease = await _isoMounter.MountReadOnlyAsync(isoPath, ct).ConfigureAwait(false);
+            var root = lease.RootPath;
+            var hasInstall = File.Exists(Path.Combine(root, "sources", "install.wim")) || File.Exists(Path.Combine(root, "sources", "install.esd"));
+            string[] requiredRel =
+            [
+                @"sources\boot.wim",
+                @"autounattend.xml",
+                @"sources\$OEM$\$$\Setup\ProjectZero\ProjectZeroSetup.exe",
+                @"sources\$OEM$\$$\Setup\ProjectZero\setup-plan.json",
+                @"sources\$OEM$\$$\Setup\ProjectZero\Restore-Defaults.ps1"
+            ];
+
+            var missing = new List<string>();
+            if (!hasInstall) missing.Add(@"sources\install.wim|esd");
+            foreach (var rel in requiredRel)
+            {
+                var p = Path.Combine(root, rel);
+                if (!File.Exists(p) || new FileInfo(p).Length == 0)
+                {
+                    missing.Add(rel);
+                }
+            }
+
+            if (missing.Count > 0)
+            {
+                var msg = "Post-build ISO sanity check found missing/empty items: " + string.Join(", ", missing);
+                warnings.Add(msg);
+                _logger.Warning("ISOAudit", msg);
+            }
+            else
+            {
+                _logger.Info("ISOAudit", $"Verified built ISO contents cleanly ({requiredRel.Length + 1} critical boot/setup entries non-empty).");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning("ISOAudit", $"Post-build ISO mount check skipped: {ex.Message}");
+            warnings.Add($"Post-build ISO sanity check skipped (mount unavailable): {ex.Message}");
         }
     }
 

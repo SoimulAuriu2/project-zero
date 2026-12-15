@@ -1770,7 +1770,9 @@ public sealed class MainViewModel : ObservableObject
                 ("drive-network.ico", "Net Drive"), ("drive-usb.ico", "USB Blade"), ("drive-optical.ico", "Optical Disc"),
                 ("file-generic.ico", "Document"), ("file-text.ico", "Text"), ("file-image.ico", "Image"),
                 ("file-audio.ico", "Audio"), ("file-video.ico", "Video"), ("file-archive.ico", "Archive"),
-                ("file-code.ico", "Code")
+                ("file-code.ico", "Code"), ("file-iso.ico", "ISO Image"), ("file-dll.ico", "System DLL"),
+                ("file-msi.ico", "Installer"), ("file-reg.ico", "Registry"), ("file-font.ico", "Font File"),
+                ("file-config.ico", "Config"), ("file-ps1.ico", "PowerShell")
             ];
             foreach (var (file, label) in allFiles)
             {
