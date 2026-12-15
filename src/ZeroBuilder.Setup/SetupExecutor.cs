@@ -488,48 +488,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 && !cleanUser.Equals(currentUser, StringComparison.OrdinalIgnoreCase))
             {
                 createdRealAccount = true;
-                string targetDomain = !string.IsNullOrWhiteSpace(cleanPc) ? cleanPc : Environment.MachineName;
-                sb.AppendLine($"$targetUser = '{EscapePs(cleanUser)}'");
-                sb.AppendLine($"$targetDomain = '{EscapePs(targetDomain)}'");
-                sb.AppendLine($"$tempUser = '{EscapePs(currentUser)}'");
-                sb.AppendLine("$existing = Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue");
-                sb.AppendLine("if (-not $existing) {");
-                if (!string.IsNullOrEmpty(password))
-                {
-                    sb.AppendLine($"  $sec = ConvertTo-SecureString '{EscapePs(password)}' -AsPlainText -Force");
-                    sb.AppendLine("  New-LocalUser -Name $targetUser -Password $sec -FullName $targetUser -PasswordNeverExpires -ErrorAction SilentlyContinue | Out-Null");
-                }
-                else
-                {
-                    sb.AppendLine("  New-LocalUser -Name $targetUser -NoPassword -FullName $targetUser -PasswordNeverExpires -ErrorAction SilentlyContinue | Out-Null");
-                }
-                sb.AppendLine("}");
-                sb.AppendLine("Add-LocalGroupMember -Group 'Administrators' -Member $targetUser -ErrorAction SilentlyContinue");
-                sb.AppendLine();
-                sb.AppendLine("$wl = 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'");
-                sb.AppendLine("reg add $wl /v Shell /t REG_SZ /d 'explorer.exe' /f 2>&1 | Out-Null");
-                sb.AppendLine("reg add $wl /v AutoRestartShell /t REG_DWORD /d 1 /f 2>&1 | Out-Null");
-                sb.AppendLine("reg delete $wl /v AutoLogonSID /f 2>&1 | Out-Null");
-                sb.AppendLine("reg add $wl /v DefaultUserName /t REG_SZ /d $targetUser /f 2>&1 | Out-Null");
-                sb.AppendLine("reg add $wl /v DefaultDomainName /t REG_SZ /d $targetDomain /f 2>&1 | Out-Null");
-                sb.AppendLine("reg add $wl /v LastUsedUsername /t REG_SZ /d $targetUser /f 2>&1 | Out-Null");
-                if (string.IsNullOrEmpty(password))
-                {
-                    sb.AppendLine("reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\PasswordLess\\Device' /v DevicePasswordLessBuildVersion /t REG_DWORD /d 0 /f 2>&1 | Out-Null");
-                    sb.AppendLine("reg add $wl /v AutoAdminLogon /t REG_SZ /d '1' /f 2>&1 | Out-Null");
-                    sb.AppendLine("reg add $wl /v AutoLogonCount /t REG_DWORD /d 1 /f 2>&1 | Out-Null");
-                    sb.AppendLine("reg add $wl /v DefaultPassword /t REG_SZ /d '' /f 2>&1 | Out-Null");
-                }
-                else
-                {
-                    sb.AppendLine("reg add $wl /v AutoAdminLogon /t REG_SZ /d '0' /f 2>&1 | Out-Null");
-                    sb.AppendLine("reg delete $wl /v AutoLogonCount /f 2>&1 | Out-Null");
-                    sb.AppendLine("reg delete $wl /v DefaultPassword /f 2>&1 | Out-Null");
-                }
-                sb.AppendLine("Disable-LocalUser -Name $tempUser -ErrorAction SilentlyContinue");
-
-                // Stage RunOnce script that applies HKCU theme/wallpaper/icons/screenclip directly inside the real user's session
-                // without killing explorer.exe (zero black screen) AND a SYSTEM ONSTART task to remove the temp setup account cleanly.
+                string ps64 = @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
                 string cleanupPath = @"C:\Windows\Setup\ProjectZero\FinishFirstLogon.ps1";
                 string systemCleanupPath = @"C:\Windows\Setup\ProjectZero\RemoveTempSetup.ps1";
                 var firstLogonPs = BuildFinishFirstLogonScript(plan, useClassicMenu);
@@ -539,13 +498,55 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     Directory.CreateDirectory(Path.GetDirectoryName(cleanupPath)!);
                     File.WriteAllText(cleanupPath, firstLogonPs, new UTF8Encoding(true));
                     File.WriteAllText(systemCleanupPath, systemCleanupPs, new UTF8Encoding(true));
-                    sb.AppendLine($"reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce' /v ProjectZeroCleanup /t REG_SZ /d 'powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File \"{cleanupPath}\"' /f 2>&1 | Out-Null");
-                    sb.AppendLine($"schtasks.exe /create /tn \"ProjectZeroCleanup\" /tr \"powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File \\\"{systemCleanupPath}\\\"\" /sc ONSTART /ru SYSTEM /rl HIGHEST /f 2>&1 | Out-Null");
                 }
                 catch (Exception ex)
                 {
                     log("FinishFirstLogon stage warn: " + ex.Message);
                 }
+
+                sb.AppendLine($"$targetUser = '{EscapePs(cleanUser)}'");
+                sb.AppendLine($"$tempUser = '{EscapePs(currentUser)}'");
+                sb.AppendLine("$existing = Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue");
+                sb.AppendLine("if (-not $existing) {");
+                if (!string.IsNullOrEmpty(password))
+                {
+                    sb.AppendLine($"  $sec = ConvertTo-SecureString '{EscapePs(password)}' -AsPlainText -Force");
+                    sb.AppendLine("  New-LocalUser -Name $targetUser -Password $sec -FullName $targetUser -PasswordNeverExpires -ErrorAction SilentlyContinue | Out-Null");
+                    sb.AppendLine("  if (-not (Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue)) {");
+                    sb.AppendLine($"    & C:\\Windows\\System32\\net.exe user \"$targetUser\" '{EscapePs(password)}' /add /Y 2>&1 | Out-Null");
+                    sb.AppendLine("  }");
+                }
+                else
+                {
+                    sb.AppendLine("  New-LocalUser -Name $targetUser -NoPassword -FullName $targetUser -PasswordNeverExpires -ErrorAction SilentlyContinue | Out-Null");
+                    sb.AppendLine("  if (-not (Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue)) {");
+                    sb.AppendLine("    & C:\\Windows\\System32\\net.exe user \"$targetUser\" /add /passwordreq:no 2>&1 | Out-Null");
+                    sb.AppendLine("  }");
+                }
+                sb.AppendLine("}");
+                sb.AppendLine("Add-LocalGroupMember -SID 'S-1-5-32-544' -Member $targetUser -ErrorAction SilentlyContinue");
+                sb.AppendLine("& C:\\Windows\\System32\\net.exe localgroup Administrators \"$targetUser\" /add 2>&1 | Out-Null");
+                sb.AppendLine();
+                sb.AppendLine("$verified = Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue");
+                sb.AppendLine("if ($verified) {");
+                sb.AppendLine("  $wl = 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue($wl, 'Shell', 'explorer.exe', [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue($wl, 'AutoRestartShell', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue($wl, 'DefaultUserName', $targetUser, [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue($wl, 'LastUsedUsername', $targetUser, [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue($wl, 'AutoAdminLogon', '0', [Microsoft.Win32.RegistryValueKind]::String)");
+                sb.AppendLine("  & C:\\Windows\\System32\\reg.exe delete 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v AutoLogonSID /f 2>&1 | Out-Null");
+                sb.AppendLine("  & C:\\Windows\\System32\\reg.exe delete 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v DefaultPassword /f 2>&1 | Out-Null");
+                sb.AppendLine("  & C:\\Windows\\System32\\reg.exe delete 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v AutoLogonCount /f 2>&1 | Out-Null");
+                sb.AppendLine("  & C:\\Windows\\System32\\reg.exe delete 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v DefaultDomainName /f 2>&1 | Out-Null");
+                sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\PasswordLess\\Device', 'DevicePasswordLessBuildVersion', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                sb.AppendLine("  Disable-LocalUser -Name $tempUser -ErrorAction SilentlyContinue");
+                sb.AppendLine("  & C:\\Windows\\System32\\net.exe user \"$tempUser\" /active:no 2>&1 | Out-Null");
+                sb.AppendLine($"  & C:\\Windows\\System32\\reg.exe add 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce' /v ProjectZeroCleanup /t REG_SZ /d '\"{ps64}\" -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File \"{cleanupPath}\"' /f 2>&1 | Out-Null");
+                sb.AppendLine($"  & C:\\Windows\\System32\\schtasks.exe /create /tn \"ProjectZeroCleanup\" /tr \"\\\"{ps64}\\\" -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File \\\"{systemCleanupPath}\\\"\" /sc ONSTART /ru SYSTEM /rl HIGHEST /f 2>&1 | Out-Null");
+                sb.AppendLine("} else {");
+                sb.AppendLine("  Write-Error \"Failed to create verified local account '$targetUser'; keeping '$tempUser' active to prevent lockout.\"");
+                sb.AppendLine("}");
             }
             else
             {
@@ -582,6 +583,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             sb.AppendLine($"$temp = '{EscapePs(tempAccountName)}'");
             sb.AppendLine("Disable-LocalUser -Name $temp -ErrorAction SilentlyContinue");
             sb.AppendLine("Remove-LocalUser -Name $temp -ErrorAction SilentlyContinue");
+            sb.AppendLine("& C:\\Windows\\System32\\net.exe user \"$temp\" /delete 2>&1 | Out-Null");
             sb.AppendLine("$profRoot = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList'");
             sb.AppendLine("Get-ChildItem -Path $profRoot -ErrorAction SilentlyContinue | ForEach-Object {");
             sb.AppendLine("    $p = (Get-ItemProperty -LiteralPath $_.PSPath -Name ProfileImagePath -ErrorAction SilentlyContinue).ProfileImagePath");
@@ -697,10 +699,12 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             EnsureExplorerShellRestored();
             try
             {
+                string shutdownExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\shutdown.exe");
+                if (!File.Exists(shutdownExe)) shutdownExe = "shutdown.exe";
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = "shutdown.exe",
-                    Arguments = "/r /t 0 /f",
+                    FileName = shutdownExe,
+                    Arguments = "/r /t 1 /f /d p:2:4",
                     UseShellExecute = false,
                     CreateNoWindow = true
                 });
@@ -715,7 +719,9 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             try
             {
                 File.WriteAllText(psPath, script, new UTF8Encoding(true));
-                RunProcess("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{psPath}\"", log, timeoutMs);
+                string psExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\WindowsPowerShell\v1.0\powershell.exe");
+                if (!File.Exists(psExe)) psExe = "powershell.exe";
+                RunProcess(psExe, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{psPath}\"", log, timeoutMs);
             }
             catch (Exception ex)
             {
@@ -731,19 +737,45 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
         {
             try
             {
-                using (var p = Process.Start(new ProcessStartInfo
+                var errSb = new StringBuilder();
+                using (var p = new Process())
                 {
-                    FileName = file,
-                    Arguments = args,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden
-                }))
-                {
-                    if (p != null && !p.WaitForExit(timeoutMs))
+                    p.StartInfo = new ProcessStartInfo
+                    {
+                        FileName = file,
+                        Arguments = args,
+                        UseShellExecute = false,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true,
+                        WindowStyle = ProcessWindowStyle.Hidden
+                    };
+                    p.ErrorDataReceived += (_, e) =>
+                    {
+                        if (!string.IsNullOrWhiteSpace(e.Data))
+                        {
+                            lock (errSb) { errSb.AppendLine(e.Data); }
+                        }
+                    };
+                    p.Start();
+                    p.BeginErrorReadLine();
+                    if (!p.WaitForExit(timeoutMs))
                     {
                         try { p.Kill(); } catch { }
                         log($"{file} timed out after {timeoutMs}ms.");
+                    }
+                    else
+                    {
+                        p.WaitForExit();
+                        string err;
+                        lock (errSb) { err = errSb.ToString().Trim(); }
+                        if (!string.IsNullOrEmpty(err))
+                        {
+                            log($"{Path.GetFileName(file)} stderr (exit {p.ExitCode}): {err}");
+                        }
+                        else if (p.ExitCode != 0)
+                        {
+                            log($"{Path.GetFileName(file)} exited with code {p.ExitCode}.");
+                        }
                     }
                 }
             }

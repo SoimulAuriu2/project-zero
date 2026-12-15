@@ -326,7 +326,11 @@ namespace ZeroBuilder.Setup
                     SetupExecutor.EnsureExplorerShellRestored();
                     if (_needsRebootAfterSetup)
                     {
+                        BtnPrimary.IsEnabled = false;
+                        TxtApplyHeading.Text = "Restarting...";
+                        TxtApplyDetail.Text = "Signing into your new Project Zero desktop...";
                         SetupExecutor.RebootNow();
+                        return;
                     }
                     else
                     {

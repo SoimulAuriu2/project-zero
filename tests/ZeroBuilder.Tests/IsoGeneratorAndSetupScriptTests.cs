@@ -199,16 +199,31 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
     public void SetupExecutor_GuaranteesUserSwitchSystemCleanupAndScreenSketchProtection()
     {
         var resolver = new PortablePathResolver();
+        var setupCsprojPath = Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Setup", "ZeroBuilder.Setup.csproj");
         var setupExecutorPath = Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Setup", "SetupExecutor.cs");
+        Assert.True(File.Exists(setupCsprojPath), $"Expected ZeroBuilder.Setup.csproj at {setupCsprojPath}");
         Assert.True(File.Exists(setupExecutorPath), $"Expected SetupExecutor.cs at {setupExecutorPath}");
+
+        var csproj = File.ReadAllText(setupCsprojPath);
+        Assert.Contains("<PlatformTarget>x64</PlatformTarget>", csproj);
+        Assert.Contains("<Prefer32Bit>false</Prefer32Bit>", csproj);
+
         var src = File.ReadAllText(setupExecutorPath);
 
         Assert.Contains("\"Microsoft.ScreenSketch\"", src);
         Assert.Contains("\"Microsoft.WindowsCalculator\"", src);
         Assert.Contains("\"Microsoft.WindowsTerminal\"", src);
-        Assert.Contains("reg delete $wl /v AutoLogonSID /f", src);
+        Assert.Contains("S-1-5-32-544", src);
+        Assert.Contains("net.exe user", src);
+        Assert.Contains("$verified = Get-LocalUser", src);
+        Assert.Contains("'AutoAdminLogon', '0'", src);
+        Assert.DoesNotContain("/v DefaultPassword /t REG_SZ /d ''", src);
+        Assert.Contains("/v AutoLogonSID /f", src);
+        Assert.Contains("/v DefaultPassword /f", src);
+        Assert.Contains("/v DefaultDomainName /f", src);
         Assert.Contains("DevicePasswordLessBuildVersion", src);
         Assert.Contains("Disable-LocalUser -Name $tempUser", src);
+        Assert.Contains(@"System32\WindowsPowerShell\v1.0\powershell.exe", src);
         Assert.Contains("schtasks.exe /create /tn \\\"ProjectZeroCleanup\\\"", src);
         Assert.Contains("ms-screenclip", src);
         Assert.Contains("SHChangeNotify", src);
