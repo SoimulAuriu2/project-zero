@@ -707,7 +707,7 @@ public sealed class MainViewModel : ObservableObject
     }
     public bool HasAllProjectZeroIcons => AllProjectZeroIcons.Count > 0;
     public string IconPackDescriptionText => IsIconPackProjectZero
-        ? "Applies all 28 Project Zero Carbon icons across Desktop, Known Folders, Drives, and common file types — zero system DLLs modified."
+        ? "Applies all 45 Project Zero Titanium-Slate icons across Taskbar File Explorer, Desktop, Explorer sidebar, Drives, Overlays, and common file types — zero system DLLs modified."
         : "Keeps standard Windows 11 Fluent system icons untouched.";
 
     public bool IsFastIsoMode
@@ -1741,17 +1741,17 @@ public sealed class MainViewModel : ObservableObject
             (string File, string Label)[] previewFiles =
             [
                 ("this-pc.ico", "This PC"),
-                ("network.ico", "Network"),
+                ("explorer.ico", "File Explorer"),
+                ("home.ico", "Home"),
+                ("gallery.ico", "Gallery"),
                 ("folder.ico", "Folder"),
-                ("folder-downloads.ico", "Downloads"),
                 ("drive-os.ico", "OS Drive"),
                 ("drive-usb.ico", "USB Drive"),
-                ("drive-optical.ico", "Optical Disc"),
-                ("recycle-empty.ico", "Recycle Bin"),
+                ("printer.ico", "Printer"),
+                ("uac-shield.ico", "UAC Shield"),
                 ("control-panel.ico", "Control Panel"),
                 ("settings.ico", "Settings"),
-                ("app-default.ico", "Project Zero App"),
-                ("file-code.ico", "Code / Script")
+                ("file-pdf.ico", "PDF Document")
             ];
             foreach (var (file, label) in previewFiles)
             {
@@ -1761,18 +1761,15 @@ public sealed class MainViewModel : ObservableObject
 
             (string File, string Label)[] allFiles =
             [
-                ("this-pc.ico", "This PC"), ("network.ico", "Network"), ("control-panel.ico", "Control Panel"), ("settings.ico", "Settings"),
-                ("recycle-empty.ico", "Recycle Empty"), ("recycle-full.ico", "Recycle Full"), ("app-default.ico", "Default App"),
-                ("user-folder.ico", "User"), ("folder.ico", "Folder"), ("folder-open.ico", "Open Folder"),
-                ("folder-desktop.ico", "Desktop"), ("folder-documents.ico", "Documents"), ("folder-downloads.ico", "Downloads"),
-                ("folder-pictures.ico", "Pictures"), ("folder-music.ico", "Music"), ("folder-videos.ico", "Videos"),
-                ("folder-favorites.ico", "Favorites"), ("drive-os.ico", "OS Drive"), ("drive-fixed.ico", "Local Disk"),
-                ("drive-network.ico", "Net Drive"), ("drive-usb.ico", "USB Blade"), ("drive-optical.ico", "Optical Disc"),
-                ("file-generic.ico", "Document"), ("file-text.ico", "Text"), ("file-image.ico", "Image"),
-                ("file-audio.ico", "Audio"), ("file-video.ico", "Video"), ("file-archive.ico", "Archive"),
-                ("file-code.ico", "Code"), ("file-iso.ico", "ISO Image"), ("file-dll.ico", "System DLL"),
-                ("file-msi.ico", "Installer"), ("file-reg.ico", "Registry"), ("file-font.ico", "Font File"),
-                ("file-config.ico", "Config"), ("file-ps1.ico", "PowerShell")
+                ("this-pc.ico", "This PC"), ("network.ico", "Network"), ("control-panel.ico", "Control Panel"), ("settings.ico", "Settings"), ("explorer.ico", "File Explorer"),
+                ("home.ico", "Home"), ("gallery.ico", "Gallery"), ("recycle-empty.ico", "Recycle Empty"), ("recycle-full.ico", "Recycle Full"), ("uac-shield.ico", "UAC Shield"),
+                ("shortcut-overlay.ico", "Shortcut Badge"), ("printer.ico", "Printer"), ("app-default.ico", "Default App"), ("user-folder.ico", "User"), ("folder.ico", "Folder"),
+                ("folder-open.ico", "Open Folder"), ("folder-desktop.ico", "Desktop"), ("folder-documents.ico", "Documents"), ("folder-downloads.ico", "Downloads"), ("folder-pictures.ico", "Pictures"),
+                ("folder-music.ico", "Music"), ("folder-videos.ico", "Videos"), ("folder-favorites.ico", "Favorites"), ("drive-os.ico", "OS Drive"), ("drive-fixed.ico", "Local Disk"),
+                ("drive-network.ico", "Net Drive"), ("drive-network-off.ico", "Net Offline"), ("drive-usb.ico", "USB Blade"), ("drive-optical.ico", "Optical Disc"), ("file-generic.ico", "Document"),
+                ("file-text.ico", "Text"), ("file-image.ico", "Image"), ("file-audio.ico", "Audio"), ("file-video.ico", "Video"), ("file-archive.ico", "Archive"),
+                ("file-code.ico", "Code"), ("file-iso.ico", "ISO Image"), ("file-dll.ico", "System DLL"), ("file-msi.ico", "Installer"), ("file-reg.ico", "Registry"),
+                ("file-font.ico", "Font File"), ("file-config.ico", "Config"), ("file-ps1.ico", "PowerShell"), ("file-pdf.ico", "PDF Doc"), ("file-web.ico", "Web / URL")
             ];
             foreach (var (file, label) in allFiles)
             {

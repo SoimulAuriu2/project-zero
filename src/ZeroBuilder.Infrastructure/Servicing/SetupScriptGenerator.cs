@@ -7,7 +7,7 @@ namespace ZeroBuilder.Infrastructure.Servicing;
 /// <summary>
 /// Generates a fast (~2-3 second) PowerShell script executed during the Windows Setup 'specialize'
 /// pass via $OEM$. Applies machine policies, Clipboard History policy, Storage Sense policy,
-/// all 29 Carbon Shell Icons & ProgIDs, and Default\NTUSER.DAT user defaults ONLY.
+/// all 45 Titanium-Slate Shell Icons & ProgIDs, and Default\NTUSER.DAT user defaults ONLY.
 /// Heavy AppX/Capability/Feature removals run cleanly inside ProjectZero-Oobe.ps1 with live progress UI
 /// so Windows Setup never hangs on a blank black screen.
 /// </summary>
@@ -148,10 +148,10 @@ public static class SetupScriptGenerator
         sb.AppendLine(@"Set-RegString 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Start' 'ConfigureStartPins' '{""pinnedList"":[{""packagedAppId"":""Microsoft.WindowsStore_8wekyb3d8bbwe!App""},{""packagedAppId"":""windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel""},{""desktopAppLink"":""%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk""},{""desktopAppLink"":""%ALLUSERSPROFILE%\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk""}]}'");
         sb.AppendLine();
 
-        // 3. Machine-wide 29-Icon Carbon Shell Icons & Safe ProgIDs
+        // 3. Machine-wide 45-Icon Titanium-Slate Shell Icons & Safe ProgIDs
         if (effectiveStyle.ApplyCustomStyle && effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal && hasCustomIcons)
         {
-            sb.AppendLine("# 3. System-wide 29-Icon Carbon & Prism Suite");
+            sb.AppendLine("# 3. System-wide 45-Icon Titanium-Slate & Prism Suite");
             sb.AppendLine("$si = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Icons'");
             sb.AppendLine("$ir = 'C:\\Windows\\Web\\ProjectZero\\Icons'");
             sb.AppendLine("Set-RegString $si '0' \"$ir\\file-generic.ico,0\"");
@@ -162,29 +162,45 @@ public static class SetupScriptGenerator
             sb.AppendLine("Set-RegString $si '7' \"$ir\\drive-usb.ico,0\"");
             sb.AppendLine("Set-RegString $si '8' \"$ir\\drive-fixed.ico,0\"");
             sb.AppendLine("Set-RegString $si '9' \"$ir\\drive-network.ico,0\"");
-            sb.AppendLine("Set-RegString $si '10' \"$ir\\drive-network.ico,0\"");
+            sb.AppendLine("Set-RegString $si '10' \"$ir\\drive-network-off.ico,0\"");
             sb.AppendLine("Set-RegString $si '11' \"$ir\\drive-optical.ico,0\"");
             sb.AppendLine("Set-RegString $si '15' \"$ir\\drive-network.ico,0\"");
+            sb.AppendLine("Set-RegString $si '16' \"$ir\\printer.ico,0\"");
             sb.AppendLine("Set-RegString $si '17' \"$ir\\this-pc.ico,0\"");
             sb.AppendLine("Set-RegString $si '18' \"$ir\\network.ico,0\"");
             sb.AppendLine("Set-RegString $si '21' \"$ir\\settings.ico,0\"");
+            sb.AppendLine("Set-RegString $si '29' \"$ir\\shortcut-overlay.ico,0\"");
             sb.AppendLine("Set-RegString $si '31' \"$ir\\recycle-empty.ico,0\"");
             sb.AppendLine("Set-RegString $si '32' \"$ir\\recycle-full.ico,0\"");
+            sb.AppendLine("Set-RegString $si '77' \"$ir\\uac-shield.ico,0\"");
             sb.AppendLine("Set-RegString $si '106' \"$ir\\settings.ico,0\"");
             sb.AppendLine("Set-RegString $si '107' \"$ir\\drive-os.ico,0\"");
             sb.AppendLine("Set-RegString $si '179' \"$ir\\folder-favorites.ico,0\"");
             sb.AppendLine("$cls = 'HKLM\\SOFTWARE\\Classes'");
             sb.AppendLine("Set-RegString \"$cls\\ms-settings\\DefaultIcon\" '' \"$ir\\settings.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\txtfile\\DefaultIcon\" '' \"$ir\\file-text.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\rtffile\\DefaultIcon\" '' \"$ir\\file-text.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\inifile\\DefaultIcon\" '' \"$ir\\file-text.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\CompressedFolder\\DefaultIcon\" '' \"$ir\\file-archive.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\CABFolder\\DefaultIcon\" '' \"$ir\\file-archive.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\batfile\\DefaultIcon\" '' \"$ir\\file-code.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\cmdfile\\DefaultIcon\" '' \"$ir\\file-code.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\VBSFile\\DefaultIcon\" '' \"$ir\\file-code.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\JSFile\\DefaultIcon\" '' \"$ir\\file-code.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\WSFFile\\DefaultIcon\" '' \"$ir\\file-code.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\jpegfile\\DefaultIcon\" '' \"$ir\\file-image.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\pngfile\\DefaultIcon\" '' \"$ir\\file-image.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\Paint.Picture\\DefaultIcon\" '' \"$ir\\file-image.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\giffile\\DefaultIcon\" '' \"$ir\\file-image.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\TIFImage.Document\\DefaultIcon\" '' \"$ir\\file-image.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\WMP11.AssocFile.MP3\\DefaultIcon\" '' \"$ir\\file-audio.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\WMP11.AssocFile.WAV\\DefaultIcon\" '' \"$ir\\file-audio.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\WMP11.AssocFile.FLAC\\DefaultIcon\" '' \"$ir\\file-audio.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\SoundRec\\DefaultIcon\" '' \"$ir\\file-audio.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\WMP11.AssocFile.MP4\\DefaultIcon\" '' \"$ir\\file-video.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\WMP11.AssocFile.MKV\\DefaultIcon\" '' \"$ir\\file-video.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\WMP11.AssocFile.AVI\\DefaultIcon\" '' \"$ir\\file-video.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\WMP11.AssocFile.MOV\\DefaultIcon\" '' \"$ir\\file-video.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\Windows.IsoFile\\DefaultIcon\" '' \"$ir\\file-iso.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\dllfile\\DefaultIcon\" '' \"$ir\\file-dll.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\sysfile\\DefaultIcon\" '' \"$ir\\file-dll.ico,0\"");
@@ -196,6 +212,9 @@ public static class SetupScriptGenerator
             sb.AppendLine("Set-RegString \"$cls\\xmlfile\\DefaultIcon\" '' \"$ir\\file-config.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\jsonfile\\DefaultIcon\" '' \"$ir\\file-config.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\Microsoft.PowerShellScript.1\\DefaultIcon\" '' \"$ir\\file-ps1.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\MSEdgePDF\\DefaultIcon\" '' \"$ir\\file-pdf.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\InternetShortcut\\DefaultIcon\" '' \"$ir\\file-web.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\htmlfile\\DefaultIcon\" '' \"$ir\\file-web.ico,0\"");
             sb.AppendLine();
         }
 
@@ -306,6 +325,8 @@ public static class SetupScriptGenerator
                 sb.AppendLine("        Set-RegString \"$clsid\\{24ad3ad4-a569-4530-98e1-ab02f941dfa4}\\DefaultIcon\" '' \"$ir\\folder-pictures.ico,0\"");
                 sb.AppendLine("        Set-RegString \"$clsid\\{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}\\DefaultIcon\" '' \"$ir\\folder-music.ico,0\"");
                 sb.AppendLine("        Set-RegString \"$clsid\\{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}\\DefaultIcon\" '' \"$ir\\folder-videos.ico,0\"");
+                sb.AppendLine("        Set-RegString \"$clsid\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}\\DefaultIcon\" '' \"$ir\\home.ico,0\"");
+                sb.AppendLine("        Set-RegString \"$clsid\\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}\\DefaultIcon\" '' \"$ir\\gallery.ico,0\"");
             }
         }
         else if (policyIds.Contains("cat-b-visual-dark-wallpaper"))
@@ -347,12 +368,12 @@ public static class SetupScriptGenerator
         sb.AppendLine();
         sb.AppendLine("$shellIcons = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Icons'");
         sb.AppendLine("if (Test-Path $shellIcons) {");
-        sb.AppendLine("    '0','1','2','3','4','7','8','9','10','11','15','17','18','21','31','32','106','107','179' | ForEach-Object {");
+        sb.AppendLine("    '0','1','2','3','4','7','8','9','10','11','15','16','17','18','21','29','31','32','77','106','107','179' | ForEach-Object {");
         sb.AppendLine("        Remove-ItemProperty -Path $shellIcons -Name $_ -ErrorAction SilentlyContinue");
         sb.AppendLine("    }");
         sb.AppendLine("}");
         sb.AppendLine();
-        sb.AppendLine("$progIds = @('ms-settings','txtfile','inifile','CompressedFolder','batfile','cmdfile','jpegfile','pngfile','WMP11.AssocFile.MP3','SoundRec','WMP11.AssocFile.MP4','Windows.IsoFile','dllfile','sysfile','Msi.Package','regfile','ttffile','otffile','inffile','xmlfile','jsonfile','Microsoft.PowerShellScript.1')");
+        sb.AppendLine("$progIds = @('ms-settings','txtfile','rtffile','inifile','CompressedFolder','CABFolder','batfile','cmdfile','VBSFile','JSFile','WSFFile','jpegfile','pngfile','Paint.Picture','giffile','TIFImage.Document','WMP11.AssocFile.MP3','WMP11.AssocFile.WAV','WMP11.AssocFile.FLAC','SoundRec','WMP11.AssocFile.MP4','WMP11.AssocFile.MKV','WMP11.AssocFile.AVI','WMP11.AssocFile.MOV','Windows.IsoFile','dllfile','sysfile','Msi.Package','regfile','ttffile','otffile','inffile','xmlfile','jsonfile','Microsoft.PowerShellScript.1','MSEdgePDF','InternetShortcut','htmlfile')");
         sb.AppendLine("foreach ($p in $progIds) {");
         sb.AppendLine("    $cur = Get-ItemPropertyValue -Path \"Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\$p\\DefaultIcon\" -Name '(default)' -ErrorAction SilentlyContinue");
         sb.AppendLine("    if ($cur -like '*ProjectZero\\Icons*') {");
@@ -362,11 +383,25 @@ public static class SetupScriptGenerator
         sb.AppendLine("Remove-Item -Path 'HKCU:\\Software\\Classes\\ms-settings\\DefaultIcon' -Recurse -Force -ErrorAction SilentlyContinue");
         sb.AppendLine();
         sb.AppendLine("$clsidRoots = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'Registry::HKEY_USERS\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID')");
-        sb.AppendLine("$clsids = @('{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031A47-3F72-44A7-89C5-5595FE6B30EE}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}','{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}','{26EE0668-A00A-44D7-9371-BEB064C98683}','{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}','{d3162b92-9365-467a-956b-92703aca08af}','{088e3905-0323-4b02-9826-5d99428e115f}','{24ad3ad4-a569-4530-98e1-ab02f941dfa4}','{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}','{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}')");
+        sb.AppendLine("$clsids = @('{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031A47-3F72-44A7-89C5-5595FE6B30EE}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}','{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}','{26EE0668-A00A-44D7-9371-BEB064C98683}','{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}','{d3162b92-9365-467a-956b-92703aca08af}','{088e3905-0323-4b02-9826-5d99428e115f}','{24ad3ad4-a569-4530-98e1-ab02f941dfa4}','{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}','{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}','{f874310e-b6b7-47dc-bc84-b9e6b38f5903}','{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}')");
         sb.AppendLine("foreach ($root in $clsidRoots) {");
         sb.AppendLine("    foreach ($id in $clsids) {");
         sb.AppendLine("        $k = Join-Path $root \"$id\\DefaultIcon\"");
         sb.AppendLine("        if (Test-Path $k) { Remove-Item -Path $k -Recurse -Force -ErrorAction SilentlyContinue }");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        sb.AppendLine();
+        sb.AppendLine("$wsh = New-Object -ComObject WScript.Shell");
+        sb.AppendLine("foreach ($lnk in @(");
+        sb.AppendLine("    (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk'),");
+        sb.AppendLine("    (Join-Path $env:APPDATA 'Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\File Explorer.lnk')");
+        sb.AppendLine(")) {");
+        sb.AppendLine("    if (Test-Path $lnk) {");
+        sb.AppendLine("        $sc = $wsh.CreateShortcut($lnk)");
+        sb.AppendLine("        if ($sc.IconLocation -like '*ProjectZero\\Icons*') {");
+        sb.AppendLine("            $sc.IconLocation = '%SystemRoot%\\explorer.exe,0'");
+        sb.AppendLine("            $sc.Save()");
+        sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine("}");
         sb.AppendLine();

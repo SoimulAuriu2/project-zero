@@ -120,6 +120,18 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("file-font.ico,0", script);
         Assert.Contains("file-config.ico,0", script);
         Assert.Contains("file-ps1.ico,0", script);
+        Assert.Contains("drive-network-off.ico,0", script);
+        Assert.Contains("printer.ico,0", script);
+        Assert.Contains("shortcut-overlay.ico,0", script);
+        Assert.Contains("uac-shield.ico,0", script);
+        Assert.Contains("home.ico,0", script);
+        Assert.Contains("gallery.ico,0", script);
+        Assert.Contains("file-pdf.ico,0", script);
+        Assert.Contains("file-web.ico,0", script);
+        Assert.Contains("WMP11.AssocFile.MKV", script);
+        Assert.Contains("CABFolder", script);
+        Assert.Contains("VBSFile", script);
+        Assert.Contains("giffile", script);
 
         // Verify the generated script has zero PowerShell syntax errors
         var scriptPath = Path.Combine(_tempDir, "ProjectZero-Specialize.ps1");
@@ -244,6 +256,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("folder-downloads.ico", finishMethod);
         Assert.Contains("folder-documents.ico", finishMethod);
         Assert.Contains("folder-pictures.ico", finishMethod);
+        Assert.Contains("home.ico", finishMethod);
+        Assert.Contains("gallery.ico", finishMethod);
+        Assert.Contains("explorer.ico", finishMethod);
         Assert.DoesNotContain("Stop-Process -Name explorer", finishMethod);
     }
 
@@ -252,8 +267,14 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
     {
         var restore = SetupScriptGenerator.GenerateRestoreDefaultsScript();
         Assert.Contains("Shell Icons", restore);
+        Assert.Contains("'29','31','32','77'", restore);
         Assert.Contains("Windows.IsoFile", restore);
         Assert.Contains("Microsoft.PowerShellScript.1", restore);
+        Assert.Contains("MSEdgePDF", restore);
+        Assert.Contains("InternetShortcut", restore);
+        Assert.Contains("File Explorer.lnk", restore);
+        Assert.Contains("{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", restore);
+        Assert.Contains("{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}", restore);
         Assert.Contains("IconsOnly", restore);
         Assert.Contains("ie4uinit.exe", restore);
         Assert.DoesNotContain("Remove-Appx", restore);

@@ -412,6 +412,11 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine("  [GC]::Collect(); [GC]::WaitForPendingFinalizers()");
                 sb.AppendLine("  for ($i=0; $i -lt 3; $i++) { & C:\\Windows\\System32\\reg.exe unload $defKey 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep -Milliseconds 250 }");
                 sb.AppendLine("} }");
+                if (plan.ApplyCustomStyle && plan.ApplyCarbonIcons)
+                {
+                    sb.AppendLine("$expIco = 'C:\\Windows\\Web\\ProjectZero\\Icons\\explorer.ico'");
+                    sb.AppendLine("if (Test-Path $expIco) { try { $wsh = New-Object -ComObject WScript.Shell; foreach ($lnk in @((Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk'), (Join-Path $env:APPDATA 'Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\File Explorer.lnk'))) { if (Test-Path $lnk) { $sc = $wsh.CreateShortcut($lnk); $sc.IconLocation = \"$expIco,0\"; $sc.Save() } } } catch {} }");
+                }
                 RunPowerShellFile(sb.ToString(), log, 20000);
             }
             catch (Exception ex)
@@ -436,6 +441,8 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             Registry.SetValue($@"{clsidRoot}\{{24ad3ad4-a569-4530-98e1-ab02f941dfa4}}\DefaultIcon", "", $@"{ir}\folder-pictures.ico,0", RegistryValueKind.String);
             Registry.SetValue($@"{clsidRoot}\{{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}}\DefaultIcon", "", $@"{ir}\folder-music.ico,0", RegistryValueKind.String);
             Registry.SetValue($@"{clsidRoot}\{{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}}\DefaultIcon", "", $@"{ir}\folder-videos.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{f874310e-b6b7-47dc-bc84-b9e6b38f5903}}\DefaultIcon", "", $@"{ir}\home.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}}\DefaultIcon", "", $@"{ir}\gallery.ico,0", RegistryValueKind.String);
         }
 
         private static void ApplyCarbonFolderIniForCurrentUser(string ir)
@@ -651,7 +658,18 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{24ad3ad4-a569-4530-98e1-ab02f941dfa4}\\DefaultIcon\", '', \"$ir\\folder-pictures.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
                     sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}\\DefaultIcon\", '', \"$ir\\folder-music.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
                     sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}\\DefaultIcon\", '', \"$ir\\folder-videos.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}\\DefaultIcon\", '', \"$ir\\home.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("[Microsoft.Win32.Registry]::SetValue(\"$cu\\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}\\DefaultIcon\", '', \"$ir\\gallery.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
                     sb.AppendLine("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Classes\\ms-settings\\DefaultIcon', '', \"$ir\\settings.ico,0\", [Microsoft.Win32.RegistryValueKind]::String)");
+                    sb.AppendLine("$expIco = Join-Path $ir 'explorer.ico'");
+                    sb.AppendLine("if (Test-Path $expIco) {");
+                    sb.AppendLine("  try {");
+                    sb.AppendLine("    $wsh = New-Object -ComObject WScript.Shell");
+                    sb.AppendLine("    foreach ($lnk in @((Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk'), (Join-Path $env:APPDATA 'Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\File Explorer.lnk'))) {");
+                    sb.AppendLine("      if (Test-Path $lnk) { $sc = $wsh.CreateShortcut($lnk); $sc.IconLocation = \"$expIco,0\"; $sc.Save() }");
+                    sb.AppendLine("    }");
+                    sb.AppendLine("  } catch {}");
+                    sb.AppendLine("}");
                     sb.AppendLine("$libMap = @{ Desktop='folder-desktop.ico'; Documents='folder-documents.ico'; Downloads='folder-downloads.ico'; Pictures='folder-pictures.ico'; Music='folder-music.ico'; Videos='folder-videos.ico' }");
                     sb.AppendLine("foreach ($k in $libMap.Keys) { $dir = Join-Path $env:USERPROFILE $k; $ico = Join-Path $ir $libMap[$k]; if ((Test-Path $dir) -and (Test-Path $ico)) { $ini = Join-Path $dir 'desktop.ini'; if (Test-Path $ini) { attrib.exe -h -s $ini | Out-Null }; Set-Content -Path $ini -Value \"[.ShellClassInfo]`r`nIconResource=$ico,0\" -Encoding Unicode -Force; attrib.exe +h +s $ini | Out-Null; attrib.exe +r $dir | Out-Null } }");
                 }
