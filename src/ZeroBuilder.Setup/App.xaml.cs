@@ -17,6 +17,7 @@ namespace ZeroBuilder.Setup
             // black on basic virtual display adapters before GPU drivers are installed.
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
+            bool finishFirstLogon = false;
             bool preview = false;
             bool walkthrough = false;
             int initialStep = 0;
@@ -26,7 +27,11 @@ namespace ZeroBuilder.Setup
 
             foreach (var raw in e.Args)
             {
-                if (raw.Equals("--preview", StringComparison.OrdinalIgnoreCase) ||
+                if (raw.Equals("--finish-first-logon", StringComparison.OrdinalIgnoreCase))
+                {
+                    finishFirstLogon = true;
+                }
+                else if (raw.Equals("--preview", StringComparison.OrdinalIgnoreCase) ||
                     raw.Equals("-preview", StringComparison.OrdinalIgnoreCase))
                 {
                     preview = true;
@@ -51,6 +56,14 @@ namespace ZeroBuilder.Setup
                 {
                     if (int.TryParse(raw.Substring(4), out int h) && h >= 480) previewHeight = h;
                 }
+            }
+
+            if (finishFirstLogon)
+            {
+                _previewMode = true;
+                SetupExecutor.RunFinishFirstLogon();
+                Shutdown(0);
+                return;
             }
 
             _previewMode = preview;

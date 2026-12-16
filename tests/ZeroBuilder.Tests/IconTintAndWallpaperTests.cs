@@ -210,4 +210,35 @@ public sealed class IconTintAndWallpaperTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() =>
             dism.RemoveProvisionedAppxPackageAsync(@"D:\mount", "App\r\nBad", CancellationToken.None));
     }
+
+    [Fact]
+    public void GitHubWallpaperCatalogService_EnforcesStrictUrlAndPathValidation()
+    {
+        Assert.True(GitHubWallpaperCatalogService.TryBuildSafeRawUrl("images/dark/obsidian wall.png", out var rawUrl, out var cacheFile));
+        Assert.Equal("https://raw.githubusercontent.com/ilyamiro/shell-wallpapers/main/images/dark/obsidian%20wall.png", rawUrl);
+        Assert.Equal("dark_obsidian_wall.png", cacheFile);
+        Assert.True(GitHubWallpaperCatalogService.IsAllowedDownloadUri(rawUrl));
+
+        Assert.False(GitHubWallpaperCatalogService.TryBuildSafeRawUrl("images/preview.png", out _, out _));
+        Assert.False(GitHubWallpaperCatalogService.TryBuildSafeRawUrl("images/../secret.png", out _, out _));
+        Assert.False(GitHubWallpaperCatalogService.TryBuildSafeRawUrl("README.md", out _, out _));
+        Assert.False(GitHubWallpaperCatalogService.TryBuildSafeRawUrl("images/payload.exe", out _, out _));
+        Assert.False(GitHubWallpaperCatalogService.IsAllowedDownloadUri("http://raw.githubusercontent.com/ilyamiro/shell-wallpapers/main/images/a.png"));
+        Assert.False(GitHubWallpaperCatalogService.IsAllowedDownloadUri("https://evil.example.com/ilyamiro/shell-wallpapers/main/images/a.png"));
+    }
+
+    [Fact]
+    public void StyleAndOobeSettings_DefaultsCompactOsAndReservedStorageEnabledAndRoundTrips()
+    {
+        var def = new ZeroBuilder.Core.Models.StyleAndOobeSettings();
+        Assert.True(def.EnableCompactOs);
+        Assert.True(def.DisableReservedStorage);
+
+        var custom = def with { EnableCompactOs = false, DisableReservedStorage = false };
+        var json = System.Text.Json.JsonSerializer.Serialize(custom);
+        var back = System.Text.Json.JsonSerializer.Deserialize<ZeroBuilder.Core.Models.StyleAndOobeSettings>(json);
+        Assert.NotNull(back);
+        Assert.False(back!.EnableCompactOs);
+        Assert.False(back.DisableReservedStorage);
+    }
 }

@@ -29,15 +29,19 @@ public sealed class WallpaperGalleryItem(
     string displayName,
     string sourceLabel,
     WallpaperChoice? builtInChoice,
-    bool isSelected) : ObservableObject
+    bool isSelected,
+    RemoteWallpaperEntry? remoteEntry = null) : ObservableObject
 {
     private ImageSource? _thumbnail;
     private bool _isSelected = isSelected;
+    private string _filePath = filePath;
 
-    public string FilePath { get; } = filePath;
+    public string FilePath { get => _filePath; set => SetProperty(ref _filePath, value); }
     public string DisplayName { get; } = displayName;
     public string SourceLabel { get; } = sourceLabel;
     public WallpaperChoice? BuiltInChoice { get; } = builtInChoice;
+    public RemoteWallpaperEntry? RemoteEntry { get; } = remoteEntry;
+    public bool IsOnline => RemoteEntry is not null;
     public ImageSource? Thumbnail { get => _thumbnail; set => SetProperty(ref _thumbnail, value); }
     public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value); }
 }
@@ -53,6 +57,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly ReleaseEvaluator _releaseEvaluator = new();
     private readonly DependencyChecker _dependencyChecker = new();
     private readonly ProfilePresetService _presetService = new();
+    private readonly GitHubWallpaperCatalogService _remoteWallpaperService = new();
     private readonly DismRunner _dismRunner;
 
     private readonly ReleaseCatalog _releaseCatalog;
@@ -96,6 +101,10 @@ public sealed class MainViewModel : ObservableObject
     private string _customWallpaperFolderPath = string.Empty;
     private int _wallpaperThumbLoadVersion;
     private bool _wallpaperThumbsStartedForCurrentVersion;
+    private bool _isLoadingOnlineWallpapers;
+    private bool _hasOnlineWallpapersLoaded;
+    private string _onlineWallpaperStatusText = string.Empty;
+    private CancellationTokenSource? _onlineThumbCts;
     private IsoBuildMode _isoBuildMode = IsoBuildMode.FastLightIso;
     private AccountSetupMode _accountMode = AccountSetupMode.ProjectZeroFirstBootSetup;
     private string _localAccountUsername = string.Empty;
@@ -105,6 +114,8 @@ public sealed class MainViewModel : ObservableObject
     private bool _enableStorageSenseDaily = true;
     private bool _bypassHardwareRequirements;
     private bool _trimOtherEditions;
+    private bool _enableCompactOs = true;
+    private bool _disableReservedStorage = true;
     private ServicingExecutionReport? _lastServicingReport;
     private string _lastServicingSummary = string.Empty;
     private DependencyCheckResult _dependencyCheck = new(true, []);
@@ -164,6 +175,7 @@ public sealed class MainViewModel : ObservableObject
         OpenLogsFolderCommand = new RelayCommand(OpenLogsFolder);
         OpenOutputFolderCommand = new RelayCommand(OpenOutputFolder);
         OpenGitHubCommand = new RelayCommand(OpenGitHub);
+        OpenShellWallpapersRepoCommand = new RelayCommand(OpenShellWallpapersRepo);
         OpenDocsUrlCommand = new RelayCommand(OpenSelectedModificationDocs, () => !string.IsNullOrWhiteSpace(SelectedModification?.Def.MicrosoftDocsUrl));
 
         ContinueToCustomizeCommand = new RelayCommand(() => SelectedNavIndex = 1);
@@ -202,6 +214,7 @@ public sealed class MainViewModel : ObservableObject
         CloseWallpaperGalleryCommand = new RelayCommand(() => IsWallpaperGalleryOpen = false);
         BrowseWallpaperFolderCommand = new RelayCommand(BrowseWallpaperFolder, () => !IsBusy);
         SelectWallpaperItemCommand = new RelayCommand<WallpaperGalleryItem>(SelectWallpaperGalleryItem);
+        LoadOnlineWallpapersCommand = new AsyncRelayCommand(ct => LoadOnlineWallpapersInternalAsync(forceRefresh: false, ct), () => !IsBusy && !IsLoadingOnlineWallpapers);
         LoadConfigCommand = new AsyncRelayCommand(LoadConfigInternalAsync, () => !IsBusy);
         CheckOrphanedMountsCommand = new AsyncRelayCommand(CheckOrphanedMountsInternalAsync, () => !IsBusy);
 
@@ -609,9 +622,20 @@ public sealed class MainViewModel : ObservableObject
         get => _isWallpaperGalleryOpen;
         set
         {
-            if (SetProperty(ref _isWallpaperGalleryOpen, value) && value)
+            if (SetProperty(ref _isWallpaperGalleryOpen, value))
             {
-                StartWallpaperThumbnailDecodeIfNeeded();
+                if (value)
+                {
+                    StartWallpaperThumbnailDecodeIfNeeded();
+                    if (WallpaperSourceFilter == "Online")
+                    {
+                        StartOnlineWallpaperThumbnailsIfNeeded();
+                    }
+                }
+                else
+                {
+                    CancelOnlineThumbnailDownloads();
+                }
             }
         }
     }
@@ -632,7 +656,20 @@ public sealed class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsWallpaperFilterAll));
                 OnPropertyChanged(nameof(IsWallpaperFilterBuiltIn));
                 OnPropertyChanged(nameof(IsWallpaperFilterFolder));
+                OnPropertyChanged(nameof(IsWallpaperFilterOnline));
                 RefreshFilteredWallpapers();
+
+                if (value == "Online")
+                {
+                    if (!_hasOnlineWallpapersLoaded && !_isLoadingOnlineWallpapers)
+                    {
+                        _ = EnsureOnlineWallpapersLoadedAsync();
+                    }
+                    else
+                    {
+                        StartOnlineWallpaperThumbnailsIfNeeded();
+                    }
+                }
             }
         }
     }
@@ -640,6 +677,39 @@ public sealed class MainViewModel : ObservableObject
     public bool IsWallpaperFilterAll { get => WallpaperSourceFilter == "All"; set { if (value) WallpaperSourceFilter = "All"; } }
     public bool IsWallpaperFilterBuiltIn { get => WallpaperSourceFilter == "Built-in"; set { if (value) WallpaperSourceFilter = "Built-in"; } }
     public bool IsWallpaperFilterFolder { get => WallpaperSourceFilter == "Folder"; set { if (value) WallpaperSourceFilter = "Folder"; } }
+    public bool IsWallpaperFilterOnline { get => WallpaperSourceFilter == "Online"; set { if (value) WallpaperSourceFilter = "Online"; } }
+
+    public bool IsLoadingOnlineWallpapers
+    {
+        get => _isLoadingOnlineWallpapers;
+        private set
+        {
+            if (SetProperty(ref _isLoadingOnlineWallpapers, value))
+            {
+                LoadOnlineWallpapersCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasOnlineWallpapersLoaded
+    {
+        get => _hasOnlineWallpapersLoaded;
+        private set => SetProperty(ref _hasOnlineWallpapersLoaded, value);
+    }
+
+    public string OnlineWallpaperStatusText
+    {
+        get => _onlineWallpaperStatusText;
+        private set
+        {
+            if (SetProperty(ref _onlineWallpaperStatusText, value))
+            {
+                OnPropertyChanged(nameof(HasOnlineWallpaperStatus));
+            }
+        }
+    }
+
+    public bool HasOnlineWallpaperStatus => !string.IsNullOrWhiteSpace(OnlineWallpaperStatusText);
 
     public string CustomWallpaperFolderPath => _customWallpaperFolderPath;
     public bool HasCustomWallpaperFolder => !string.IsNullOrWhiteSpace(_customWallpaperFolderPath) && Directory.Exists(_customWallpaperFolderPath);
@@ -1111,6 +1181,18 @@ public sealed class MainViewModel : ObservableObject
         set => SetProperty(ref _trimOtherEditions, value);
     }
 
+    public bool EnableCompactOs
+    {
+        get => _enableCompactOs;
+        set => SetProperty(ref _enableCompactOs, value);
+    }
+
+    public bool DisableReservedStorage
+    {
+        get => _disableReservedStorage;
+        set => SetProperty(ref _disableReservedStorage, value);
+    }
+
     public string LocalAccountUsername
     {
         get => _localAccountUsername;
@@ -1173,7 +1255,9 @@ public sealed class MainViewModel : ObservableObject
         EnableStorageSenseDaily: EnableStorageSenseDaily,
         BypassHardwareRequirements: BypassHardwareRequirements,
         TrimOtherEditions: TrimOtherEditions,
-        IconTintHex: IconTintHex);
+        IconTintHex: IconTintHex,
+        EnableCompactOs: EnableCompactOs,
+        DisableReservedStorage: DisableReservedStorage);
 
     public DependencyCheckResult DependencyCheck
     {
@@ -1289,6 +1373,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand OpenLogsFolderCommand { get; }
     public RelayCommand OpenOutputFolderCommand { get; }
     public RelayCommand OpenGitHubCommand { get; }
+    public RelayCommand OpenShellWallpapersRepoCommand { get; }
     public RelayCommand OpenDocsUrlCommand { get; }
     public RelayCommand ContinueToCustomizeCommand { get; }
     public RelayCommand ContinueToStyleCommand { get; }
@@ -1324,6 +1409,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand CloseWallpaperGalleryCommand { get; }
     public RelayCommand BrowseWallpaperFolderCommand { get; }
     public RelayCommand<WallpaperGalleryItem> SelectWallpaperItemCommand { get; }
+    public AsyncRelayCommand LoadOnlineWallpapersCommand { get; }
     public AsyncRelayCommand LoadConfigCommand { get; }
     public AsyncRelayCommand CheckOrphanedMountsCommand { get; }
 
@@ -1512,11 +1598,26 @@ public sealed class MainViewModel : ObservableObject
 
     private void OpenGitHub()
     {
+        OpenHttpsUrl("https://github.com/SoimulAuriu2/project-zero");
+    }
+
+    private void OpenShellWallpapersRepo()
+    {
+        OpenHttpsUrl(GitHubWallpaperCatalogService.RepositoryWebUrl);
+    }
+
+    private static void OpenHttpsUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
         try
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = "https://github.com/SoimulAuriu2/project-zero",
+                FileName = uri.AbsoluteUri,
                 UseShellExecute = true
             });
         }
@@ -1853,6 +1954,9 @@ public sealed class MainViewModel : ObservableObject
                 EnableClipboardHistory = s.EnableClipboardHistory;
                 EnableStorageSenseDaily = s.EnableStorageSenseDaily;
                 BypassHardwareRequirements = s.BypassHardwareRequirements;
+                TrimOtherEditions = s.TrimOtherEditions;
+                EnableCompactOs = s.EnableCompactOs;
+                DisableReservedStorage = s.DisableReservedStorage;
                 IsProjectZeroFirstBoot = s.AccountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
                 IsOnlineAccount = s.AccountMode == AccountSetupMode.OnlineMicrosoftAccount;
                 IsLocalAccount = s.AccountMode == AccountSetupMode.PreconfiguredLocalAccount;
@@ -2187,6 +2291,8 @@ public sealed class MainViewModel : ObservableObject
     {
         _wallpaperThumbLoadVersion++;
         _wallpaperThumbsStartedForCurrentVersion = false;
+        CancelOnlineThumbnailDownloads();
+        var preservedOnline = _allWallpaperItems.Where(i => i.IsOnline).ToList();
         _allWallpaperItems.Clear();
 
         var builtInDir = Path.Combine(_paths.AppRoot, "wallpapers");
@@ -2230,10 +2336,19 @@ public sealed class MainViewModel : ObservableObject
             }
         }
 
+        foreach (var online in preservedOnline)
+        {
+            _allWallpaperItems.Add(online);
+        }
+
         RefreshFilteredWallpapers();
         if (IsWallpaperGalleryOpen)
         {
             StartWallpaperThumbnailDecodeIfNeeded();
+            if (WallpaperSourceFilter == "Online")
+            {
+                StartOnlineWallpaperThumbnailsIfNeeded();
+            }
         }
     }
 
@@ -2246,7 +2361,7 @@ public sealed class MainViewModel : ObservableObject
 
         _wallpaperThumbsStartedForCurrentVersion = true;
         int version = _wallpaperThumbLoadVersion;
-        var snapshot = _allWallpaperItems.ToList();
+        var snapshot = _allWallpaperItems.Where(i => !i.IsOnline).ToList();
         _ = Task.Run(() =>
         {
             var dispatcher = System.Windows.Application.Current?.Dispatcher;
@@ -2255,16 +2370,10 @@ public sealed class MainViewModel : ObservableObject
             foreach (var item in snapshot)
             {
                 if (_wallpaperThumbLoadVersion != version) break;
-                if (item.Thumbnail is not null) continue;
-                try
+                if (item.Thumbnail is not null || string.IsNullOrWhiteSpace(item.FilePath) || !File.Exists(item.FilePath)) continue;
+                var bmp = DecodeThumbnailBitmap(item.FilePath);
+                if (bmp is not null)
                 {
-                    var bmp = new BitmapImage();
-                    bmp.BeginInit();
-                    bmp.CacheOption = BitmapCacheOption.OnLoad;
-                    bmp.DecodePixelWidth = 280;
-                    bmp.UriSource = new Uri(item.FilePath, UriKind.Absolute);
-                    bmp.EndInit();
-                    bmp.Freeze();
                     dispatcher.InvokeAsync(() =>
                     {
                         if (_wallpaperThumbLoadVersion == version)
@@ -2273,12 +2382,154 @@ public sealed class MainViewModel : ObservableObject
                         }
                     }, System.Windows.Threading.DispatcherPriority.Background);
                 }
-                catch
-                {
-                    // Skip unreadable image thumbnails gracefully.
-                }
             }
         });
+    }
+
+    private static BitmapImage? DecodeThumbnailBitmap(string filePath)
+    {
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth = 280;
+            bmp.UriSource = new Uri(filePath, UriKind.Absolute);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task EnsureOnlineWallpapersLoadedAsync()
+    {
+        await LoadOnlineWallpapersInternalAsync(forceRefresh: false, CancellationToken.None);
+    }
+
+    private async Task LoadOnlineWallpapersInternalAsync(bool forceRefresh, CancellationToken ct)
+    {
+        if (IsLoadingOnlineWallpapers) return;
+        IsLoadingOnlineWallpapers = true;
+        OnlineWallpaperStatusText = "Loading wallpapers from ilyamiro/shell-wallpapers...";
+
+        try
+        {
+            var entries = await _remoteWallpaperService.FetchCatalogAsync(WorkDirectory, forceRefresh, ct);
+            _allWallpaperItems.RemoveAll(i => i.IsOnline);
+
+            foreach (var entry in entries)
+            {
+                var localPath = GitHubWallpaperCatalogService.GetLocalCachePath(WorkDirectory, entry);
+                var existingPath = File.Exists(localPath) ? localPath : string.Empty;
+                var item = new WallpaperGalleryItem(
+                    existingPath,
+                    entry.DisplayName,
+                    entry.CategoryLabel,
+                    null,
+                    WallpaperChoice == WallpaperChoice.Custom &&
+                    !string.IsNullOrEmpty(existingPath) &&
+                    string.Equals(CustomWallpaperPath, existingPath, StringComparison.OrdinalIgnoreCase),
+                    entry);
+                _allWallpaperItems.Add(item);
+            }
+
+            HasOnlineWallpapersLoaded = entries.Count > 0;
+            OnlineWallpaperStatusText = entries.Count > 0
+                ? $"Loaded {entries.Count} wallpapers from ilyamiro/shell-wallpapers (cached locally when selected)."
+                : "No wallpapers found in repository.";
+
+            RefreshFilteredWallpapers();
+            if (IsWallpaperGalleryOpen && WallpaperSourceFilter is "Online" or "All")
+            {
+                StartOnlineWallpaperThumbnailsIfNeeded();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            OnlineWallpaperStatusText = "Wallpaper catalog request canceled.";
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning("Wallpaper", $"Online shell-wallpapers fetch failed: {ex.Message}");
+            OnlineWallpaperStatusText = $"Could not load online wallpapers ({ex.Message}). You can also load a local folder.";
+        }
+        finally
+        {
+            IsLoadingOnlineWallpapers = false;
+        }
+    }
+
+    private void CancelOnlineThumbnailDownloads()
+    {
+        try
+        {
+            _onlineThumbCts?.Cancel();
+            _onlineThumbCts?.Dispose();
+        }
+        catch { }
+        _onlineThumbCts = null;
+    }
+
+    private void StartOnlineWallpaperThumbnailsIfNeeded()
+    {
+        var pending = _allWallpaperItems
+            .Where(i => i.IsOnline && i.Thumbnail is null)
+            .ToList();
+        if (pending.Count == 0) return;
+
+        CancelOnlineThumbnailDownloads();
+        var cts = new CancellationTokenSource();
+        _onlineThumbCts = cts;
+        var token = cts.Token;
+        int version = _wallpaperThumbLoadVersion;
+        string workDir = WorkDirectory;
+
+        _ = Task.Run(async () =>
+        {
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher is null) return;
+
+            using var gate = new SemaphoreSlim(3, 3);
+            var tasks = pending.Select(async item =>
+            {
+                if (token.IsCancellationRequested || _wallpaperThumbLoadVersion != version) return;
+                await gate.WaitAsync(token).ConfigureAwait(false);
+                try
+                {
+                    if (token.IsCancellationRequested || _wallpaperThumbLoadVersion != version || item.RemoteEntry is null) return;
+                    var localFile = !string.IsNullOrEmpty(item.FilePath) && File.Exists(item.FilePath)
+                        ? item.FilePath
+                        : await _remoteWallpaperService.EnsureImageCachedAsync(workDir, item.RemoteEntry, token).ConfigureAwait(false);
+
+                    var bmp = DecodeThumbnailBitmap(localFile);
+                    if (bmp is not null && !token.IsCancellationRequested)
+                    {
+                        _ = dispatcher.InvokeAsync(() =>
+                        {
+                            if (_wallpaperThumbLoadVersion == version && !token.IsCancellationRequested)
+                            {
+                                item.FilePath = localFile;
+                                item.Thumbnail = bmp;
+                            }
+                        }, System.Windows.Threading.DispatcherPriority.Background);
+                    }
+                }
+                catch
+                {
+                    // Skip individual download error cleanly
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            });
+
+            try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
+        }, token);
     }
 
     private void RefreshFilteredWallpapers()
@@ -2290,8 +2541,9 @@ public sealed class MainViewModel : ObservableObject
             bool sourceOk = WallpaperSourceFilter switch
             {
                 "Built-in" => item.BuiltInChoice is not null,
-                "Folder" => item.BuiltInChoice is null,
-                _ => true
+                "Folder" => item.BuiltInChoice is null && !item.IsOnline,
+                "Online" => item.IsOnline,
+                _ => !item.IsOnline || HasOnlineWallpapersLoaded
             };
             if (!sourceOk) continue;
 
@@ -2313,6 +2565,7 @@ public sealed class MainViewModel : ObservableObject
             item.IsSelected = item.BuiltInChoice is { } bc
                 ? WallpaperChoice == bc
                 : WallpaperChoice == WallpaperChoice.Custom &&
+                  !string.IsNullOrEmpty(item.FilePath) &&
                   string.Equals(CustomWallpaperPath, item.FilePath, StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -2324,15 +2577,48 @@ public sealed class MainViewModel : ObservableObject
         if (item.BuiltInChoice is { } builtIn)
         {
             WallpaperChoice = builtIn;
+            UpdateWallpaperSelectionFlags();
+            IsWallpaperGalleryOpen = false;
+            return;
         }
-        else
+
+        if (!string.IsNullOrWhiteSpace(item.FilePath) && File.Exists(item.FilePath))
         {
             CustomWallpaperPath = item.FilePath;
             WallpaperChoice = WallpaperChoice.Custom;
+            UpdateWallpaperSelectionFlags();
+            IsWallpaperGalleryOpen = false;
+            return;
         }
 
-        UpdateWallpaperSelectionFlags();
-        IsWallpaperGalleryOpen = false;
+        if (item.RemoteEntry is { } remote)
+        {
+            _ = SelectRemoteWallpaperAsync(item, remote);
+        }
+    }
+
+    private async Task SelectRemoteWallpaperAsync(WallpaperGalleryItem item, RemoteWallpaperEntry remote)
+    {
+        try
+        {
+            OnlineWallpaperStatusText = $"Downloading {item.DisplayName}...";
+            StatusMessage = $"Downloading wallpaper {item.DisplayName}...";
+            var localPath = await _remoteWallpaperService.EnsureImageCachedAsync(WorkDirectory, remote);
+            item.FilePath = localPath;
+            item.Thumbnail ??= DecodeThumbnailBitmap(localPath);
+            CustomWallpaperPath = localPath;
+            WallpaperChoice = WallpaperChoice.Custom;
+            UpdateWallpaperSelectionFlags();
+            OnlineWallpaperStatusText = $"Selected {item.DisplayName}.";
+            StatusMessage = $"Selected wallpaper: {item.DisplayName}";
+            IsWallpaperGalleryOpen = false;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning("Wallpaper", $"Failed to download '{remote.RelativeRepoPath}': {ex.Message}");
+            OnlineWallpaperStatusText = $"Download failed for {item.DisplayName}: {ex.Message}";
+            StatusMessage = "Wallpaper download failed.";
+        }
     }
 
     private static bool IsPrivacyItem(ModificationItemViewModel vm) =>

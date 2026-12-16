@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using ZeroBuilder.Core.Models;
 using ZeroBuilder.Infrastructure.Logging;
 using ZeroBuilder.Infrastructure.Paths;
@@ -291,12 +292,42 @@ public sealed class OfflineRegistryServicer
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{26EE0668-A00A-44D7-9371-BEB064C98683}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-desktop.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{d3162b92-9365-467a-956b-92703aca08af}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-documents.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-documents.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{088e3905-0323-4b02-9826-5d99428e115f}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-downloads.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{374DE290-123F-4565-9164-39C4925E467B}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-downloads.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{24ad3ad4-a569-4530-98e1-ab02f941dfa4}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-pictures.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-pictures.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-music.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{1CF1260C-4DD0-4ebb-811F-33C572699FDE}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-music.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-videos.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{clsidRoot}\{{A0953C92-50DC-43bf-BE83-3742FED03C9C}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-videos.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{f874310e-b6b7-47dc-bc84-b9e6b38f5903}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\home.ico,0", ct).ConfigureAwait(false);
                 await SetStringAndVerifyAsync($@"{clsidRoot}\{{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\gallery.ico,0", ct).ConfigureAwait(false);
+
+                (string Folder, string Ico, int ResId)[] defaultFolders =
+                [
+                    ("Desktop", "folder-desktop.ico", -21769),
+                    ("Documents", "folder-documents.ico", -21770),
+                    ("Downloads", "folder-downloads.ico", -21798),
+                    ("Pictures", "folder-pictures.ico", -21779),
+                    ("Music", "folder-music.ico", -21790),
+                    ("Videos", "folder-videos.ico", -21791)
+                ];
+                foreach (var df in defaultFolders)
+                {
+                    var folderDir = Path.Combine(mountDir, "Users", "Default", df.Folder);
+                    if (!Directory.Exists(folderDir)) continue;
+                    var iniPath = Path.Combine(folderDir, "desktop.ini");
+                    if (File.Exists(iniPath)) File.SetAttributes(iniPath, FileAttributes.Normal);
+                    var content =
+                        $"[.ShellClassInfo]{Environment.NewLine}" +
+                        $"LocalizedResourceName=@%SystemRoot%\\system32\\shell32.dll,{df.ResId}{Environment.NewLine}" +
+                        $"IconResource={winIconsRoot}\\{df.Ico},0{Environment.NewLine}";
+                    File.WriteAllText(iniPath, content, Encoding.Unicode);
+                    File.SetAttributes(iniPath, FileAttributes.Hidden | FileAttributes.System);
+                    var di = new DirectoryInfo(folderDir);
+                    di.Attributes |= FileAttributes.ReadOnly;
+                }
                 details.Add("IconPack=ProjectZeroTitaniumSlate(45)");
             }
         }).ConfigureAwait(false);

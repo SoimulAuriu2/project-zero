@@ -279,6 +279,24 @@ namespace pz::winpe
             return targetLower.find(core) != std::wstring::npos;
         }
 
+        void ReadInstallOptions(const std::wstring& mediaRoot, bool& useCompactOs, bool& disableReservedStorage)
+        {
+            useCompactOs = true;
+            disableReservedStorage = true;
+            std::wstring optsPath = mediaRoot + L"sources\\pz-install-opts.txt";
+            HANDLE h = CreateFileW(optsPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h == INVALID_HANDLE_VALUE) return;
+            DWORD sz = GetFileSize(h, nullptr);
+            if (sz == INVALID_FILE_SIZE || sz == 0 || sz > 4096) { CloseHandle(h); return; }
+            std::string raw(sz, '\0');
+            DWORD rd = 0;
+            ReadFile(h, raw.data(), sz, &rd, nullptr);
+            CloseHandle(h);
+            raw.resize(rd);
+            if (raw.find("compact=0") != std::string::npos) useCompactOs = false;
+            if (raw.find("reserved_off=0") != std::string::npos) disableReservedStorage = false;
+        }
+
         void ApplyOfflineAppxCleanup(
             const std::wstring& mediaRoot,
             const std::wstring& winRoot,
@@ -957,8 +975,14 @@ namespace pz::winpe
 
         if (onProgress) onProgress(10, L"Installing Windows files...");
 
+        bool useCompactOs = true;
+        bool disableReservedStorage = true;
+        ReadInstallOptions(mediaRoot, useCompactOs, disableReservedStorage);
+        AppendLog(std::wstring(L"Install options: compact=") + (useCompactOs ? L"1" : L"0") + L" reserved_off=" + (disableReservedStorage ? L"1" : L"0"));
+
         std::wstring dismCmd = L"dism.exe /English /Apply-Image /ImageFile:\"" + imagePath +
-            L"\" /Index:" + std::to_wstring(editionIndex) + L" /ApplyDir:" + winRoot + L"\\ /Compact";
+            L"\" /Index:" + std::to_wstring(editionIndex) + L" /ApplyDir:" + winRoot + L"\\" +
+            (useCompactOs ? L" /Compact" : L"");
         AppendLog(L"Running: " + dismCmd);
 
         int lastDismPct = 0;
@@ -993,9 +1017,16 @@ namespace pz::winpe
 
         ApplyOfflineAppxCleanup(mediaRoot, winRoot, onProgress);
 
-        // Safely disable Windows Reserved Storage (~3-7 GB locked space); Windows Update remains 100% functional
-        auto resStorage = RunProcessCapture(L"dism.exe /English /Image:" + winRoot + L"\\ /Set-ReservedStorageState /State:Disabled");
-        AppendLog(L"DISM Set-ReservedStorageState Disabled exit=" + std::to_wstring(resStorage.ExitCode));
+        if (disableReservedStorage)
+        {
+            // Safely disable Windows Reserved Storage (~5-7 GB locked space); Windows Update remains 100% functional
+            auto resStorage = RunProcessCapture(L"dism.exe /English /Image:" + winRoot + L"\\ /Set-ReservedStorageState /State:Disabled");
+            AppendLog(L"DISM Set-ReservedStorageState Disabled exit=" + std::to_wstring(resStorage.ExitCode));
+        }
+        else
+        {
+            AppendLog(L"DISM Set-ReservedStorageState skipped by user configuration.");
+        }
 
         if (onProgress) onProgress(92, L"Transferring Project Zero setup and drivers...");
         CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$$", winRoot + L"\\Windows");

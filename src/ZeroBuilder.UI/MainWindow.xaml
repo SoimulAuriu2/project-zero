@@ -1047,7 +1047,7 @@
                                         <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding BypassHardwareRequirements}" VerticalAlignment="Center" />
                                     </Grid>
                                     <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,0,0,12" />
-                                    <Grid>
+                                    <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -1058,6 +1058,32 @@
                                                        Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding TrimOtherEditions}" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,0,0,12" />
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                            <TextBlock Text="Enable CompactOS system compression" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                            <TextBlock Text="Compresses Windows system binaries during install to save 2-3 GB of disk space with minimal impact on NVMe or SATA SSDs."
+                                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding EnableCompactOs}" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,0,0,12" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                            <TextBlock Text="Disable Windows Reserved Storage" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                            <TextBlock Text="Reclaims 5-7 GB of pre-allocated update cache on small drives; Windows Update still works normally."
+                                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding DisableReservedStorage}" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -1285,10 +1311,15 @@
                                            Style="{StaticResource CaptionTextStyle}"
                                            VerticalAlignment="Center"
                                            HorizontalAlignment="Left" />
-                                <Button Style="{StaticResource GhostButtonStyle}"
-                                        Content="GitHub · SoimulAuriu2/project-zero"
-                                        Command="{Binding OpenGitHubCommand}"
-                                        HorizontalAlignment="Right" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource GhostButtonStyle}"
+                                            Content="Wallpapers · ilyamiro/shell-wallpapers"
+                                            Command="{Binding OpenShellWallpapersRepoCommand}"
+                                            Margin="0,0,8,0" />
+                                    <Button Style="{StaticResource GhostButtonStyle}"
+                                            Content="GitHub · SoimulAuriu2/project-zero"
+                                            Command="{Binding OpenGitHubCommand}" />
+                                </StackPanel>
                             </Grid>
                         </Border>
                     </Grid>
@@ -1458,10 +1489,11 @@
                         <Grid Grid.Row="0" Margin="0,0,0,14">
                             <StackPanel>
                                 <TextBlock Text="Choose default wallpaper" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
-                                <TextBlock Text="Browse bundled 4K Project Zero wallpapers or load any local wallpaper folder (such as cloned shell-wallpapers)."
+                                <TextBlock Text="Browse bundled 4K wallpapers, load a local folder, or fetch the online ilyamiro/shell-wallpapers collection on demand."
                                            Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Online (shell-wallpapers)" Command="{Binding LoadOnlineWallpapersCommand}" Margin="0,0,8,0" />
                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="Load folder..." Command="{Binding BrowseWallpaperFolderCommand}" Margin="0,0,8,0" />
                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="Pick file..." Command="{Binding BrowseCustomWallpaperCommand}" Margin="0,0,8,0" />
                                 <Button Style="{StaticResource GhostButtonStyle}" Content="Close" Command="{Binding CloseWallpaperGalleryCommand}" />
@@ -1469,37 +1501,51 @@
                         </Grid>
 
                         <Grid Grid.Row="1" Margin="0,0,0,14">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="16" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="All" IsChecked="{Binding IsWallpaperFilterAll}" />
-                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Built-in 4K" IsChecked="{Binding IsWallpaperFilterBuiltIn}" />
-                                    <RadioButton Style="{StaticResource SegmentedPillStyle}"
-                                                 Content="{Binding CustomWallpaperFolderName}"
-                                                 IsChecked="{Binding IsWallpaperFilterFolder}"
-                                                 Visibility="{Binding HasCustomWallpaperFolder, Converter={StaticResource BoolToVis}}"
-                                                 Margin="0" />
-                                </StackPanel>
-                            </Border>
+                                <Border Grid.Column="0" Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="All" IsChecked="{Binding IsWallpaperFilterAll}" />
+                                        <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Built-in 4K" IsChecked="{Binding IsWallpaperFilterBuiltIn}" />
+                                        <RadioButton Style="{StaticResource SegmentedPillStyle}"
+                                                     Content="{Binding CustomWallpaperFolderName}"
+                                                     IsChecked="{Binding IsWallpaperFilterFolder}"
+                                                     Visibility="{Binding HasCustomWallpaperFolder, Converter={StaticResource BoolToVis}}" />
+                                        <RadioButton Style="{StaticResource SegmentedPillStyle}"
+                                                     Content="Online (GitHub)"
+                                                     IsChecked="{Binding IsWallpaperFilterOnline}"
+                                                     Margin="0" />
+                                    </StackPanel>
+                                </Border>
 
-                            <TextBox Grid.Column="2"
-                                     Text="{Binding WallpaperSearch, UpdateSourceTrigger=PropertyChanged}"
-                                     ToolTip="Filter wallpapers by name or folder"
-                                     Padding="12,7" />
+                                <TextBox Grid.Column="2"
+                                         Text="{Binding WallpaperSearch, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Filter wallpapers by name or folder"
+                                         Padding="12,7" />
 
-                            <TextBlock Grid.Column="3"
-                                       VerticalAlignment="Center"
-                                       Margin="12,0,0,0"
-                                       Style="{StaticResource CaptionTextStyle}">
-                                <Run Text="{Binding FilteredWallpapers.Count, Mode=OneWay}" Foreground="{StaticResource SapphireBrush}" FontWeight="SemiBold" />
-                                <Run Text=" wallpapers" />
-                            </TextBlock>
+                                <TextBlock Grid.Column="3"
+                                           VerticalAlignment="Center"
+                                           Margin="12,0,0,0"
+                                           Style="{StaticResource CaptionTextStyle}">
+                                    <Run Text="{Binding FilteredWallpapers.Count, Mode=OneWay}" Foreground="{StaticResource SapphireBrush}" FontWeight="SemiBold" />
+                                    <Run Text=" wallpapers" />
+                                </TextBlock>
+                            </Grid>
+                            <TextBlock Grid.Row="1"
+                                       Text="{Binding OnlineWallpaperStatusText}"
+                                       Visibility="{Binding HasOnlineWallpaperStatus, Converter={StaticResource BoolToVis}}"
+                                       Style="{StaticResource CaptionTextStyle}"
+                                       Margin="2,8,0,0" />
                         </Grid>
 
                         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
@@ -1554,9 +1600,17 @@
                             </ItemsControl>
                         </ScrollViewer>
 
-                        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="Done" Command="{Binding CloseWallpaperGalleryCommand}" />
-                        </StackPanel>
+                        <Grid Grid.Row="3" Margin="0,14,0,0">
+                            <Button Style="{StaticResource GhostButtonStyle}"
+                                    Content="Credits · ilyamiro/shell-wallpapers on GitHub"
+                                    Command="{Binding OpenShellWallpapersRepoCommand}"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center" />
+                            <Button Style="{StaticResource PrimaryButtonStyle}"
+                                    Content="Done"
+                                    Command="{Binding CloseWallpaperGalleryCommand}"
+                                    HorizontalAlignment="Right" />
+                        </Grid>
                     </Grid>
                 </Border>
             </Grid>

@@ -21,7 +21,7 @@ A desktop app that builds a cleaner, bootable Windows 11 ISO from official Micro
   <a href="#what-stays-safe-and-what-you-can-change">What changes</a> &nbsp;&middot;&nbsp;
   <a href="#undoing-changes-with-restore-defaultsps1">Undo changes</a> &nbsp;&middot;&nbsp;
   <a href="#building-from-source">Build from source</a> &nbsp;&middot;&nbsp;
-  <a href="#good-to-know-and-legal-notice">Legal</a>
+  <a href="#credits-and-legal-notice">Credits and legal</a>
 </p>
 
 </div>
@@ -43,7 +43,7 @@ You do not need any coding tools or scripts to build your own ISO.
 3. Right-click `ZeroBuilder.exe` and choose "Run as administrator" (Windows requires administrator permissions to inspect WIM images and mount ISOs).
 4. Pick your Windows 11 ISO. Once Zero Builder loads its editions and components, choose Windows 11 Pro (or another edition).
 5. Pick a preset or toggle individual apps, privacy rules, wallpapers, taskbar layout, and the 45-icon Titanium-Slate pack.
-6. Open the Review and build tab. If you want a smaller ISO for one edition, enable "Keep only selected edition in ISO". If you are installing on a virtual machine or older PC without TPM 2.0 or Secure Boot, enable "Remove Windows 11 hardware requirements".
+6. Open the Review and build tab. Choose whether to enable CompactOS compression, disable Reserved Storage, keep only your selected edition in the ISO, or bypass Windows 11 hardware checks (for virtual machines or older hardware without TPM 2.0 or Secure Boot).
 7. Click Build custom ISO. When it finishes, write the new ISO file to a USB drive with Rufus (or mount it in VirtualBox or Hyper-V) and boot from it to install Windows.
 
 During installation, the built-in Project Zero installer formats and sets up your drive, and on first boot you choose your region, keyboard layout, local account name, and PC name without needing an online Microsoft account.
@@ -102,7 +102,7 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 | Protected essentials | Microsoft Defender, Windows Update, Microsoft Store, Windows Security, WinRE recovery, networking, audio, USB, DirectX, .NET and VC++ runtimes | Locked on. Zero Builder cannot disable or remove them. |
 | Consumer apps | Promotional and optional inbox apps such as Clipchamp, News, Solitaire, consumer Teams, Outlook web app, Copilot, and OneDrive | Removed only when checked or selected by a preset. Each lists what it does and how to get it back. |
 | Privacy and background options | Required diagnostic level, Advertising ID, Edge background and startup boost off, Game DVR capture, Consumer Features, Widgets, and Chat | Optional policies and Edge defaults. Everything remains reversible in Windows or with the restore script. |
-| Appearance and setup defaults | Dark mode, 4K wallpapers and local wallpaper gallery, 45-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, single-edition ISO trimming, and `LabConfig` hardware bypass | Applied on first sign-in without touching your original ISO. |
+| Appearance and setup defaults | Dark mode, bundled 4K wallpapers plus an opt-in online wallpaper browser, 45-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, CompactOS and Reserved Storage toggles, single-edition ISO trimming, and `LabConfig` hardware bypass | Applied during install or on first sign-in without touching your original ISO. |
 
 ---
 
@@ -183,8 +183,9 @@ Project Zero/
 
 ---
 
-## Good to know and legal notice
+## Credits and legal notice
 
+- Wallpapers in the optional online browser come from [ilyamiro/shell-wallpapers](https://github.com/ilyamiro/shell-wallpapers). Zero Builder fetches them on demand directly from GitHub only when you click the online collection option, and caches your selection locally for the ISO build.
 - Project Zero is an independent open-source tool and is not affiliated with, sponsored by, or endorsed by Microsoft Corporation. Windows, Windows 11, Microsoft Store, and Microsoft Defender are trademarks of Microsoft Corporation. Users modify and install their own Windows media at their own risk.
 - This repository contains source code, JSON definitions, original wallpapers, and original icons only. It does not distribute Windows ISOs, `boot.wim`, `install.wim`, Windows ADK binaries (`oscdimg.exe`, `imagex.exe`), or activation/licensing bypasses.
 - Passing tests inside VirtualBox or Hyper-V does not guarantee compatibility with every laptop storage controller, firmware setup, or third-party kernel anti-cheat driver. Test generated ISOs in a virtual machine before wiping your main PC.

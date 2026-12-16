@@ -82,7 +82,9 @@ public sealed record StyleAndOobeSettings(
     bool EnableStorageSenseDaily = true,
     bool BypassHardwareRequirements = false,
     bool TrimOtherEditions = false,
-    string IconTintHex = "Default");
+    string IconTintHex = "Default",
+    bool EnableCompactOs = true,
+    bool DisableReservedStorage = true);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum DependencyIssueSeverity

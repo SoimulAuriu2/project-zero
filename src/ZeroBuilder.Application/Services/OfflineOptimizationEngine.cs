@@ -583,6 +583,11 @@ public sealed class OfflineOptimizationEngine
                     hasCustomIcons,
                     preferredEditionIndex: 1);
                 await File.WriteAllTextAsync(Path.Combine(stageSources, "pz-edition.txt"), "1", Encoding.ASCII, ct).ConfigureAwait(false);
+                await File.WriteAllTextAsync(
+                    Path.Combine(stageSources, "pz-install-opts.txt"),
+                    $"compact={(effectiveStyle.EnableCompactOs ? 1 : 0)}\nreserved_off={(effectiveStyle.DisableReservedStorage ? 1 : 0)}\n",
+                    Encoding.ASCII,
+                    ct).ConfigureAwait(false);
 
                 var stageBootWim = Path.Combine(stageSources, "boot.wim");
                 await TryInjectBootWimAsync(stageBootWim, stageBootWim, workDirectory, warnings, status, ct).ConfigureAwait(false);
@@ -774,6 +779,11 @@ public sealed class OfflineOptimizationEngine
             var overlaySourcesDir = Path.Combine(overlayDir, "sources");
             Directory.CreateDirectory(overlaySourcesDir);
             await File.WriteAllTextAsync(Path.Combine(overlaySourcesDir, "pz-edition.txt"), winPePreferredIdx.ToString(), Encoding.ASCII, ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(
+                Path.Combine(overlaySourcesDir, "pz-install-opts.txt"),
+                $"compact={(effectiveStyle.EnableCompactOs ? 1 : 0)}\nreserved_off={(effectiveStyle.DisableReservedStorage ? 1 : 0)}\n",
+                Encoding.ASCII,
+                ct).ConfigureAwait(false);
 
             var autounattendXml = UnattendGenerator.GenerateAutounattendXml(effectiveStyle, includeSpecializeSetupScript: true);
             await File.WriteAllTextAsync(Path.Combine(overlayDir, "autounattend.xml"), autounattendXml, Encoding.UTF8, ct).ConfigureAwait(false);

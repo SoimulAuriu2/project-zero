@@ -132,6 +132,13 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("CABFolder", script);
         Assert.Contains("VBSFile", script);
         Assert.Contains("giffile", script);
+        Assert.Contains(@"C:\Users\Default", script);
+        Assert.Contains("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", script);
+        Assert.Contains("{374DE290-123F-4565-9164-39C4925E467B}", script);
+        Assert.Contains("{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}", script);
+        Assert.Contains("{1CF1260C-4DD0-4ebb-811F-33C572699FDE}", script);
+        Assert.Contains("{A0953C92-50DC-43bf-BE83-3742FED03C9C}", script);
+        Assert.Contains("LocalizedResourceName=@%SystemRoot%", script);
 
         // Verify the generated script has zero PowerShell syntax errors
         var scriptPath = Path.Combine(_tempDir, "ProjectZero-Specialize.ps1");
@@ -231,6 +238,10 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
 
         var src = File.ReadAllText(setupExecutorPath);
 
+        var setupAppPath = Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Setup", "App.xaml.cs");
+        var setupAppSrc = File.ReadAllText(setupAppPath);
+        Assert.Contains("--finish-first-logon", setupAppSrc);
+
         Assert.Contains("\"Microsoft.ScreenSketch\"", src);
         Assert.Contains("\"Microsoft.WindowsCalculator\"", src);
         Assert.Contains("\"Microsoft.WindowsTerminal\"", src);
@@ -245,21 +256,32 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("DevicePasswordLessBuildVersion", src);
         Assert.Contains("Disable-LocalUser -Name $tempUser", src);
         Assert.Contains(@"System32\WindowsPowerShell\v1.0\powershell.exe", src);
-        Assert.Contains("schtasks.exe /create /tn \\\"ProjectZeroCleanup\\\"", src);
+        Assert.Contains("Register-ScheduledTask -TaskName 'ProjectZeroCleanup'", src);
+        Assert.DoesNotContain("\\\"ProjectZeroCleanup\\\"", src);
+        Assert.Contains("Win32_UserProfile", src);
+        Assert.Contains("--finish-first-logon", src);
         Assert.Contains("ms-screenclip", src);
         Assert.Contains("SHChangeNotify", src);
         Assert.Contains("SendMessageTimeout", src);
 
-        var finishIdx = src.IndexOf("private static string BuildFinishFirstLogonScript", StringComparison.Ordinal);
+        var finishIdx = src.IndexOf("public static void RunFinishFirstLogon()", StringComparison.Ordinal);
         Assert.True(finishIdx > 0);
         var finishMethod = src.Substring(finishIdx);
-        Assert.Contains("folder-downloads.ico", finishMethod);
-        Assert.Contains("folder-documents.ico", finishMethod);
-        Assert.Contains("folder-pictures.ico", finishMethod);
-        Assert.Contains("home.ico", finishMethod);
-        Assert.Contains("gallery.ico", finishMethod);
         Assert.Contains("explorer.ico", finishMethod);
-        Assert.DoesNotContain("Stop-Process -Name explorer", finishMethod);
+        Assert.Contains("SHChangeNotify", finishMethod);
+        Assert.Contains("SendMessageTimeout", finishMethod);
+        Assert.Contains("ie4uinit.exe", finishMethod);
+
+        Assert.Contains("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", src);
+        Assert.Contains("{374DE290-123F-4565-9164-39C4925E467B}", src);
+        Assert.Contains("{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}", src);
+        Assert.Contains("{1CF1260C-4DD0-4ebb-811F-33C572699FDE}", src);
+        Assert.Contains("{A0953C92-50DC-43bf-BE83-3742FED03C9C}", src);
+        Assert.Contains("folder-downloads.ico", src);
+        Assert.Contains("folder-documents.ico", src);
+        Assert.Contains("folder-pictures.ico", src);
+        Assert.Contains("home.ico", src);
+        Assert.Contains("gallery.ico", src);
     }
 
     [Fact]
@@ -275,6 +297,12 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("File Explorer.lnk", restore);
         Assert.Contains("{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", restore);
         Assert.Contains("{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}", restore);
+        Assert.Contains("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", restore);
+        Assert.Contains("{374DE290-123F-4565-9164-39C4925E467B}", restore);
+        Assert.Contains("{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}", restore);
+        Assert.Contains("{1CF1260C-4DD0-4ebb-811F-33C572699FDE}", restore);
+        Assert.Contains("{A0953C92-50DC-43bf-BE83-3742FED03C9C}", restore);
+        Assert.Contains(@"C:\Users\Default", restore);
         Assert.Contains("IconsOnly", restore);
         Assert.Contains("ie4uinit.exe", restore);
         Assert.DoesNotContain("Remove-Appx", restore);
