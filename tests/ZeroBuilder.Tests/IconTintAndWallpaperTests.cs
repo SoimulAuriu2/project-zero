@@ -215,7 +215,7 @@ public sealed class IconTintAndWallpaperTests : IDisposable
     public void GitHubWallpaperCatalogService_EnforcesStrictUrlAndPathValidation()
     {
         Assert.True(GitHubWallpaperCatalogService.TryBuildSafeRawUrl("images/dark/obsidian wall.png", out var rawUrl, out var cacheFile));
-        Assert.Equal("https://raw.githubusercontent.com/ilyamiro/shell-wallpapers/main/images/dark/obsidian%20wall.png", rawUrl);
+        Assert.Equal("https://raw.githubusercontent.com/ilyamiro/shell-wallpapers/master/images/dark/obsidian%20wall.png", rawUrl);
         Assert.Equal("dark_obsidian_wall.png", cacheFile);
         Assert.True(GitHubWallpaperCatalogService.IsAllowedDownloadUri(rawUrl));
 
@@ -223,8 +223,30 @@ public sealed class IconTintAndWallpaperTests : IDisposable
         Assert.False(GitHubWallpaperCatalogService.TryBuildSafeRawUrl("images/../secret.png", out _, out _));
         Assert.False(GitHubWallpaperCatalogService.TryBuildSafeRawUrl("README.md", out _, out _));
         Assert.False(GitHubWallpaperCatalogService.TryBuildSafeRawUrl("images/payload.exe", out _, out _));
-        Assert.False(GitHubWallpaperCatalogService.IsAllowedDownloadUri("http://raw.githubusercontent.com/ilyamiro/shell-wallpapers/main/images/a.png"));
-        Assert.False(GitHubWallpaperCatalogService.IsAllowedDownloadUri("https://evil.example.com/ilyamiro/shell-wallpapers/main/images/a.png"));
+        Assert.False(GitHubWallpaperCatalogService.IsAllowedDownloadUri("http://raw.githubusercontent.com/ilyamiro/shell-wallpapers/master/images/a.png"));
+        Assert.False(GitHubWallpaperCatalogService.IsAllowedDownloadUri("https://evil.example.com/ilyamiro/shell-wallpapers/master/images/a.png"));
+    }
+
+    [Fact]
+    public void OfflineRegistryServicer_ComputesExactArgbColorizationAnd32ByteAccentPalette()
+    {
+        // #EF4444 (Red): R=239 (0xEF), G=68 (0x44), B=68 (0x44)
+        Assert.True(OfflineRegistryServicer.TryHexToAbgrDword("#EF4444", out var abgr));
+        Assert.Equal(unchecked((int)0xFF4444EFu), abgr);
+
+        Assert.True(OfflineRegistryServicer.TryHexToArgbDword("#EF4444", out var argb));
+        Assert.Equal(unchecked((int)0xC4EF4444u), argb);
+
+        Assert.True(OfflineRegistryServicer.TryBuildAccentPaletteBytes("#EF4444", out var palette));
+        Assert.Equal(32, palette.Length);
+        // Index 3 (offset 12..15) is the exact base color (239, 68, 68, 0)
+        Assert.Equal((byte)0xEF, palette[12]);
+        Assert.Equal((byte)0x44, palette[13]);
+        Assert.Equal((byte)0x44, palette[14]);
+        Assert.Equal((byte)0x00, palette[15]);
+        // Index 0 is lighter than base, Index 7 is darker than base
+        Assert.True(palette[0] >= palette[12]);
+        Assert.True(palette[28] < palette[12]);
     }
 
     [Fact]

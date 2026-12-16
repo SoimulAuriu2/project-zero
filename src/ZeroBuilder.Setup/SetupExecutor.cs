@@ -316,12 +316,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     Registry.SetValue($@"{advKey}\TaskbarDeveloperSettings", "TaskbarEndTask", plan.EnableTaskbarEndTask ? 1 : 0, RegistryValueKind.DWord);
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", plan.HideTaskbarSearch ? 0 : 1, RegistryValueKind.DWord);
 
-                    if (TryHexToAbgrInt32(plan.AccentColorHex, out int abgr))
-                    {
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "AccentColor", abgr, RegistryValueKind.DWord);
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "ColorizationColor", abgr, RegistryValueKind.DWord);
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentColorMenu", abgr, RegistryValueKind.DWord);
-                    }
+                    ApplyAccentColorToHiveRoot("HKEY_CURRENT_USER", plan.AccentColorHex);
                 }
 
                 if (useClassicMenu)
@@ -398,11 +393,18 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Search', 'SearchboxTaskbarMode', {(plan.HideTaskbarSearch ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                     sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager', 'SubscribedContent-338387Enabled', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
                     sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel', '{2cc5ca98-6485-489a-920e-b3e88a6ccce3}', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                    if (TryHexToAbgrInt32(plan.AccentColorHex, out int abgr))
+                    if (TryHexToAbgrInt32(plan.AccentColorHex, out int abgr) &&
+                        TryHexToArgbInt32(plan.AccentColorHex, out int argb) &&
+                        TryBuildAccentPaletteBytes(plan.AccentColorHex, out byte[] palette))
                     {
+                        var paletteCsv = string.Join(",", palette);
+                        sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', 'ColorPrevalence', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
                         sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\DWM', 'AccentColor', {abgr}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                        sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\DWM', 'ColorizationColor', {abgr}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                        sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\DWM', 'ColorizationColor', {argb}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                        sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\DWM', 'ColorizationAfterglow', {argb}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                         sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent', 'AccentColorMenu', {abgr}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                        sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent', 'StartColorMenu', {abgr}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                        sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent', 'AccentPalette', ([byte[]]@({paletteCsv})), [Microsoft.Win32.RegistryValueKind]::Binary)");
                     }
                     if (!string.IsNullOrWhiteSpace(plan.WallpaperPath) && File.Exists(plan.WallpaperPath))
                     {
@@ -686,12 +688,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338387Enabled", 0, RegistryValueKind.DWord);
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel", "{2cc5ca98-6485-489a-920e-b3e88a6ccce3}", 1, RegistryValueKind.DWord);
 
-                    if (TryHexToAbgrInt32(plan.AccentColorHex, out int abgr))
-                    {
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "AccentColor", abgr, RegistryValueKind.DWord);
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "ColorizationColor", abgr, RegistryValueKind.DWord);
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentColorMenu", abgr, RegistryValueKind.DWord);
-                    }
+                    ApplyAccentColorToHiveRoot("HKEY_CURRENT_USER", plan.AccentColorHex);
 
                     if (!string.IsNullOrWhiteSpace(plan.WallpaperPath) && File.Exists(plan.WallpaperPath))
                     {
@@ -780,18 +777,87 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             catch { }
         }
 
-        private static bool TryHexToAbgrInt32(string hex, out int abgr)
+        private static void ApplyAccentColorToHiveRoot(string hiveRoot, string hex)
         {
-            abgr = 0;
+            if (!TryHexToAbgrInt32(hex, out int abgr) ||
+                !TryHexToArgbInt32(hex, out int argb) ||
+                !TryBuildAccentPaletteBytes(hex, out byte[] palette))
+            {
+                return;
+            }
+
+            Registry.SetValue($@"{hiveRoot}\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "ColorPrevalence", 0, RegistryValueKind.DWord);
+            Registry.SetValue($@"{hiveRoot}\Software\Microsoft\Windows\DWM", "AccentColor", abgr, RegistryValueKind.DWord);
+            Registry.SetValue($@"{hiveRoot}\Software\Microsoft\Windows\DWM", "ColorizationColor", argb, RegistryValueKind.DWord);
+            Registry.SetValue($@"{hiveRoot}\Software\Microsoft\Windows\DWM", "ColorizationAfterglow", argb, RegistryValueKind.DWord);
+            Registry.SetValue($@"{hiveRoot}\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentColorMenu", abgr, RegistryValueKind.DWord);
+            Registry.SetValue($@"{hiveRoot}\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "StartColorMenu", abgr, RegistryValueKind.DWord);
+            Registry.SetValue($@"{hiveRoot}\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentPalette", palette, RegistryValueKind.Binary);
+        }
+
+        private static bool TryParseHexRgb(string hex, out byte r, out byte g, out byte b)
+        {
+            r = g = b = 0;
             if (string.IsNullOrWhiteSpace(hex) || hex.Equals("Default", StringComparison.OrdinalIgnoreCase)) return false;
             var clean = hex.Trim().TrimStart('#');
             if (clean.Length != 6) return false;
             if (!uint.TryParse(clean, System.Globalization.NumberStyles.HexNumber, null, out uint rgb)) return false;
-            uint r = (rgb >> 16) & 0xFF;
-            uint g = (rgb >> 8) & 0xFF;
-            uint b = rgb & 0xFF;
-            uint packed = 0xFF000000u | (b << 16) | (g << 8) | r;
+            r = (byte)((rgb >> 16) & 0xFF);
+            g = (byte)((rgb >> 8) & 0xFF);
+            b = (byte)(rgb & 0xFF);
+            return true;
+        }
+
+        private static bool TryHexToAbgrInt32(string hex, out int abgr)
+        {
+            abgr = 0;
+            if (!TryParseHexRgb(hex, out byte r, out byte g, out byte b)) return false;
+            uint packed = 0xFF000000u | ((uint)b << 16) | ((uint)g << 8) | r;
             abgr = unchecked((int)packed);
+            return true;
+        }
+
+        private static bool TryHexToArgbInt32(string hex, out int argb)
+        {
+            argb = 0;
+            if (!TryParseHexRgb(hex, out byte r, out byte g, out byte b)) return false;
+            uint packed = 0xC4000000u | ((uint)r << 16) | ((uint)g << 8) | b;
+            argb = unchecked((int)packed);
+            return true;
+        }
+
+        private static bool TryBuildAccentPaletteBytes(string hex, out byte[] palette)
+        {
+            palette = Array.Empty<byte>();
+            if (!TryParseHexRgb(hex, out byte r, out byte g, out byte b)) return false;
+            double[] shifts = { 0.68, 0.48, 0.28, 0.0, -0.16, -0.34, -0.54, -0.72 };
+            byte[] bytes = new byte[32];
+            for (int i = 0; i < 8; i++)
+            {
+                double f = shifts[i];
+                byte sr, sg, sb;
+                if (f >= 0)
+                {
+                    sr = (byte)Math.Max(0, Math.Min(255, Math.Round(r + (255 - r) * f)));
+                    sg = (byte)Math.Max(0, Math.Min(255, Math.Round(g + (255 - g) * f)));
+                    sb = (byte)Math.Max(0, Math.Min(255, Math.Round(b + (255 - b) * f)));
+                }
+                else
+                {
+                    double scale = 1.0 + f;
+                    sr = (byte)Math.Max(0, Math.Min(255, Math.Round(r * scale)));
+                    sg = (byte)Math.Max(0, Math.Min(255, Math.Round(g * scale)));
+                    sb = (byte)Math.Max(0, Math.Min(255, Math.Round(b * scale)));
+                }
+
+                int off = i * 4;
+                bytes[off] = sr;
+                bytes[off + 1] = sg;
+                bytes[off + 2] = sb;
+                bytes[off + 3] = 0x00;
+            }
+
+            palette = bytes;
             return true;
         }
 

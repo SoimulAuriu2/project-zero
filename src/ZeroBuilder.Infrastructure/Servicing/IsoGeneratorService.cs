@@ -197,7 +197,6 @@ $volLabel = '{PsEsc(label)}'
 
 Add-Type -TypeDefinition @'
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
@@ -233,7 +232,7 @@ public static class ProjectZeroImapiWriter
         IntPtr pcbRead = Marshal.AllocHGlobal(sizeof(int));
         long written = 0;
         int lastPct = -1;
-        var sw = Stopwatch.StartNew();
+        long startTicks = DateTime.UtcNow.Ticks;
         try
         {{
             using (var fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None, 1024 * 1024))
@@ -249,7 +248,7 @@ public static class ProjectZeroImapiWriter
                     if (pct != lastPct)
                     {{
                         lastPct = pct;
-                        double sec = Math.Max(0.1, sw.Elapsed.TotalSeconds);
+                        double sec = Math.Max(0.1, (DateTime.UtcNow.Ticks - startTicks) / 10000000.0);
                         int mbps = (int)Math.Round((written / 1048576.0) / sec);
                         Console.WriteLine(""PZ_PROGRESS|"" + pct + ""|"" + (written / 1048576L) + ""|"" + (totalBytes / 1048576L) + ""|"" + mbps);
                         Console.Out.Flush();
@@ -258,7 +257,7 @@ public static class ProjectZeroImapiWriter
             }}
             if (lastPct < 100)
             {{
-                double sec = Math.Max(0.1, sw.Elapsed.TotalSeconds);
+                double sec = Math.Max(0.1, (DateTime.UtcNow.Ticks - startTicks) / 10000000.0);
                 int mbps = (int)Math.Round((written / 1048576.0) / sec);
                 Console.WriteLine(""PZ_PROGRESS|100|"" + (written / 1048576L) + ""|"" + (totalBytes / 1048576L) + ""|"" + mbps);
                 Console.Out.Flush();
@@ -334,13 +333,16 @@ Write-Output 'IMAPI2_SUCCESS'
         _logger.Info("ISOBuild", $"Writing UEFI UDF 1.02 ISO via native Windows IMAPI2 -> '{outputIsoPath}'");
         status?.Report("Preparing UDF filesystem layout via Windows IMAPI2...");
 
+        var psExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\WindowsPowerShell\v1.0\powershell.exe");
+        if (!File.Exists(psExe)) psExe = "powershell.exe";
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
         using var process = new Process
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = "powershell.exe",
+                FileName = psExe,
                 Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}",
+                WorkingDirectory = Path.GetTempPath(),
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,

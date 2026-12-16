@@ -20,8 +20,8 @@ public sealed record RemoteWallpaperEntry(
 public sealed class GitHubWallpaperCatalogService
 {
     public const string RepositoryWebUrl = "https://github.com/ilyamiro/shell-wallpapers";
-    private const string TreeApiUrl = "https://api.github.com/repos/ilyamiro/shell-wallpapers/git/trees/main?recursive=1";
-    private const string RawRepoMainPrefix = "https://raw.githubusercontent.com/ilyamiro/shell-wallpapers/main/";
+    private const string TreeApiUrl = "https://api.github.com/repos/ilyamiro/shell-wallpapers/git/trees/master?recursive=1";
+    private const string RawRepoMainPrefix = "https://raw.githubusercontent.com/ilyamiro/shell-wallpapers/master/";
     private const long MaxDownloadBytes = 25L * 1024L * 1024L;
     private static readonly TimeSpan IndexCacheTtl = TimeSpan.FromHours(24);
     private static readonly string[] AllowedExtensions = [".png", ".jpg", ".jpeg", ".webp"];

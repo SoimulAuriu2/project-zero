@@ -57,6 +57,31 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.True(File.Exists(outIso));
         Assert.True(new FileInfo(outIso).Length > 100_000);
         Assert.Contains(reportedPct, p => p >= 0 && p <= 100);
+
+        // Verify IMAPI2 helper never depends on System.Diagnostics.Stopwatch or runs with CWD inside self-contained ZeroBuilder/System.dll
+        var resolver = new PortablePathResolver();
+        var isoGenSrc = File.ReadAllText(Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Infrastructure", "Servicing", "IsoGeneratorService.cs"));
+        Assert.DoesNotContain("Stopwatch", isoGenSrc);
+        Assert.Contains("WorkingDirectory = Path.GetTempPath()", isoGenSrc);
+
+        var publishedDir = Path.Combine(resolver.AppRoot, "ZeroBuilder");
+        if (Directory.Exists(publishedDir))
+        {
+            var prevCwd = Environment.CurrentDirectory;
+            try
+            {
+                Environment.CurrentDirectory = publishedDir;
+                var outIso2 = Path.Combine(_tempDir, "pz_test_cwd.iso");
+                var res2 = await isoGen.BuildBootableIsoWithOverlayAsync(
+                    baseDir, overlayDir, outIso2, "PROJECT_ZERO", null, null, CancellationToken.None);
+                Assert.True(res2.Succeeded, $"IMAPI2 failed from self-contained CWD '{publishedDir}': {res2.Detail}");
+                Assert.True(File.Exists(outIso2));
+            }
+            finally
+            {
+                Environment.CurrentDirectory = prevCwd;
+            }
+        }
     }
 
     [Fact]
@@ -139,6 +164,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("{1CF1260C-4DD0-4ebb-811F-33C572699FDE}", script);
         Assert.Contains("{A0953C92-50DC-43bf-BE83-3742FED03C9C}", script);
         Assert.Contains("LocalizedResourceName=@%SystemRoot%", script);
+        Assert.Contains("AccentPalette", script);
+        Assert.Contains("StartColorMenu", script);
+        Assert.Contains("ColorizationAfterglow", script);
 
         // Verify the generated script has zero PowerShell syntax errors
         var scriptPath = Path.Combine(_tempDir, "ProjectZero-Specialize.ps1");

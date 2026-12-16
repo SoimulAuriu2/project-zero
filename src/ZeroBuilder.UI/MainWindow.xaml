@@ -1468,7 +1468,9 @@
                   Visibility="{Binding IsWallpaperGalleryOpen, Converter={StaticResource BoolToVis}}"
                   Panel.ZIndex="100">
                 <Border Background="#CC07090E" />
-                <Border MaxWidth="960"
+                <Border MinWidth="760"
+                        MaxWidth="960"
+                        MinHeight="480"
                         MaxHeight="660"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
@@ -1487,13 +1489,16 @@
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" Margin="0,0,0,14">
-                            <StackPanel>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,20,0">
                                 <TextBlock Text="Choose default wallpaper" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
-                                <TextBlock Text="Browse bundled 4K wallpapers, load a local folder, or fetch the online ilyamiro/shell-wallpapers collection on demand."
+                                <TextBlock Text="Browse bundled 4K wallpapers, load a local folder, or switch to Online (GitHub) for ilyamiro/shell-wallpapers."
                                            Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Online (shell-wallpapers)" Command="{Binding LoadOnlineWallpapersCommand}" Margin="0,0,8,0" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="Load folder..." Command="{Binding BrowseWallpaperFolderCommand}" Margin="0,0,8,0" />
                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="Pick file..." Command="{Binding BrowseCustomWallpaperCommand}" Margin="0,0,8,0" />
                                 <Button Style="{StaticResource GhostButtonStyle}" Content="Close" Command="{Binding CloseWallpaperGalleryCommand}" />

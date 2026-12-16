@@ -284,12 +284,18 @@ public static class SetupScriptGenerator
                 sb.AppendLine("        Set-RegString \"$defKey\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32\" '' ''");
             }
 
-            if (OfflineRegistryServicer.TryHexToAbgrDword(effectiveStyle.AccentColorHex, out var abgr))
+            if (OfflineRegistryServicer.TryHexToAbgrDword(effectiveStyle.AccentColorHex, out var abgr) &&
+                OfflineRegistryServicer.TryHexToArgbDword(effectiveStyle.AccentColorHex, out var argb) &&
+                OfflineRegistryServicer.TryBuildAccentPaletteBytes(effectiveStyle.AccentColorHex, out var palette))
             {
-                int signedAbgr = unchecked((int)abgr);
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'AccentColor' ({signedAbgr})");
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'ColorizationColor' ({signedAbgr})");
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\" 'AccentColorMenu' ({signedAbgr})");
+                var paletteCsv = string.Join(",", palette);
+                sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\" 'ColorPrevalence' 0");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'AccentColor' ({abgr})");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'ColorizationColor' ({argb})");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'ColorizationAfterglow' ({argb})");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\" 'AccentColorMenu' ({abgr})");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\" 'StartColorMenu' ({abgr})");
+                sb.AppendLine($"        [Microsoft.Win32.Registry]::SetValue((Normalize-RegRoot \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\"), 'AccentPalette', ([byte[]]@({paletteCsv})), [Microsoft.Win32.RegistryValueKind]::Binary)");
             }
 
             if (!string.IsNullOrWhiteSpace(wallpaperFileName))

@@ -256,11 +256,17 @@ public sealed class OfflineRegistryServicer
                 details.Add("ClassicContextMenu=Enabled");
             }
 
-            if (TryHexToAbgrDword(style.AccentColorHex, out var abgr))
+            if (TryHexToAbgrDword(style.AccentColorHex, out var abgr) &&
+                TryHexToArgbDword(style.AccentColorHex, out var argb) &&
+                TryBuildAccentPaletteBytes(style.AccentColorHex, out var palette))
             {
+                await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "ColorPrevalence", 0, ct).ConfigureAwait(false);
                 await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\DWM", "AccentColor", abgr, ct).ConfigureAwait(false);
-                await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\DWM", "ColorizationColor", abgr, ct).ConfigureAwait(false);
+                await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\DWM", "ColorizationColor", argb, ct).ConfigureAwait(false);
+                await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\DWM", "ColorizationAfterglow", argb, ct).ConfigureAwait(false);
                 await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentColorMenu", abgr, ct).ConfigureAwait(false);
+                await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "StartColorMenu", abgr, ct).ConfigureAwait(false);
+                await SetBinaryAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentPalette", palette, ct).ConfigureAwait(false);
                 details.Add($"Accent={style.AccentColorHex}");
             }
 
@@ -434,16 +440,7 @@ public sealed class OfflineRegistryServicer
     public static bool TryHexToAbgrDword(string? hex, out int abgr)
     {
         abgr = 0;
-        if (string.IsNullOrWhiteSpace(hex) || hex.Equals("Default", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var clean = hex.Trim().TrimStart('#');
-        if (clean.Length != 6 ||
-            !byte.TryParse(clean[..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var r) ||
-            !byte.TryParse(clean[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var g) ||
-            !byte.TryParse(clean[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b))
+        if (!TryParseHexRgb(hex, out var r, out var g, out var b))
         {
             return false;
         }
@@ -451,6 +448,79 @@ public sealed class OfflineRegistryServicer
         uint val = (0xFFu << 24) | ((uint)b << 16) | ((uint)g << 8) | r;
         abgr = unchecked((int)val);
         return true;
+    }
+
+    public static bool TryHexToArgbDword(string? hex, out int argb)
+    {
+        argb = 0;
+        if (!TryParseHexRgb(hex, out var r, out var g, out var b))
+        {
+            return false;
+        }
+
+        uint val = (0xC4u << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
+        argb = unchecked((int)val);
+        return true;
+    }
+
+    public static bool TryBuildAccentPaletteBytes(string? hex, out byte[] palette)
+    {
+        palette = [];
+        if (!TryParseHexRgb(hex, out var r, out var g, out var b))
+        {
+            return false;
+        }
+
+        // Windows 11 Explorer\Accent\AccentPalette stores 8 4-byte (R,G,B,0x00) shades:
+        // [0..2] light tints -> [3] base color -> [4..7] dark shades
+        ReadOnlySpan<double> shifts = [0.68, 0.48, 0.28, 0.0, -0.16, -0.34, -0.54, -0.72];
+        var bytes = new byte[32];
+        for (int i = 0; i < 8; i++)
+        {
+            double f = shifts[i];
+            byte sr, sg, sb;
+            if (f >= 0)
+            {
+                sr = (byte)Math.Clamp(Math.Round(r + (255 - r) * f), 0, 255);
+                sg = (byte)Math.Clamp(Math.Round(g + (255 - g) * f), 0, 255);
+                sb = (byte)Math.Clamp(Math.Round(b + (255 - b) * f), 0, 255);
+            }
+            else
+            {
+                double scale = 1.0 + f;
+                sr = (byte)Math.Clamp(Math.Round(r * scale), 0, 255);
+                sg = (byte)Math.Clamp(Math.Round(g * scale), 0, 255);
+                sb = (byte)Math.Clamp(Math.Round(b * scale), 0, 255);
+            }
+
+            int off = i * 4;
+            bytes[off] = sr;
+            bytes[off + 1] = sg;
+            bytes[off + 2] = sb;
+            bytes[off + 3] = 0x00;
+        }
+
+        palette = bytes;
+        return true;
+    }
+
+    private static bool TryParseHexRgb(string? hex, out byte r, out byte g, out byte b)
+    {
+        r = g = b = 0;
+        if (string.IsNullOrWhiteSpace(hex) || hex.Equals("Default", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var clean = hex.Trim().TrimStart('#');
+        if (clean.Length != 6)
+        {
+            return false;
+        }
+
+        return byte.TryParse(clean[..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out r)
+            && byte.TryParse(clean[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out g)
+            && byte.TryParse(clean[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out b);
     }
 
     private static (string InstalledWindowsPath, string SourceName)? ApplyWallpaperFile(
@@ -517,6 +587,22 @@ public sealed class OfflineRegistryServicer
                     await Task.Delay(300).ConfigureAwait(false);
                 }
             }
+        }
+    }
+
+    private async Task SetBinaryAndVerifyAsync(string keyPath, string valueName, byte[] data, CancellationToken ct)
+    {
+        var hex = Convert.ToHexString(data);
+        var add = await RunRegAsync($"add \"{keyPath}\" /v \"{valueName}\" /t REG_BINARY /d {hex} /f", ct).ConfigureAwait(false);
+        if (add.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"reg add failed for {keyPath}\\{valueName}: {add.StdErr}");
+        }
+
+        var query = await RunRegAsync($"query \"{keyPath}\" /v \"{valueName}\"", ct).ConfigureAwait(false);
+        if (query.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Verification reg query failed for {keyPath}\\{valueName}.");
         }
     }
 
