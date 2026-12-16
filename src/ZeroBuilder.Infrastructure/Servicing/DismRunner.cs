@@ -39,49 +39,64 @@ public sealed class DismRunner
         RunAsync("/English /Cleanup-Mountpoints", ct);
 
     public Task<DismResult> GetWimInfoSummaryAsync(string imagePath, CancellationToken ct) =>
-        RunAsync($"/English /Get-WimInfo /WimFile:\"{imagePath}\"", ct);
+        RunAsync($"/English /Get-WimInfo /WimFile:\"{SafeArg(imagePath)}\"", ct);
 
     public Task<DismResult> GetWimInfoDetailAsync(string imagePath, int index, CancellationToken ct) =>
-        RunAsync($"/English /Get-WimInfo /WimFile:\"{imagePath}\" /Index:{index}", ct);
+        RunAsync($"/English /Get-WimInfo /WimFile:\"{SafeArg(imagePath)}\" /Index:{index}", ct);
 
     public Task<DismResult> ExportEsdToWimAsync(string sourceEsdPath, int index, string destinationWimPath, CancellationToken ct) =>
-        RunAsync($"/English /Export-Image /SourceImageFile:\"{sourceEsdPath}\" /SourceIndex:{index} /DestinationImageFile:\"{destinationWimPath}\" /Compress:fast /CheckIntegrity", ct);
+        RunAsync($"/English /Export-Image /SourceImageFile:\"{SafeArg(sourceEsdPath)}\" /SourceIndex:{index} /DestinationImageFile:\"{SafeArg(destinationWimPath)}\" /Compress:fast /CheckIntegrity", ct);
 
     public Task<DismResult> ExportSingleEditionWimAsync(string sourcePath, int index, string destinationWimPath, CancellationToken ct) =>
-        RunAsync($"/English /Export-Image /SourceImageFile:\"{sourcePath}\" /SourceIndex:{index} /DestinationImageFile:\"{destinationWimPath}\" /Compress:max /CheckIntegrity", ct);
+        RunAsync($"/English /Export-Image /SourceImageFile:\"{SafeArg(sourcePath)}\" /SourceIndex:{index} /DestinationImageFile:\"{SafeArg(destinationWimPath)}\" /Compress:max /CheckIntegrity", ct);
 
     public Task<DismResult> MountImageReadOnlyAsync(string wimPath, int index, string mountDir, CancellationToken ct) =>
-        RunAsync($"/English /Mount-Image /ImageFile:\"{wimPath}\" /Index:{index} /MountDir:\"{mountDir}\" /ReadOnly", ct);
+        RunAsync($"/English /Mount-Image /ImageFile:\"{SafeArg(wimPath)}\" /Index:{index} /MountDir:\"{SafeArg(mountDir)}\" /ReadOnly", ct);
 
     public Task<DismResult> MountImageReadWriteAsync(string wimPath, int index, string mountDir, CancellationToken ct) =>
-        RunAsync($"/English /Mount-Image /ImageFile:\"{wimPath}\" /Index:{index} /MountDir:\"{mountDir}\"", ct);
+        RunAsync($"/English /Mount-Image /ImageFile:\"{SafeArg(wimPath)}\" /Index:{index} /MountDir:\"{SafeArg(mountDir)}\"", ct);
 
     public Task<DismResult> UnmountImageDiscardAsync(string mountDir) =>
-        RunAsync($"/English /Unmount-Image /MountDir:\"{mountDir}\" /Discard", CancellationToken.None);
+        RunAsync($"/English /Unmount-Image /MountDir:\"{SafeArg(mountDir)}\" /Discard", CancellationToken.None);
 
     public Task<DismResult> UnmountImageCommitAsync(string mountDir) =>
-        RunAsync($"/English /Unmount-Image /MountDir:\"{mountDir}\" /Commit", CancellationToken.None);
+        RunAsync($"/English /Unmount-Image /MountDir:\"{SafeArg(mountDir)}\" /Commit", CancellationToken.None);
 
     public Task<DismResult> RemoveProvisionedAppxPackageAsync(string mountDir, string packageName, CancellationToken ct) =>
-        RunAsync($"/English /Image:\"{mountDir}\" /Remove-ProvisionedAppxPackage /PackageName:\"{packageName}\"", ct);
+        RunAsync($"/English /Image:\"{SafeArg(mountDir)}\" /Remove-ProvisionedAppxPackage /PackageName:\"{SafeArg(packageName)}\"", ct);
 
     public Task<DismResult> RemoveCapabilityAsync(string mountDir, string capabilityIdentity, CancellationToken ct) =>
-        RunAsync($"/English /Image:\"{mountDir}\" /Remove-Capability /CapabilityName:\"{capabilityIdentity}\"", ct);
+        RunAsync($"/English /Image:\"{SafeArg(mountDir)}\" /Remove-Capability /CapabilityName:\"{SafeArg(capabilityIdentity)}\"", ct);
 
     public Task<DismResult> DisableFeatureAsync(string mountDir, string featureName, CancellationToken ct) =>
-        RunAsync($"/English /Image:\"{mountDir}\" /Disable-Feature /FeatureName:\"{featureName}\" /NoRestart", ct);
+        RunAsync($"/English /Image:\"{SafeArg(mountDir)}\" /Disable-Feature /FeatureName:\"{SafeArg(featureName)}\" /NoRestart", ct);
 
     public Task<DismResult> GetProvisionedAppxPackagesAsync(string mountDir, CancellationToken ct) =>
-        RunAsync($"/English /Image:\"{mountDir}\" /Get-ProvisionedAppxPackages", ct);
+        RunAsync($"/English /Image:\"{SafeArg(mountDir)}\" /Get-ProvisionedAppxPackages", ct);
 
     public Task<DismResult> GetFeaturesAsync(string mountDir, CancellationToken ct) =>
-        RunAsync($"/English /Image:\"{mountDir}\" /Get-Features", ct);
+        RunAsync($"/English /Image:\"{SafeArg(mountDir)}\" /Get-Features", ct);
 
     public Task<DismResult> GetCapabilitiesAsync(string mountDir, CancellationToken ct) =>
-        RunAsync($"/English /Image:\"{mountDir}\" /Get-Capabilities", ct);
+        RunAsync($"/English /Image:\"{SafeArg(mountDir)}\" /Get-Capabilities", ct);
 
     public Task<DismResult> GetPackagesAsync(string mountDir, CancellationToken ct) =>
-        RunAsync($"/English /Image:\"{mountDir}\" /Get-Packages", ct);
+        RunAsync($"/English /Image:\"{SafeArg(mountDir)}\" /Get-Packages", ct);
+
+    private static string SafeArg(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new ArgumentException("DISM argument cannot be empty.", nameof(value));
+        }
+
+        if (value.IndexOfAny(['"', '\r', '\n', '\0']) >= 0)
+        {
+            throw new ArgumentException("DISM argument contains invalid control or quote characters.", nameof(value));
+        }
+
+        return value;
+    }
 
     public Task<DismResult> GetMountedWimInfoAsync(CancellationToken ct) =>
         RunAsync("/English /Get-MountedWimInfo", ct);

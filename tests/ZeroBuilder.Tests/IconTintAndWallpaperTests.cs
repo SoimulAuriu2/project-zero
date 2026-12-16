@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Xunit;
 using ZeroBuilder.Core.Services;
+using ZeroBuilder.Infrastructure.Logging;
 using ZeroBuilder.Infrastructure.Paths;
 using ZeroBuilder.Infrastructure.Servicing;
 
@@ -115,5 +118,96 @@ public sealed class IconTintAndWallpaperTests : IDisposable
         Assert.Equal("Alpine Lake Cabin Oeschinen", WallpaperAssetResolver.FormatDisplayName("alpine-lake-cabin-oeschinen.jpg"));
         Assert.Equal("Black Copper Abstract Curves", WallpaperAssetResolver.FormatDisplayName(@"C:\tmp\black_copper_abstract-curves.png"));
         Assert.Equal("Windows default", WallpaperAssetResolver.FormatDisplayName(null));
+    }
+
+    [Fact]
+    public void UiXamlStaticResources_AllReferencedKeysExistInThemeOrAppResources()
+    {
+        var root = new PortablePathResolver().AppRoot;
+        string[] xamlFiles =
+        [
+            Path.Combine(root, "src", "ZeroBuilder.UI", "Themes", "ObsidianTheme.xaml"),
+            Path.Combine(root, "src", "ZeroBuilder.UI", "App.xaml"),
+            Path.Combine(root, "src", "ZeroBuilder.UI", "MainWindow.xaml")
+        ];
+
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var definedKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in xamlFiles)
+        {
+            var doc = XDocument.Load(path);
+            foreach (var attr in doc.Descendants().Select(e => e.Attribute(xNs + "Key")).Where(a => a is not null))
+            {
+                definedKeys.Add(attr!.Value);
+            }
+        }
+
+        var missing = new List<string>();
+        var refRegex = new Regex(@"\{StaticResource\s+([A-Za-z0-9_]+)\}", RegexOptions.Compiled);
+        foreach (var path in xamlFiles)
+        {
+            var content = File.ReadAllText(path);
+            foreach (Match m in refRegex.Matches(content))
+            {
+                var key = m.Groups[1].Value;
+                if (!definedKeys.Contains(key))
+                {
+                    missing.Add($"{Path.GetFileName(path)}: '{key}'");
+                }
+            }
+        }
+
+        Assert.True(missing.Count == 0, $"Missing StaticResource key(s): {string.Join(", ", missing)}");
+    }
+
+    [Fact]
+    public void IconPackTintService_RejectsOversizedPngDimensionsSafely()
+    {
+        // Craft a minimal ICO header + malformed PNG IHDR claiming 65535x65535 RGBA
+        using var png = new MemoryStream();
+        png.Write([137, 80, 78, 71, 13, 10, 26, 10]); // PNG signature
+        byte[] ihdr = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(0, 4), 65535);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4, 4), 65535);
+        ihdr[8] = 8; // 8-bit
+        ihdr[9] = 6; // RGBA
+        Span<byte> len4 = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(len4, 13);
+        png.Write(len4);
+        png.Write("IHDR"u8);
+        png.Write(ihdr);
+        png.Write(new byte[4]); // dummy CRC
+        var pngBytes = png.ToArray();
+
+        using var ico = new MemoryStream();
+        using var bw = new BinaryWriter(ico);
+        bw.Write((ushort)0);
+        bw.Write((ushort)1);
+        bw.Write((ushort)1);
+        bw.Write((byte)0);
+        bw.Write((byte)0);
+        bw.Write((byte)0);
+        bw.Write((byte)0);
+        bw.Write((ushort)1);
+        bw.Write((ushort)32);
+        bw.Write((uint)pngBytes.Length);
+        bw.Write((uint)22);
+        bw.Write(pngBytes);
+
+        var input = ico.ToArray();
+        var output = IconPackTintService.TintIcoBytes(input, 270.0, 0.8);
+        Assert.Equal(input, output);
+    }
+
+    [Fact]
+    public async Task DismRunner_RejectsEmbeddedQuotesInArguments()
+    {
+        using var logger = new StructuredLogger(Path.Combine(_tempDir, "logs"));
+        var dism = new DismRunner(logger);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            dism.GetWimInfoSummaryAsync("install.wim\" /Apply-Image /ImageFile:\"evil.wim", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            dism.RemoveProvisionedAppxPackageAsync(@"D:\mount", "App\r\nBad", CancellationToken.None));
     }
 }

@@ -87,12 +87,15 @@ public sealed class MainViewModel : ObservableObject
     private bool _updatingTintControls;
     private readonly List<CachedIconSource> _previewIconSources = [];
     private readonly List<CachedIconSource> _allIconSources = [];
+    private byte[] _tintScratchBuffer = [];
+    private string _lastAppliedAllIconsTintHex = "Default";
     private readonly List<WallpaperGalleryItem> _allWallpaperItems = [];
     private bool _isWallpaperGalleryOpen;
     private string _wallpaperSearch = string.Empty;
     private string _wallpaperSourceFilter = "All";
     private string _customWallpaperFolderPath = string.Empty;
     private int _wallpaperThumbLoadVersion;
+    private bool _wallpaperThumbsStartedForCurrentVersion;
     private IsoBuildMode _isoBuildMode = IsoBuildMode.FastLightIso;
     private AccountSetupMode _accountMode = AccountSetupMode.ProjectZeroFirstBootSetup;
     private string _localAccountUsername = string.Empty;
@@ -604,7 +607,13 @@ public sealed class MainViewModel : ObservableObject
     public bool IsWallpaperGalleryOpen
     {
         get => _isWallpaperGalleryOpen;
-        set => SetProperty(ref _isWallpaperGalleryOpen, value);
+        set
+        {
+            if (SetProperty(ref _isWallpaperGalleryOpen, value) && value)
+            {
+                StartWallpaperThumbnailDecodeIfNeeded();
+            }
+        }
     }
 
     public string WallpaperSearch
@@ -809,7 +818,16 @@ public sealed class MainViewModel : ObservableObject
     public bool IsIconGalleryOpen
     {
         get => _isIconGalleryOpen;
-        set => SetProperty(ref _isIconGalleryOpen, value);
+        set
+        {
+            if (SetProperty(ref _isIconGalleryOpen, value) && value)
+            {
+                if (!string.Equals(_lastAppliedAllIconsTintHex, IconTintHex, StringComparison.OrdinalIgnoreCase))
+                {
+                    RefreshAllGalleryIconPreviews();
+                }
+            }
+        }
     }
     public bool HasAllProjectZeroIcons => AllProjectZeroIcons.Count > 0;
     public string IconPackDescriptionText => IsIconPackProjectZero
@@ -1482,7 +1500,14 @@ public sealed class MainViewModel : ObservableObject
     {
         var url = SelectedModification?.Def.MicrosoftDocsUrl;
         if (string.IsNullOrWhiteSpace(url)) return;
-        Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.Warning("Security", $"Blocked non-HTTPS docs URL: {url}");
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
     }
 
     private void OpenGitHub()
@@ -2069,30 +2094,43 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
 
-        bool hasTint = IconTintEngine.TryParseTintHex(IconTintHex, out var hue, out var sat, out _, out _, out _);
-
-        void ApplyToCollection(List<CachedIconSource> sources, ObservableCollection<IconPreviewItem> targets)
+        ApplyTintToIconList(_previewIconSources, ProjectZeroIconPreviews);
+        if (IsIconGalleryOpen)
         {
-            int count = Math.Min(sources.Count, targets.Count);
-            for (int i = 0; i < count; i++)
-            {
-                var src = sources[i];
-                if (!hasTint)
-                {
-                    targets[i].Image = src.OriginalBitmap;
-                    continue;
-                }
-
-                var dst = new byte[src.OriginalBgra.Length];
-                IconTintEngine.TintBgra32Buffer(src.OriginalBgra, dst, hue, sat);
-                var bmp = BitmapSource.Create(src.Width, src.Height, 96, 96, PixelFormats.Bgra32, null, dst, src.Stride);
-                if (bmp.CanFreeze) bmp.Freeze();
-                targets[i].Image = bmp;
-            }
+            RefreshAllGalleryIconPreviews();
         }
+    }
 
-        ApplyToCollection(_previewIconSources, ProjectZeroIconPreviews);
-        ApplyToCollection(_allIconSources, AllProjectZeroIcons);
+    private void RefreshAllGalleryIconPreviews()
+    {
+        ApplyTintToIconList(_allIconSources, AllProjectZeroIcons);
+        _lastAppliedAllIconsTintHex = IconTintHex;
+    }
+
+    private void ApplyTintToIconList(List<CachedIconSource> sources, ObservableCollection<IconPreviewItem> targets)
+    {
+        bool hasTint = IconTintEngine.TryParseTintHex(IconTintHex, out var hue, out var sat, out _, out _, out _);
+        int count = Math.Min(sources.Count, targets.Count);
+        for (int i = 0; i < count; i++)
+        {
+            var src = sources[i];
+            if (!hasTint)
+            {
+                targets[i].Image = src.OriginalBitmap;
+                continue;
+            }
+
+            if (_tintScratchBuffer.Length < src.OriginalBgra.Length)
+            {
+                _tintScratchBuffer = new byte[src.OriginalBgra.Length];
+            }
+
+            var dstSpan = _tintScratchBuffer.AsSpan(0, src.OriginalBgra.Length);
+            IconTintEngine.TintBgra32Buffer(src.OriginalBgra, dstSpan, hue, sat);
+            var bmp = BitmapSource.Create(src.Width, src.Height, 96, 96, PixelFormats.Bgra32, null, _tintScratchBuffer, src.Stride);
+            if (bmp.CanFreeze) bmp.Freeze();
+            targets[i].Image = bmp;
+        }
     }
 
     private string DetectDefaultCustomWallpaperFolder()
@@ -2148,7 +2186,7 @@ public sealed class MainViewModel : ObservableObject
     private void LoadWallpaperGalleryItems()
     {
         _wallpaperThumbLoadVersion++;
-        int version = _wallpaperThumbLoadVersion;
+        _wallpaperThumbsStartedForCurrentVersion = false;
         _allWallpaperItems.Clear();
 
         var builtInDir = Path.Combine(_paths.AppRoot, "wallpapers");
@@ -2193,7 +2231,21 @@ public sealed class MainViewModel : ObservableObject
         }
 
         RefreshFilteredWallpapers();
+        if (IsWallpaperGalleryOpen)
+        {
+            StartWallpaperThumbnailDecodeIfNeeded();
+        }
+    }
 
+    private void StartWallpaperThumbnailDecodeIfNeeded()
+    {
+        if (_wallpaperThumbsStartedForCurrentVersion || _allWallpaperItems.Count == 0)
+        {
+            return;
+        }
+
+        _wallpaperThumbsStartedForCurrentVersion = true;
+        int version = _wallpaperThumbLoadVersion;
         var snapshot = _allWallpaperItems.ToList();
         _ = Task.Run(() =>
         {
@@ -2203,6 +2255,7 @@ public sealed class MainViewModel : ObservableObject
             foreach (var item in snapshot)
             {
                 if (_wallpaperThumbLoadVersion != version) break;
+                if (item.Thumbnail is not null) continue;
                 try
                 {
                     var bmp = new BitmapImage();

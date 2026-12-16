@@ -149,8 +149,9 @@ public static class IconPackTintService
                 byte compression = data[10];
                 byte filterMethod = data[11];
                 byte interlace = data[12];
-                // Only modify standard non-interlaced 8-bit RGBA PNG frames
-                if (width <= 0 || height <= 0 || bitDepth != 8 || colorType != 6 ||
+                // Only modify standard non-interlaced 8-bit RGBA PNG frames up to 1024x1024
+                if (width <= 0 || height <= 0 || width > 1024 || height > 1024 ||
+                    bitDepth != 8 || colorType != 6 ||
                     compression != 0 || filterMethod != 0 || interlace != 0)
                 {
                     return null;
@@ -159,6 +160,10 @@ public static class IconPackTintService
             }
             else if (chunkType.SequenceEqual("IDAT"u8))
             {
+                if (compressedIdat.Length + data.Length > 4 * 1024 * 1024)
+                {
+                    return null;
+                }
                 compressedIdat.Write(data);
             }
             else if (chunkType.SequenceEqual("IEND"u8))
