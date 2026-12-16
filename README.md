@@ -196,5 +196,9 @@ Project Zero/
 ---
 
 <div align="center">
+  <a href="https://ko-fi.com/soimulauriu">
+    <img src="docs/assets/kofi-banner.jpg" alt="Support me on Ko-fi" width="320" />
+  </a>
+  <br /><br />
   <sub>Made by <strong>SoimulAuriu</strong> &middot; <a href="https://github.com/SoimulAuriu2/project-zero">github.com/SoimulAuriu2/project-zero</a> &middot; <a href="https://ko-fi.com/soimulauriu">Support on Ko-fi</a> &middot; Released under <a href="LICENSE">GPL-3.0</a></sub>
 </div>
