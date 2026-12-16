@@ -744,17 +744,8 @@ public sealed class OfflineOptimizationEngine
                 !string.IsNullOrWhiteSpace(customIconsPackDirectory) &&
                 Directory.Exists(customIconsPackDirectory))
             {
-                var icons = Directory.GetFiles(customIconsPackDirectory, "*.ico");
-                if (icons.Length > 0)
-                {
-                    var iconDestDir = Path.Combine(overlayDir, "sources", "$OEM$", "$$", "Web", "ProjectZero", "Icons");
-                    Directory.CreateDirectory(iconDestDir);
-                    foreach (var ico in icons)
-                    {
-                        File.Copy(ico, Path.Combine(iconDestDir, Path.GetFileName(ico)), overwrite: true);
-                    }
-                    hasCustomIcons = true;
-                }
+                var iconDestDir = Path.Combine(overlayDir, "sources", "$OEM$", "$$", "Web", "ProjectZero", "Icons");
+                hasCustomIcons = IconPackTintService.StageIconPack(customIconsPackDirectory, iconDestDir, effectiveStyle.IconTintHex) > 0;
             }
 
             if (effectiveStyle.ApplyCustomStyle)
@@ -764,7 +755,7 @@ public sealed class OfflineOptimizationEngine
                     "Out-of-the-box Style, Taskbar & Icon Preset",
                     ModificationTargetType.VisualAsset,
                     ModificationExecutionStatus.AppliedAndVerified,
-                    $"Theme={effectiveStyle.ThemeMode}, Taskbar={effectiveStyle.TaskbarAlignment}, IconPack={effectiveStyle.IconPack}.",
+                    $"Theme={effectiveStyle.ThemeMode}, Taskbar={effectiveStyle.TaskbarAlignment}, IconPack={effectiveStyle.IconPack}, IconTint={effectiveStyle.IconTintHex}.",
                     0));
             }
 

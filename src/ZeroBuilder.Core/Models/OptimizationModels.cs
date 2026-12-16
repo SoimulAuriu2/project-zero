@@ -81,7 +81,8 @@ public sealed record StyleAndOobeSettings(
     bool EnableClipboardHistory = true,
     bool EnableStorageSenseDaily = true,
     bool BypassHardwareRequirements = false,
-    bool TrimOtherEditions = false);
+    bool TrimOtherEditions = false,
+    string IconTintHex = "Default");
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum DependencyIssueSeverity

@@ -17,7 +17,30 @@ using ZeroBuilder.UI.Helpers;
 
 namespace ZeroBuilder.UI.ViewModels;
 
-public sealed record IconPreviewItem(ImageSource Image, string Label);
+public sealed class IconPreviewItem(ImageSource image, string label) : ObservableObject
+{
+    private ImageSource _image = image;
+    public ImageSource Image { get => _image; set => SetProperty(ref _image, value); }
+    public string Label { get; } = label;
+}
+
+public sealed class WallpaperGalleryItem(
+    string filePath,
+    string displayName,
+    string sourceLabel,
+    WallpaperChoice? builtInChoice,
+    bool isSelected) : ObservableObject
+{
+    private ImageSource? _thumbnail;
+    private bool _isSelected = isSelected;
+
+    public string FilePath { get; } = filePath;
+    public string DisplayName { get; } = displayName;
+    public string SourceLabel { get; } = sourceLabel;
+    public WallpaperChoice? BuiltInChoice { get; } = builtInChoice;
+    public ImageSource? Thumbnail { get => _thumbnail; set => SetProperty(ref _thumbnail, value); }
+    public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value); }
+}
 
 public sealed class MainViewModel : ObservableObject
 {
@@ -58,6 +81,18 @@ public sealed class MainViewModel : ObservableObject
     private bool _useClassicContextMenu;
     private bool _enableTaskbarEndTask = true;
     private SystemIconPackChoice _iconPack = SystemIconPackChoice.WindowsDefault;
+    private string _iconTintHex = "Default";
+    private double _iconTintHue = 217.0;
+    private double _iconTintSaturation = 75.0;
+    private bool _updatingTintControls;
+    private readonly List<CachedIconSource> _previewIconSources = [];
+    private readonly List<CachedIconSource> _allIconSources = [];
+    private readonly List<WallpaperGalleryItem> _allWallpaperItems = [];
+    private bool _isWallpaperGalleryOpen;
+    private string _wallpaperSearch = string.Empty;
+    private string _wallpaperSourceFilter = "All";
+    private string _customWallpaperFolderPath = string.Empty;
+    private int _wallpaperThumbLoadVersion;
     private IsoBuildMode _isoBuildMode = IsoBuildMode.FastLightIso;
     private AccountSetupMode _accountMode = AccountSetupMode.ProjectZeroFirstBootSetup;
     private string _localAccountUsername = string.Empty;
@@ -159,11 +194,18 @@ public sealed class MainViewModel : ObservableObject
         CleanWorkCacheCommand = _cleanWorkCacheCommand;
         OpenIconGalleryCommand = new RelayCommand(() => IsIconGalleryOpen = true, () => AllProjectZeroIcons.Count > 0);
         CloseIconGalleryCommand = new RelayCommand(() => IsIconGalleryOpen = false);
+        SelectIconTintPresetCommand = new RelayCommand<string>(SelectIconTintPreset);
+        OpenWallpaperGalleryCommand = new RelayCommand(OpenWallpaperGallery);
+        CloseWallpaperGalleryCommand = new RelayCommand(() => IsWallpaperGalleryOpen = false);
+        BrowseWallpaperFolderCommand = new RelayCommand(BrowseWallpaperFolder, () => !IsBusy);
+        SelectWallpaperItemCommand = new RelayCommand<WallpaperGalleryItem>(SelectWallpaperGalleryItem);
         LoadConfigCommand = new AsyncRelayCommand(LoadConfigInternalAsync, () => !IsBusy);
         CheckOrphanedMountsCommand = new AsyncRelayCommand(CheckOrphanedMountsInternalAsync, () => !IsBusy);
 
         RebuildEvaluatedModifications(null);
         RefreshFilteredLogs();
+        _customWallpaperFolderPath = DetectDefaultCustomWallpaperFolder();
+        LoadWallpaperGalleryItems();
         RefreshWallpaperPreview();
         LoadIconPreviews();
         PropertyChanged += (_, e) =>
@@ -526,6 +568,9 @@ public sealed class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsWallpaper1));
                 OnPropertyChanged(nameof(IsWallpaper2));
                 OnPropertyChanged(nameof(IsWallpaperCustom));
+                OnPropertyChanged(nameof(SelectedWallpaperDisplayName));
+                OnPropertyChanged(nameof(SelectedWallpaperSourceText));
+                UpdateWallpaperSelectionFlags();
                 RefreshWallpaperPreview();
                 RefreshDependencyChecks();
             }
@@ -545,11 +590,72 @@ public sealed class MainViewModel : ObservableObject
             if (SetProperty(ref _customWallpaperPath, value))
             {
                 RefreshWallpaperPreview();
+                OnPropertyChanged(nameof(SelectedWallpaperDisplayName));
+                OnPropertyChanged(nameof(SelectedWallpaperSourceText));
                 OnPropertyChanged(nameof(LookSummaryText));
+                UpdateWallpaperSelectionFlags();
                 RefreshDependencyChecks();
             }
         }
     }
+
+    public ObservableCollection<WallpaperGalleryItem> FilteredWallpapers { get; } = [];
+
+    public bool IsWallpaperGalleryOpen
+    {
+        get => _isWallpaperGalleryOpen;
+        set => SetProperty(ref _isWallpaperGalleryOpen, value);
+    }
+
+    public string WallpaperSearch
+    {
+        get => _wallpaperSearch;
+        set { if (SetProperty(ref _wallpaperSearch, value)) RefreshFilteredWallpapers(); }
+    }
+
+    public string WallpaperSourceFilter
+    {
+        get => _wallpaperSourceFilter;
+        set
+        {
+            if (SetProperty(ref _wallpaperSourceFilter, value))
+            {
+                OnPropertyChanged(nameof(IsWallpaperFilterAll));
+                OnPropertyChanged(nameof(IsWallpaperFilterBuiltIn));
+                OnPropertyChanged(nameof(IsWallpaperFilterFolder));
+                RefreshFilteredWallpapers();
+            }
+        }
+    }
+
+    public bool IsWallpaperFilterAll { get => WallpaperSourceFilter == "All"; set { if (value) WallpaperSourceFilter = "All"; } }
+    public bool IsWallpaperFilterBuiltIn { get => WallpaperSourceFilter == "Built-in"; set { if (value) WallpaperSourceFilter = "Built-in"; } }
+    public bool IsWallpaperFilterFolder { get => WallpaperSourceFilter == "Folder"; set { if (value) WallpaperSourceFilter = "Folder"; } }
+
+    public string CustomWallpaperFolderPath => _customWallpaperFolderPath;
+    public bool HasCustomWallpaperFolder => !string.IsNullOrWhiteSpace(_customWallpaperFolderPath) && Directory.Exists(_customWallpaperFolderPath);
+    public string CustomWallpaperFolderName => HasCustomWallpaperFolder
+        ? (Path.GetFileName(_customWallpaperFolderPath).Equals("images", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetFileName(Path.GetDirectoryName(_customWallpaperFolderPath) ?? _customWallpaperFolderPath)
+            : Path.GetFileName(_customWallpaperFolderPath))
+        : "Folder";
+
+    public string SelectedWallpaperDisplayName => WallpaperChoice switch
+    {
+        WallpaperChoice.None => "Windows 11 Bloom (Default)",
+        WallpaperChoice.Wallpaper1 => "Obsidian Bloom (4K)",
+        WallpaperChoice.Wallpaper2 => "Graphite Wave (4K)",
+        WallpaperChoice.Custom when !string.IsNullOrWhiteSpace(CustomWallpaperPath) => WallpaperAssetResolver.FormatDisplayName(CustomWallpaperPath),
+        _ => "Custom wallpaper"
+    };
+
+    public string SelectedWallpaperSourceText => WallpaperChoice switch
+    {
+        WallpaperChoice.None => "Inbox Windows default",
+        WallpaperChoice.Wallpaper1 or WallpaperChoice.Wallpaper2 => "Bundled 4K Project Zero wallpaper",
+        WallpaperChoice.Custom when !string.IsNullOrWhiteSpace(CustomWallpaperPath) => Path.GetFileName(CustomWallpaperPath),
+        _ => "Select an image or browse gallery"
+    };
 
     public ImageSource? WallpaperPreviewImage
     {
@@ -709,6 +815,119 @@ public sealed class MainViewModel : ObservableObject
     public string IconPackDescriptionText => IsIconPackProjectZero
         ? "Applies all 45 Project Zero Titanium-Slate icons across Taskbar File Explorer, Desktop, Explorer sidebar, Drives, Overlays, and common file types — zero system DLLs modified."
         : "Keeps standard Windows 11 Fluent system icons untouched.";
+
+    public string IconTintHex
+    {
+        get => _iconTintHex;
+        set
+        {
+            var normalized = string.IsNullOrWhiteSpace(value) ? "Default" : value.Trim();
+            if (!SetProperty(ref _iconTintHex, normalized))
+            {
+                return;
+            }
+
+            if (!_updatingTintControls)
+            {
+                _updatingTintControls = true;
+                try
+                {
+                    if (IconTintEngine.TryParseTintHex(normalized, out var h, out var s, out _, out _, out _))
+                    {
+                        _iconTintHue = Math.Round(h);
+                        _iconTintSaturation = Math.Round(s * 100.0);
+                        OnPropertyChanged(nameof(IconTintHue));
+                        OnPropertyChanged(nameof(IconTintSaturation));
+                    }
+                    else
+                    {
+                        _iconTintHue = 217.0;
+                        _iconTintSaturation = 75.0;
+                        OnPropertyChanged(nameof(IconTintHue));
+                        OnPropertyChanged(nameof(IconTintSaturation));
+                    }
+                }
+                finally
+                {
+                    _updatingTintControls = false;
+                }
+            }
+
+            OnPropertyChanged(nameof(IsIconTintDefault));
+            OnPropertyChanged(nameof(IsIconTintCustom));
+            OnPropertyChanged(nameof(IconTintDisplayLabel));
+            OnPropertyChanged(nameof(IconTintSwatchBrush));
+            OnPropertyChanged(nameof(LookSummaryText));
+            RefreshTintedIconPreviews();
+        }
+    }
+
+    public bool IsIconTintDefault => string.IsNullOrWhiteSpace(IconTintHex) || IconTintHex.Equals("Default", StringComparison.OrdinalIgnoreCase);
+    public bool IsIconTintCustom => !IsIconTintDefault;
+
+    public double IconTintHue
+    {
+        get => _iconTintHue;
+        set
+        {
+            var clamped = Math.Clamp(Math.Round(value), 0.0, 360.0);
+            if (!SetProperty(ref _iconTintHue, clamped) || _updatingTintControls)
+            {
+                return;
+            }
+
+            _updatingTintControls = true;
+            try
+            {
+                IconTintHex = IconTintEngine.FormatHexFromHueSat(clamped, Math.Clamp(_iconTintSaturation / 100.0, 0.05, 1.0));
+            }
+            finally
+            {
+                _updatingTintControls = false;
+            }
+        }
+    }
+
+    public double IconTintSaturation
+    {
+        get => _iconTintSaturation;
+        set
+        {
+            var clamped = Math.Clamp(Math.Round(value), 0.0, 100.0);
+            if (!SetProperty(ref _iconTintSaturation, clamped) || _updatingTintControls)
+            {
+                return;
+            }
+
+            _updatingTintControls = true;
+            try
+            {
+                IconTintHex = IconTintEngine.FormatHexFromHueSat(_iconTintHue, clamped / 100.0);
+            }
+            finally
+            {
+                _updatingTintControls = false;
+            }
+        }
+    }
+
+    public string IconTintDisplayLabel => IsIconTintDefault ? "Original Titanium-Slate" : $"Custom anodized {IconTintHex.ToUpperInvariant()}";
+
+    public SolidColorBrush IconTintSwatchBrush
+    {
+        get
+        {
+            if (IconTintEngine.TryParseTintHex(IconTintHex, out _, out _, out var r, out var g, out var b))
+            {
+                var br = new SolidColorBrush(Color.FromRgb(r, g, b));
+                br.Freeze();
+                return br;
+            }
+            var def = new SolidColorBrush(Color.FromRgb(92, 106, 140));
+            def.Freeze();
+            return def;
+        }
+    }
 
     public bool IsFastIsoMode
     {
@@ -935,7 +1154,8 @@ public sealed class MainViewModel : ObservableObject
         EnableClipboardHistory: EnableClipboardHistory,
         EnableStorageSenseDaily: EnableStorageSenseDaily,
         BypassHardwareRequirements: BypassHardwareRequirements,
-        TrimOtherEditions: TrimOtherEditions);
+        TrimOtherEditions: TrimOtherEditions,
+        IconTintHex: IconTintHex);
 
     public DependencyCheckResult DependencyCheck
     {
@@ -996,12 +1216,14 @@ public sealed class MainViewModel : ObservableObject
           $"{(AccentColorHex == "Default" ? "default accent" : $"accent {AccentColorHex}")}, " +
           (WallpaperChoice switch
           {
-              WallpaperChoice.Wallpaper1 => "4K Wallpaper 1",
-              WallpaperChoice.Wallpaper2 => "4K Wallpaper 2",
-              WallpaperChoice.Custom => "custom wallpaper",
+              WallpaperChoice.Wallpaper1 => "Obsidian Bloom",
+              WallpaperChoice.Wallpaper2 => "Graphite Wave",
+              WallpaperChoice.Custom => WallpaperAssetResolver.FormatDisplayName(CustomWallpaperPath),
               _ => "Windows wallpaper"
           }) +
-          (IconPack == SystemIconPackChoice.ProjectZeroMinimal ? ", Project Zero icons" : string.Empty) +
+          (IconPack == SystemIconPackChoice.ProjectZeroMinimal
+              ? (IsIconTintDefault ? ", Project Zero icons" : $", Project Zero icons ({IconTintHex})")
+              : string.Empty) +
           (UseClassicContextMenu ? ", classic menu" : string.Empty) +
           (EnableClipboardHistory ? ", Clipboard History" : string.Empty) +
           (EnableStorageSenseDaily ? ", Storage Sense (1d)" : string.Empty);
@@ -1079,6 +1301,11 @@ public sealed class MainViewModel : ObservableObject
     public AsyncRelayCommand CleanWorkCacheCommand { get; }
     public RelayCommand OpenIconGalleryCommand { get; }
     public RelayCommand CloseIconGalleryCommand { get; }
+    public RelayCommand<string> SelectIconTintPresetCommand { get; }
+    public RelayCommand OpenWallpaperGalleryCommand { get; }
+    public RelayCommand CloseWallpaperGalleryCommand { get; }
+    public RelayCommand BrowseWallpaperFolderCommand { get; }
+    public RelayCommand<WallpaperGalleryItem> SelectWallpaperItemCommand { get; }
     public AsyncRelayCommand LoadConfigCommand { get; }
     public AsyncRelayCommand CheckOrphanedMountsCommand { get; }
 
@@ -1596,6 +1823,7 @@ public sealed class MainViewModel : ObservableObject
                 UseClassicContextMenu = s.UseClassicContextMenu;
                 EnableTaskbarEndTask = s.EnableTaskbarEndTask;
                 IconPack = s.IconPack;
+                IconTintHex = string.IsNullOrWhiteSpace(s.IconTintHex) ? "Default" : s.IconTintHex;
                 ComputerName = string.IsNullOrWhiteSpace(s.ComputerName) ? "ProjectZero" : s.ComputerName;
                 EnableClipboardHistory = s.EnableClipboardHistory;
                 EnableStorageSenseDaily = s.EnableStorageSenseDaily;
@@ -1735,6 +1963,8 @@ public sealed class MainViewModel : ObservableObject
 
         ProjectZeroIconPreviews.Clear();
         AllProjectZeroIcons.Clear();
+        _previewIconSources.Clear();
+        _allIconSources.Clear();
         var packDir = Path.Combine(_paths.AppRoot, "CustomIcons", "pack");
         if (Directory.Exists(packDir))
         {
@@ -1755,8 +1985,12 @@ public sealed class MainViewModel : ObservableObject
             ];
             foreach (var (file, label) in previewFiles)
             {
-                var item = LoadIcoItem(Path.Combine(packDir, file), $"{label} (Project Zero)");
-                if (item is not null) ProjectZeroIconPreviews.Add(item);
+                var cached = CacheIcoSource(Path.Combine(packDir, file), $"{label} (Project Zero)");
+                if (cached is not null)
+                {
+                    _previewIconSources.Add(cached);
+                    ProjectZeroIconPreviews.Add(new IconPreviewItem(cached.OriginalBitmap, cached.Label));
+                }
             }
 
             (string File, string Label)[] allFiles =
@@ -1773,34 +2007,279 @@ public sealed class MainViewModel : ObservableObject
             ];
             foreach (var (file, label) in allFiles)
             {
-                var item = LoadIcoItem(Path.Combine(packDir, file), label);
-                if (item is not null) AllProjectZeroIcons.Add(item);
+                var cached = CacheIcoSource(Path.Combine(packDir, file), label);
+                if (cached is not null)
+                {
+                    _allIconSources.Add(cached);
+                    AllProjectZeroIcons.Add(new IconPreviewItem(cached.OriginalBitmap, cached.Label));
+                }
             }
         }
 
+        RefreshTintedIconPreviews();
         OnPropertyChanged(nameof(ActiveIconPreviews));
         OnPropertyChanged(nameof(HasAllProjectZeroIcons));
         OpenIconGalleryCommand.RaiseCanExecuteChanged();
     }
 
-    private static IconPreviewItem? LoadIcoItem(string fullPath, string label)
+    private sealed record CachedIconSource(
+        string FilePath,
+        string Label,
+        int Width,
+        int Height,
+        int Stride,
+        byte[] OriginalBgra,
+        BitmapSource OriginalBitmap);
+
+    private static CachedIconSource? CacheIcoSource(string fullPath, string label)
     {
         if (!File.Exists(fullPath)) return null;
         try
         {
             var decoder = BitmapDecoder.Create(new Uri(fullPath, UriKind.Absolute), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            var best = decoder.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault();
-            if (best is not null)
-            {
-                if (best.CanFreeze) best.Freeze();
-                return new IconPreviewItem(best, label);
-            }
+            var frame = decoder.Frames.FirstOrDefault(f => f.PixelWidth == 64)
+                ?? decoder.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault();
+            if (frame is null) return null;
+
+            var bgra = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+            if (bgra.CanFreeze) bgra.Freeze();
+
+            int w = bgra.PixelWidth;
+            int h = bgra.PixelHeight;
+            int stride = w * 4;
+            var pixels = new byte[stride * h];
+            bgra.CopyPixels(pixels, stride, 0);
+            return new CachedIconSource(fullPath, label, w, h, stride, pixels, bgra);
         }
         catch
         {
-            // Non-fatal preview skip.
+            return null;
         }
-        return null;
+    }
+
+    private void SelectIconTintPreset(string? hex)
+    {
+        IconTintHex = string.IsNullOrWhiteSpace(hex) ? "Default" : hex;
+    }
+
+    private void RefreshTintedIconPreviews()
+    {
+        if (_previewIconSources.Count == 0 && _allIconSources.Count == 0)
+        {
+            return;
+        }
+
+        bool hasTint = IconTintEngine.TryParseTintHex(IconTintHex, out var hue, out var sat, out _, out _, out _);
+
+        void ApplyToCollection(List<CachedIconSource> sources, ObservableCollection<IconPreviewItem> targets)
+        {
+            int count = Math.Min(sources.Count, targets.Count);
+            for (int i = 0; i < count; i++)
+            {
+                var src = sources[i];
+                if (!hasTint)
+                {
+                    targets[i].Image = src.OriginalBitmap;
+                    continue;
+                }
+
+                var dst = new byte[src.OriginalBgra.Length];
+                IconTintEngine.TintBgra32Buffer(src.OriginalBgra, dst, hue, sat);
+                var bmp = BitmapSource.Create(src.Width, src.Height, 96, 96, PixelFormats.Bgra32, null, dst, src.Stride);
+                if (bmp.CanFreeze) bmp.Freeze();
+                targets[i].Image = bmp;
+            }
+        }
+
+        ApplyToCollection(_previewIconSources, ProjectZeroIconPreviews);
+        ApplyToCollection(_allIconSources, AllProjectZeroIcons);
+    }
+
+    private string DetectDefaultCustomWallpaperFolder()
+    {
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(userProfile)) return string.Empty;
+
+        string[] candidates =
+        [
+            Path.Combine(userProfile, "Downloads", "wallpapers", "shell-wallpapers", "images"),
+            Path.Combine(userProfile, "Downloads", "wallpapers", "shell-wallpapers"),
+            Path.Combine(userProfile, "Downloads", "shell-wallpapers", "images")
+        ];
+
+        return candidates.FirstOrDefault(Directory.Exists) ?? string.Empty;
+    }
+
+    private void OpenWallpaperGallery()
+    {
+        if (_allWallpaperItems.Count == 0)
+        {
+            LoadWallpaperGalleryItems();
+        }
+        IsWallpaperGalleryOpen = true;
+    }
+
+    private void BrowseWallpaperFolder()
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = "Choose a local wallpaper folder (e.g. cloned shell-wallpapers/images)",
+            InitialDirectory = HasCustomWallpaperFolder
+                ? _customWallpaperFolderPath
+                : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+        };
+        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
+        {
+            var chosen = dlg.FolderName;
+            var subImages = Path.Combine(chosen, "images");
+            if (Directory.Exists(subImages) && WallpaperAssetResolver.EnumerateImages(subImages).Count > 0)
+            {
+                chosen = subImages;
+            }
+            _customWallpaperFolderPath = chosen;
+            OnPropertyChanged(nameof(CustomWallpaperFolderPath));
+            OnPropertyChanged(nameof(HasCustomWallpaperFolder));
+            OnPropertyChanged(nameof(CustomWallpaperFolderName));
+            LoadWallpaperGalleryItems();
+            WallpaperSourceFilter = "Folder";
+        }
+    }
+
+    private void LoadWallpaperGalleryItems()
+    {
+        _wallpaperThumbLoadVersion++;
+        int version = _wallpaperThumbLoadVersion;
+        _allWallpaperItems.Clear();
+
+        var builtInDir = Path.Combine(_paths.AppRoot, "wallpapers");
+        var w1 = WallpaperAssetResolver.Resolve(builtInDir, WallpaperChoice.Wallpaper1);
+        var w2 = WallpaperAssetResolver.Resolve(builtInDir, WallpaperChoice.Wallpaper2);
+        if (!string.IsNullOrWhiteSpace(w1))
+        {
+            _allWallpaperItems.Add(new WallpaperGalleryItem(
+                w1,
+                WallpaperAssetResolver.FormatDisplayName(w1),
+                "Project Zero 4K",
+                WallpaperChoice.Wallpaper1,
+                WallpaperChoice == WallpaperChoice.Wallpaper1));
+        }
+        if (!string.IsNullOrWhiteSpace(w2))
+        {
+            _allWallpaperItems.Add(new WallpaperGalleryItem(
+                w2,
+                WallpaperAssetResolver.FormatDisplayName(w2),
+                "Project Zero 4K",
+                WallpaperChoice.Wallpaper2,
+                WallpaperChoice == WallpaperChoice.Wallpaper2));
+        }
+
+        if (HasCustomWallpaperFolder)
+        {
+            var label = CustomWallpaperFolderName;
+            foreach (var img in WallpaperAssetResolver.EnumerateImages(_customWallpaperFolderPath))
+            {
+                if (Path.GetFileName(img).Equals("preview.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                _allWallpaperItems.Add(new WallpaperGalleryItem(
+                    img,
+                    WallpaperAssetResolver.FormatDisplayName(img),
+                    label,
+                    null,
+                    WallpaperChoice == WallpaperChoice.Custom &&
+                    string.Equals(CustomWallpaperPath, img, StringComparison.OrdinalIgnoreCase)));
+            }
+        }
+
+        RefreshFilteredWallpapers();
+
+        var snapshot = _allWallpaperItems.ToList();
+        _ = Task.Run(() =>
+        {
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher is null) return;
+
+            foreach (var item in snapshot)
+            {
+                if (_wallpaperThumbLoadVersion != version) break;
+                try
+                {
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.DecodePixelWidth = 280;
+                    bmp.UriSource = new Uri(item.FilePath, UriKind.Absolute);
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    dispatcher.InvokeAsync(() =>
+                    {
+                        if (_wallpaperThumbLoadVersion == version)
+                        {
+                            item.Thumbnail = bmp;
+                        }
+                    }, System.Windows.Threading.DispatcherPriority.Background);
+                }
+                catch
+                {
+                    // Skip unreadable image thumbnails gracefully.
+                }
+            }
+        });
+    }
+
+    private void RefreshFilteredWallpapers()
+    {
+        var q = WallpaperSearch.Trim();
+        FilteredWallpapers.Clear();
+        foreach (var item in _allWallpaperItems)
+        {
+            bool sourceOk = WallpaperSourceFilter switch
+            {
+                "Built-in" => item.BuiltInChoice is not null,
+                "Folder" => item.BuiltInChoice is null,
+                _ => true
+            };
+            if (!sourceOk) continue;
+
+            if (!string.IsNullOrEmpty(q) &&
+                !item.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !item.SourceLabel.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            FilteredWallpapers.Add(item);
+        }
+    }
+
+    private void UpdateWallpaperSelectionFlags()
+    {
+        foreach (var item in _allWallpaperItems)
+        {
+            item.IsSelected = item.BuiltInChoice is { } bc
+                ? WallpaperChoice == bc
+                : WallpaperChoice == WallpaperChoice.Custom &&
+                  string.Equals(CustomWallpaperPath, item.FilePath, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private void SelectWallpaperGalleryItem(WallpaperGalleryItem? item)
+    {
+        if (item is null) return;
+
+        if (item.BuiltInChoice is { } builtIn)
+        {
+            WallpaperChoice = builtIn;
+        }
+        else
+        {
+            CustomWallpaperPath = item.FilePath;
+            WallpaperChoice = WallpaperChoice.Custom;
+        }
+
+        UpdateWallpaperSelectionFlags();
+        IsWallpaperGalleryOpen = false;
     }
 
     private static bool IsPrivacyItem(ModificationItemViewModel vm) =>
@@ -1948,6 +2427,7 @@ public sealed class MainViewModel : ObservableObject
         ClearIsoCommand.RaiseCanExecuteChanged();
         BrowseWorkDirCommand.RaiseCanExecuteChanged();
         BrowseCustomWallpaperCommand.RaiseCanExecuteChanged();
+        BrowseWallpaperFolderCommand.RaiseCanExecuteChanged();
         ApplySafeDefaultsCommand.RaiseCanExecuteChanged();
         ApplyBalancedPrivacyCommand.RaiseCanExecuteChanged();
         ApplyGamingCleanCommand.RaiseCanExecuteChanged();

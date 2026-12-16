@@ -132,7 +132,8 @@ public sealed class FeatureEndToEndTests : IDisposable
             UseClassicContextMenu: true,
             IconPack: SystemIconPackChoice.ProjectZeroMinimal,
             ShowHiddenFiles: true,
-            EnableTaskbarEndTask: true);
+            EnableTaskbarEndTask: true,
+            IconTintHex: "#8B5CF6");
 
         var cfg = exporter.CreateConfig(iso, ed, evaluated, OutputPathMode.PortableOutputFolder, _tempDir, "2026-12", fullStyle);
         var jsonPath = await exporter.ExportConfigJsonAsync(cfg, _tempDir, iso.IsoPath);
@@ -145,6 +146,7 @@ public sealed class FeatureEndToEndTests : IDisposable
         Assert.True(reloaded.StyleAndOobe.UseClassicContextMenu);
         Assert.True(reloaded.StyleAndOobe.UseCompactExplorerView);
         Assert.Equal(SystemIconPackChoice.ProjectZeroMinimal, reloaded.StyleAndOobe.IconPack);
+        Assert.Equal("#8B5CF6", reloaded.StyleAndOobe.IconTintHex);
         Assert.Equal("GamerZero", reloaded.StyleAndOobe.LocalAccountUsername);
         Assert.True(reloaded.Decisions.Single(d => d.ModificationId == "cat-b-gaming-disable-gamedvr").Approved);
         Assert.False(reloaded.Decisions.Single(d => d.ModificationId == "cat-c-defender-sechealth").Approved);

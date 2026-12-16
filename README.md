@@ -102,7 +102,7 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 | Protected essentials | Microsoft Defender, Windows Update, Microsoft Store, Windows Security, WinRE recovery, networking, audio, USB, DirectX, .NET and VC++ runtimes | Locked on. Zero Builder cannot disable or remove them. |
 | Consumer apps | Promotional and optional inbox apps such as Clipchamp, News, Solitaire, consumer Teams, Outlook web app, Copilot, and OneDrive | Removed only when checked or selected by a preset. Each lists what it does and how to get it back. |
 | Privacy and background options | Required diagnostic level, Advertising ID, Edge background and startup boost off, Game DVR capture, Consumer Features, Widgets, and Chat | Optional policies and Edge defaults. Everything remains reversible in Windows or with the restore script. |
-| Appearance and setup defaults | Dark mode, 4K wallpapers, 45-icon Titanium-Slate pack, Clipboard History, daily Storage Sense, single-edition ISO trimming, and `LabConfig` hardware bypass | Applied on first sign-in without touching your original ISO. |
+| Appearance and setup defaults | Dark mode, 4K wallpapers and local wallpaper gallery, 45-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, single-edition ISO trimming, and `LabConfig` hardware bypass | Applied on first sign-in without touching your original ISO. |
 
 ---
 

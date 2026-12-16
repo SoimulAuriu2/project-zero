@@ -277,11 +277,7 @@ public sealed class OfflineRegistryServicer
                 Directory.Exists(customIconsPackDirectory))
             {
                 var iconsDest = Path.Combine(mountDir, "Windows", "Web", "ProjectZero", "Icons");
-                Directory.CreateDirectory(iconsDest);
-                foreach (var ico in Directory.GetFiles(customIconsPackDirectory, "*.ico"))
-                {
-                    File.Copy(ico, Path.Combine(iconsDest, Path.GetFileName(ico)), overwrite: true);
-                }
+                IconPackTintService.StageIconPack(customIconsPackDirectory, iconsDest, style.IconTintHex);
 
                 const string winIconsRoot = @"C:\Windows\Web\ProjectZero\Icons";
                 var clsidRoot = $@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID";
