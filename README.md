@@ -42,7 +42,7 @@ You do not need any coding tools or scripts to build your own ISO.
 2. Download an official Microsoft Windows 11 x64 ISO from Microsoft's website if you do not already have one.
 3. Right-click `ZeroBuilder.exe` and choose "Run as administrator" (Windows requires administrator permissions to inspect WIM images and mount ISOs).
 4. Pick your Windows 11 ISO. Once Zero Builder loads its editions and components, choose Windows 11 Pro (or another edition).
-5. Pick a preset or toggle individual apps, privacy rules, wallpapers, taskbar layout, and the 45-icon Titanium-Slate pack.
+5. Pick a preset or toggle individual apps, privacy rules, wallpapers, taskbar layout, and the 46-icon Titanium-Slate pack.
 6. Open the Review and build tab. Choose whether to enable CompactOS compression, disable Reserved Storage, keep only your selected edition in the ISO, or bypass Windows 11 hardware checks (for virtual machines or older hardware without TPM 2.0 or Secure Boot).
 7. Click Build custom ISO. When it finishes, write the new ISO file to a USB drive with Rufus (or mount it in VirtualBox or Hyper-V) and boot from it to install Windows.
 
@@ -88,7 +88,7 @@ You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of fr
 <p align="center">
   <img src="docs/screenshots/icons-titanium-slate.png" alt="45 Custom Titanium-Slate System Icons" width="820" />
   <br />
-  <sub>The 45 Titanium-Slate icons covering taskbar File Explorer, Home, Gallery, UAC and Shortcut overlays, Printer, hardware dial Control Panel, drives, and common file types at 16, 24, 32, 48, 64, 128, and 256 px.</sub>
+  <sub>The 46 Titanium-Slate icons covering taskbar File Explorer, Microsoft Edge shortcuts, Home, Gallery, UAC and Shortcut overlays, Printer, hardware dial Control Panel, drives, and common file types at 16, 24, 32, 48, 64, 128, and 256 px.</sub>
 </p>
 
 ---
@@ -102,7 +102,7 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 | Protected essentials | Microsoft Defender, Windows Update, Microsoft Store, Windows Security, WinRE recovery, networking, audio, USB, DirectX, .NET and VC++ runtimes | Locked on. Zero Builder cannot disable or remove them. |
 | Consumer apps | Promotional and optional inbox apps such as Clipchamp, News, Solitaire, consumer Teams, Outlook web app, Copilot, and OneDrive | Removed only when checked or selected by a preset. Each lists what it does and how to get it back. |
 | Privacy and background options | Required diagnostic level, Advertising ID, Edge background and startup boost off, Game DVR capture, Consumer Features, Widgets, and Chat | Optional policies and Edge defaults. Everything remains reversible in Windows or with the restore script. |
-| Appearance and setup defaults | Dark mode, bundled 4K wallpapers plus an opt-in online wallpaper browser, 45-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, CompactOS and Reserved Storage toggles, single-edition ISO trimming, and `LabConfig` hardware bypass | Applied during install or on first sign-in without touching your original ISO. |
+| Appearance and setup defaults | Dark mode, bundled 4K wallpapers plus an opt-in online wallpaper browser, 46-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, CompactOS and Reserved Storage toggles, single-edition ISO trimming, and `LabConfig` hardware bypass | Applied during install or on first sign-in without touching your original ISO. |
 
 ---
 
@@ -118,7 +118,7 @@ Your personal files, installed apps, Windows Defender, Windows Update, and Micro
 # Run in an Administrator PowerShell window to restore stock icons and policies:
 & "C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1"
 
-# Or revert only the 45 Titanium-Slate icons back to standard Windows 11 icons:
+# Or revert only the 46 Titanium-Slate icons back to standard Windows 11 icons:
 & "C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1" -IconsOnly
 ```
 
@@ -167,7 +167,7 @@ Project Zero/
 ├── .github/workflows/   # Public CI build, test & tagged ZIP release workflow
 ├── Assets/Setup/        # Compiled WinPE + Setup executables and 3D artwork
 ├── catalog/             # Declarative release metadata & modification definitions (JSON)
-├── CustomIcons/pack/    # 45 Titanium-Slate system icons (.ico) across Shell, Explorer, Overlays & File Types
+├── CustomIcons/pack/    # 46 Titanium-Slate system icons (.ico) across Shell, Explorer, Edge shortcuts, Overlays & File Types
 ├── docs/screenshots/    # Verified application and installer screenshots
 ├── src/
 │   ├── ZeroBuilder.Core/            # Domain models, rules, presets

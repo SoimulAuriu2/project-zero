@@ -220,7 +220,6 @@ public sealed class MainViewModel : ObservableObject
 
         RebuildEvaluatedModifications(null);
         RefreshFilteredLogs();
-        _customWallpaperFolderPath = DetectDefaultCustomWallpaperFolder();
         LoadWallpaperGalleryItems();
         RefreshWallpaperPreview();
         LoadIconPreviews();
@@ -901,7 +900,7 @@ public sealed class MainViewModel : ObservableObject
     }
     public bool HasAllProjectZeroIcons => AllProjectZeroIcons.Count > 0;
     public string IconPackDescriptionText => IsIconPackProjectZero
-        ? "Applies all 45 Project Zero Titanium-Slate icons across Taskbar File Explorer, Desktop, Explorer sidebar, Drives, Overlays, and common file types — zero system DLLs modified."
+        ? "Applies all 46 Project Zero Titanium-Slate icons across Taskbar File Explorer, Edge shortcuts, Desktop, Explorer sidebar, Drives, Overlays, and common file types — zero system DLLs modified."
         : "Keeps standard Windows 11 Fluent system icons untouched.";
 
     public string IconTintHex
@@ -2132,7 +2131,7 @@ public sealed class MainViewModel : ObservableObject
                 ("drive-network.ico", "Net Drive"), ("drive-network-off.ico", "Net Offline"), ("drive-usb.ico", "USB Blade"), ("drive-optical.ico", "Optical Disc"), ("file-generic.ico", "Document"),
                 ("file-text.ico", "Text"), ("file-image.ico", "Image"), ("file-audio.ico", "Audio"), ("file-video.ico", "Video"), ("file-archive.ico", "Archive"),
                 ("file-code.ico", "Code"), ("file-iso.ico", "ISO Image"), ("file-dll.ico", "System DLL"), ("file-msi.ico", "Installer"), ("file-reg.ico", "Registry"),
-                ("file-font.ico", "Font File"), ("file-config.ico", "Config"), ("file-ps1.ico", "PowerShell"), ("file-pdf.ico", "PDF Doc"), ("file-web.ico", "Web / URL")
+                ("file-font.ico", "Font File"), ("file-config.ico", "Config"), ("file-ps1.ico", "PowerShell"), ("file-pdf.ico", "PDF Doc"), ("file-web.ico", "Web / URL"), ("edge.ico", "Edge Browser")
             ];
             foreach (var (file, label) in allFiles)
             {
@@ -2235,21 +2234,6 @@ public sealed class MainViewModel : ObservableObject
             if (bmp.CanFreeze) bmp.Freeze();
             targets[i].Image = bmp;
         }
-    }
-
-    private string DetectDefaultCustomWallpaperFolder()
-    {
-        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (string.IsNullOrWhiteSpace(userProfile)) return string.Empty;
-
-        string[] candidates =
-        [
-            Path.Combine(userProfile, "Downloads", "wallpapers", "shell-wallpapers", "images"),
-            Path.Combine(userProfile, "Downloads", "wallpapers", "shell-wallpapers"),
-            Path.Combine(userProfile, "Downloads", "shell-wallpapers", "images")
-        ];
-
-        return candidates.FirstOrDefault(Directory.Exists) ?? string.Empty;
     }
 
     private void OpenWallpaperGallery()

@@ -822,11 +822,11 @@
                                             <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4" HorizontalAlignment="Left">
                                                 <StackPanel Orientation="Horizontal">
                                                     <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Windows 11 default" IsChecked="{Binding IsIconPackDefault}" />
-                                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Project Zero Titanium-Slate (45 icons)" IsChecked="{Binding IsIconPackProjectZero}" Margin="0" />
+                                                    <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Project Zero Titanium-Slate (46 icons)" IsChecked="{Binding IsIconPackProjectZero}" Margin="0" />
                                                 </StackPanel>
                                             </Border>
                                             <Button Style="{StaticResource GhostButtonStyle}"
-                                                    Content="View all 45 icons"
+                                                    Content="View all 46 icons"
                                                     Command="{Binding OpenIconGalleryCommand}"
                                                     Visibility="{Binding HasAllProjectZeroIcons, Converter={StaticResource BoolToVis}}"
                                                     VerticalAlignment="Center"
@@ -884,7 +884,7 @@
                                                         <ColumnDefinition Width="150" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Grid.Column="0" Text="Spectrum" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                    <Slider Grid.Column="1" Style="{StaticResource SpectrumSliderStyle}" Minimum="0" Maximum="360" Value="{Binding IconTintHue, Mode=TwoWay}" ToolTip="Drag across the full color spectrum to tint all 45 icons live" />
+                                                    <Slider Grid.Column="1" Style="{StaticResource SpectrumSliderStyle}" Minimum="0" Maximum="360" Value="{Binding IconTintHue, Mode=TwoWay}" ToolTip="Drag across the full color spectrum to tint all 46 icons live" />
                                                     <TextBlock Grid.Column="3" Text="Intensity" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
                                                     <Slider Grid.Column="4" Style="{StaticResource IntensitySliderStyle}" Minimum="0" Maximum="100" Value="{Binding IconTintSaturation, Mode=TwoWay}" ToolTip="Adjust tint chroma from neutral graphite (0%) to vivid anodized (100%)" />
                                                 </Grid>
@@ -1101,8 +1101,7 @@
                                                FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
                                     <StackPanel Orientation="Horizontal">
                                         <Button Style="{StaticResource PrimaryButtonStyle}" Content="Build bootable ISO" Command="{Binding BuildIsoCommand}" Margin="0,0,10,0" />
-                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Build WIM only" Command="{Binding RunOptimizationEngineCommand}" Visibility="{Binding IsFullWimMode, Converter={StaticResource BoolToVis}}" Margin="0,0,10,0" />
-                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Test run (changes nothing)" Command="{Binding RunDryRunCommand}" />
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Build WIM only" Command="{Binding RunOptimizationEngineCommand}" Visibility="{Binding IsFullWimMode, Converter={StaticResource BoolToVis}}" />
                                     </StackPanel>
                                     <Border Visibility="{Binding HasLastServicing, Converter={StaticResource BoolToVis}}"
                                             Background="{StaticResource EmeraldTintBrush}" BorderBrush="#1C4234" BorderThickness="1"
@@ -1361,7 +1360,7 @@
                 </Grid>
             </Border>
 
-            <!-- 45-Icon Showcase Modal Overlay -->
+            <!-- 46-Icon Showcase Modal Overlay -->
             <Grid Grid.RowSpan="3"
                   Visibility="{Binding IsIconGalleryOpen, Converter={StaticResource BoolToVis}}"
                   Panel.ZIndex="99">
@@ -1390,7 +1389,7 @@
                             </Grid.RowDefinitions>
                             <Grid Grid.Row="0">
                                 <StackPanel>
-                                    <TextBlock Text="Project Zero Titanium-Slate — Full 45-Icon Pack" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                    <TextBlock Text="Project Zero Titanium-Slate — Full 46-Icon Pack" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
                                     <TextBlock Text="Machined Titanium-Slate &amp; Prism icons applied cleanly via Shell Icons, Known Folders &amp; ProgIDs — zero system DLLs modified."
                                                Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>

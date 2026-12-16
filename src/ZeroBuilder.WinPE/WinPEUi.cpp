@@ -190,7 +190,6 @@ namespace pz::winpe
             std::wstring candidates[] = {
                 exeDir + L"\\" + filename,
                 exeDir + L"\\..\\..\\..\\Assets\\Setup\\" + filename,
-                L"D:\\Project Zero\\Assets\\Setup\\" + filename,
                 L"X:\\Windows\\System32\\ProjectZero\\" + filename
             };
             for (const auto& p : candidates)

@@ -67,7 +67,7 @@ public sealed class IconTintAndWallpaperTests : IDisposable
         var tintedDest = Path.Combine(_tempDir, "violet");
         Directory.CreateDirectory(subsetSrc);
 
-        string[] sampleIcons = ["folder.ico", "control-panel.ico", "explorer.ico", "shortcut-overlay.ico"];
+        string[] sampleIcons = ["folder.ico", "control-panel.ico", "explorer.ico", "shortcut-overlay.ico", "edge.ico"];
         foreach (var name in sampleIcons)
         {
             File.Copy(Path.Combine(packDir, name), Path.Combine(subsetSrc, name));
@@ -262,5 +262,25 @@ public sealed class IconTintAndWallpaperTests : IDisposable
         Assert.NotNull(back);
         Assert.False(back!.EnableCompactOs);
         Assert.False(back.DisableReservedStorage);
+    }
+
+    [Fact]
+    public void SourceTree_ContainsZeroHardcodedDeveloperMachinePathsOrLocalWallpaperAutoScan()
+    {
+        var srcRoot = Path.Combine(new PortablePathResolver().AppRoot, "src");
+        string[] exts = [".cs", ".xaml", ".cpp", ".h"];
+        foreach (var file in Directory.EnumerateFiles(srcRoot, "*.*", SearchOption.AllDirectories))
+        {
+            if (file.Contains(@"\obj\", StringComparison.OrdinalIgnoreCase) ||
+                file.Contains(@"\bin\", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (!exts.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)) continue;
+            var text = File.ReadAllText(file);
+            Assert.DoesNotContain(@"D:\Project Zero", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(@"C:\Users\carol", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("DetectDefaultCustomWallpaperFolder", text, StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

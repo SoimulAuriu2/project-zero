@@ -295,7 +295,10 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         var finishIdx = src.IndexOf("public static void RunFinishFirstLogon()", StringComparison.Ordinal);
         Assert.True(finishIdx > 0);
         var finishMethod = src.Substring(finishIdx);
-        Assert.Contains("explorer.ico", finishMethod);
+        Assert.Contains("ApplyShortcutIcons", finishMethod);
+        Assert.Contains("explorer.ico", src);
+        Assert.Contains("edge.ico", src);
+        Assert.Contains("Microsoft Edge.lnk", src);
         Assert.Contains("SHChangeNotify", finishMethod);
         Assert.Contains("SendMessageTimeout", finishMethod);
         Assert.Contains("ie4uinit.exe", finishMethod);
@@ -327,6 +330,7 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("MSEdgePDF", restore);
         Assert.Contains("InternetShortcut", restore);
         Assert.Contains("File Explorer.lnk", restore);
+        Assert.Contains("Microsoft Edge.lnk", restore);
         Assert.Contains("{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", restore);
         Assert.Contains("{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}", restore);
         Assert.Contains("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", restore);

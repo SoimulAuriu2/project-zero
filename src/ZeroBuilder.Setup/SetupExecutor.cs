@@ -388,6 +388,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", ir);
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\ms-settings\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
                     ApplyCarbonFolderIniForCurrentUser(ir);
+                    ApplyShortcutIcons(ir);
                 }
 
                 // Also stamp Default\NTUSER.DAT so any newly created real user profile inherits everything cleanly
@@ -456,11 +457,6 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine("  [GC]::Collect(); [GC]::WaitForPendingFinalizers()");
                 sb.AppendLine("  for ($i=0; $i -lt 3; $i++) { & C:\\Windows\\System32\\reg.exe unload $defKey 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep -Milliseconds 250 }");
                 sb.AppendLine("} }");
-                if (plan.ApplyCustomStyle && plan.ApplyCarbonIcons)
-                {
-                    sb.AppendLine("$expIco = 'C:\\Windows\\Web\\ProjectZero\\Icons\\explorer.ico'");
-                    sb.AppendLine("if (Test-Path $expIco) { try { $wsh = New-Object -ComObject WScript.Shell; foreach ($lnk in @((Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk'), (Join-Path $env:APPDATA 'Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\File Explorer.lnk'))) { if (Test-Path $lnk) { $sc = $wsh.CreateShortcut($lnk); $sc.IconLocation = \"$expIco,0\"; $sc.Save() } } } catch {} }");
-                }
                 RunPowerShellFile(sb.ToString(), log, 20000);
             }
             catch (Exception ex)
@@ -739,7 +735,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", ir);
                         Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\ms-settings\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
                         ApplyCarbonFolderIniForCurrentUser(ir);
-                        UpdateFileExplorerShortcutIcons($@"{ir}\explorer.ico");
+                        ApplyShortcutIcons(ir);
                     }
                 }
 
@@ -797,9 +793,9 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             }
         }
 
-        private static void UpdateFileExplorerShortcutIcons(string explorerIcoPath)
+        private static void ApplyShortcutIcons(string ir)
         {
-            if (!File.Exists(explorerIcoPath)) return;
+            if (string.IsNullOrWhiteSpace(ir)) return;
             try
             {
                 var shellType = Type.GetTypeFromProgID("WScript.Shell");
@@ -808,20 +804,44 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 if (wsh == null) return;
 
                 string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                string[] shortcuts =
+                string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                string publicDesktop = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+                string commonPrograms = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms);
+                string userPrograms = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+
+                var mappings = new (string IcoPath, string[] LnkPaths)[]
                 {
-                    Path.Combine(appData, @"Microsoft\Windows\Start Menu\Programs\File Explorer.lnk"),
-                    Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\File Explorer.lnk")
+                    (Path.Combine(ir, "explorer.ico"), new[]
+                    {
+                        Path.Combine(appData, @"Microsoft\Windows\Start Menu\Programs\File Explorer.lnk"),
+                        Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\File Explorer.lnk")
+                    }),
+                    (Path.Combine(ir, "edge.ico"), new[]
+                    {
+                        Path.Combine(publicDesktop, "Microsoft Edge.lnk"),
+                        Path.Combine(userDesktop, "Microsoft Edge.lnk"),
+                        Path.Combine(commonPrograms, "Microsoft Edge.lnk"),
+                        Path.Combine(userPrograms, "Microsoft Edge.lnk"),
+                        Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Microsoft Edge.lnk")
+                    })
                 };
 
-                foreach (var lnk in shortcuts)
+                foreach (var m in mappings)
                 {
-                    if (!File.Exists(lnk)) continue;
-                    object? sc = shellType.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, wsh, new object[] { lnk });
-                    if (sc == null) continue;
-                    var scType = sc.GetType();
-                    scType.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { $"{explorerIcoPath},0" });
-                    scType.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
+                    if (!File.Exists(m.IcoPath)) continue;
+                    foreach (var lnk in m.LnkPaths)
+                    {
+                        if (string.IsNullOrWhiteSpace(lnk) || !File.Exists(lnk)) continue;
+                        try
+                        {
+                            object? sc = shellType.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, wsh, new object[] { lnk });
+                            if (sc == null) continue;
+                            var scType = sc.GetType();
+                            scType.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { $"{m.IcoPath},0" });
+                            scType.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
+                        }
+                        catch { }
+                    }
                 }
             }
             catch { }
