@@ -13,7 +13,7 @@ A desktop app that builds a cleaner, bootable Windows 11 ISO from official Micro
   <img src="https://img.shields.io/badge/Stack-.NET_10_%C2%B7_C%2B%2B20-5B46D9?style=flat-square&labelColor=111116" alt=".NET 10 and C++20" />
   <img src="https://img.shields.io/badge/Protected-Defender_%C2%B7_Update_%C2%B7_Store-1F6F50?style=flat-square&labelColor=111116" alt="Defender, Update, Store Protected" />
   <img src="https://img.shields.io/badge/License-GPL--3.0-2B2B36?style=flat-square&labelColor=111116" alt="GPL-3.0 License" />
-  <a href="https://github.com/sponsors/SoimulAuriu2"><img src="https://img.shields.io/badge/Sponsor-GitHub_Sponsors-4C3889?style=flat-square&labelColor=111116" alt="Sponsor on GitHub" /></a>
+  <a href="https://ko-fi.com/soimulauriu"><img src="https://img.shields.io/badge/Support-Ko--fi-4C3889?style=flat-square&labelColor=111116" alt="Support on Ko-fi" /></a>
 </p>
 
 <p>
@@ -196,5 +196,5 @@ Project Zero/
 ---
 
 <div align="center">
-  <sub>Made by <strong>SoimulAuriu</strong> &middot; <a href="https://github.com/SoimulAuriu2/project-zero">github.com/SoimulAuriu2/project-zero</a> &middot; <a href="https://github.com/sponsors/SoimulAuriu2">Support on GitHub Sponsors</a> &middot; Released under <a href="LICENSE">GPL-3.0</a></sub>
+  <sub>Made by <strong>SoimulAuriu</strong> &middot; <a href="https://github.com/SoimulAuriu2/project-zero">github.com/SoimulAuriu2/project-zero</a> &middot; <a href="https://ko-fi.com/soimulauriu">Support on Ko-fi</a> &middot; Released under <a href="LICENSE">GPL-3.0</a></sub>
 </div>
