@@ -205,21 +205,56 @@ namespace ZeroBuilder.Setup
             }).ConfigureAwait(false);
         }
 
-        private static void ApplyRegionKeyboardTimeZone(RegionOption region, KeyboardOption keyboard, Action<string> log)
+        private const string LocaleChoicePath = @"C:\Windows\Setup\ProjectZero\locale-choice.txt";
+
+        private static string BuildInternationalSettingsPowerShell(
+            int geoId,
+            string culture,
+            string languageTag,
+            string inputTip,
+            bool copyToSystem)
         {
-            RunProcess("tzutil.exe", $"/s \"{region.TimeZoneId}\"", log, 15000);
             var ps = new StringBuilder();
-            ps.AppendLine($"Set-WinHomeLocation -GeoId {region.GeoId} -ErrorAction SilentlyContinue");
-            ps.AppendLine($"Set-Culture '{EscapePs(region.Culture)}' -ErrorAction SilentlyContinue");
+            ps.AppendLine($"Set-WinHomeLocation -GeoId {geoId} -ErrorAction SilentlyContinue");
+            ps.AppendLine($"Set-Culture '{EscapePs(culture)}' -ErrorAction SilentlyContinue");
             ps.AppendLine("Set-WinUILanguageOverride -Language en-US -ErrorAction SilentlyContinue");
-            ps.AppendLine($"$list = New-WinUserLanguageList '{EscapePs(keyboard.LanguageTag)}'");
-            ps.AppendLine($"$list[0].InputMethodTips.Clear(); $list[0].InputMethodTips.Add('{EscapePs(keyboard.InputTip)}')");
-            if (!string.Equals(keyboard.LanguageTag, "en-US", StringComparison.OrdinalIgnoreCase))
+            ps.AppendLine($"$list = New-WinUserLanguageList '{EscapePs(languageTag)}'");
+            ps.AppendLine($"$list[0].InputMethodTips.Clear(); $list[0].InputMethodTips.Add('{EscapePs(inputTip)}')");
+            if (!string.Equals(languageTag, "en-US", StringComparison.OrdinalIgnoreCase))
             {
                 ps.AppendLine("$en = New-WinUserLanguageList 'en-US'; $list.Add($en[0])");
             }
             ps.AppendLine("Set-WinUserLanguageList $list -Force -ErrorAction SilentlyContinue");
-            RunPowerShellFile(ps.ToString(), log, 25000);
+            if (copyToSystem)
+            {
+                ps.AppendLine("Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true -ErrorAction SilentlyContinue");
+            }
+            return ps.ToString();
+        }
+
+        private static void ApplyRegionKeyboardTimeZone(RegionOption region, KeyboardOption keyboard, Action<string> log)
+        {
+            RunProcess("tzutil.exe", $"/s \"{region.TimeZoneId}\"", log, 15000);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(LocaleChoicePath)!);
+                File.WriteAllText(
+                    LocaleChoicePath,
+                    $"{region.GeoId}|{region.Culture}|{keyboard.LanguageTag}|{keyboard.InputTip}",
+                    Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                log("Locale persist warn: " + ex.Message);
+            }
+
+            string script = BuildInternationalSettingsPowerShell(
+                region.GeoId,
+                region.Culture,
+                keyboard.LanguageTag,
+                keyboard.InputTip,
+                copyToSystem: true);
+            RunPowerShellFile(script, log, 25000);
         }
 
         private static void ApplyRemainingAppxAndFeatures(SetupPlan plan, Action<string> log)
@@ -714,6 +749,21 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32", "", "", RegistryValueKind.String);
                     try { if (File.Exists(classicFlag)) File.Delete(classicFlag); } catch { }
                 }
+
+                try
+                {
+                    if (File.Exists(LocaleChoicePath))
+                    {
+                        var parts = File.ReadAllText(LocaleChoicePath, Encoding.UTF8).Trim().Split('|');
+                        if (parts.Length == 4 && int.TryParse(parts[0], out int geoId))
+                        {
+                            string ps = BuildInternationalSettingsPowerShell(geoId, parts[1], parts[2], parts[3], copyToSystem: false);
+                            RunPowerShellFile(ps, Log, 20000);
+                        }
+                        File.Delete(LocaleChoicePath);
+                    }
+                }
+                catch { }
 
                 try
                 {

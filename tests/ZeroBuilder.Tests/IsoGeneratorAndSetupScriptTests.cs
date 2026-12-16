@@ -299,6 +299,10 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("SHChangeNotify", finishMethod);
         Assert.Contains("SendMessageTimeout", finishMethod);
         Assert.Contains("ie4uinit.exe", finishMethod);
+        Assert.Contains("LocaleChoicePath", finishMethod);
+
+        Assert.Contains("Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true", src);
+        Assert.Contains("locale-choice.txt", src);
 
         Assert.Contains("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", src);
         Assert.Contains("{374DE290-123F-4565-9164-39C4925E467B}", src);
