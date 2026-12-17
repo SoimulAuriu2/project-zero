@@ -56,6 +56,7 @@ namespace pz::winpe
             HINSTANCE Instance = nullptr;
             HWND Hwnd = nullptr;
             bool PreviewMode = false;
+            float OsDpiScale = 1.0f;
             float DpiScale = 1.0f;
 
             ScreenStep Step = ScreenStep::Edition;
@@ -212,9 +213,36 @@ namespace pz::winpe
             return nullptr;
         }
 
-        void InitTypography(AppState& st)
+        float ComputeAdaptiveScale(int winW, int winH, bool previewMode, float osDpiScale)
+        {
+            if (winW <= 0 || winH <= 0) return std::max(0.65f, osDpiScale);
+            float fit = previewMode
+                ? std::min((winW * 0.86f) / 960.0f, (winH * 0.86f) / 620.0f)
+                : std::min((winW * 0.78f) / 960.0f, (winH * 0.78f) / 620.0f);
+            float maxScale = previewMode ? std::max(1.0f, osDpiScale) : 2.50f;
+            return std::clamp(fit, 0.65f, maxScale);
+        }
+
+        void RebuildFontsForScale(AppState& st)
         {
             float s = st.DpiScale;
+            INT semiStyle = st.SemiFamily->IsStyleAvailable(Gdiplus::FontStyleRegular) ? Gdiplus::FontStyleRegular : Gdiplus::FontStyleBold;
+            INT regStyle = Gdiplus::FontStyleRegular;
+
+            st.FontBrand        = std::make_unique<Gdiplus::Font>(st.SemiFamily, 13.0f * s, semiStyle, Gdiplus::UnitPixel);
+            st.FontHeading      = std::make_unique<Gdiplus::Font>(st.SemiFamily, 25.0f * s, semiStyle, Gdiplus::UnitPixel);
+            st.FontBody         = std::make_unique<Gdiplus::Font>(st.RegFamily,  13.5f * s, regStyle,  Gdiplus::UnitPixel);
+            st.FontLabel        = std::make_unique<Gdiplus::Font>(st.SemiFamily, 12.5f * s, semiStyle, Gdiplus::UnitPixel);
+            st.FontRowTitle     = std::make_unique<Gdiplus::Font>(st.SemiFamily, 13.0f * s, semiStyle, Gdiplus::UnitPixel);
+            st.FontRowTitleIdle = std::make_unique<Gdiplus::Font>(st.RegFamily,  13.0f * s, regStyle,  Gdiplus::UnitPixel);
+            st.FontRowSub       = std::make_unique<Gdiplus::Font>(st.RegFamily,  12.0f * s, regStyle,  Gdiplus::UnitPixel);
+            st.FontBtnPrimary   = std::make_unique<Gdiplus::Font>(st.SemiFamily, 13.0f * s, semiStyle, Gdiplus::UnitPixel);
+            st.FontBtnSecondary = std::make_unique<Gdiplus::Font>(st.RegFamily,  12.5f * s, regStyle,  Gdiplus::UnitPixel);
+            st.FontSmallLink    = std::make_unique<Gdiplus::Font>(st.RegFamily,  12.5f * s, regStyle,  Gdiplus::UnitPixel);
+        }
+
+        void InitTypography(AppState& st)
+        {
             st.FontCollection = std::make_unique<Gdiplus::PrivateFontCollection>();
             std::wstring exeDir = GetExeDir();
             wchar_t winDir[MAX_PATH]{};
@@ -272,19 +300,43 @@ namespace pz::winpe
                     : (delete sysSemi, st.RegFamily->Clone());
             }
 
-            INT semiStyle = st.SemiFamily->IsStyleAvailable(Gdiplus::FontStyleRegular) ? Gdiplus::FontStyleRegular : Gdiplus::FontStyleBold;
-            INT regStyle = Gdiplus::FontStyleRegular;
+            RebuildFontsForScale(st);
+        }
 
-            st.FontBrand        = std::make_unique<Gdiplus::Font>(st.SemiFamily, 13.0f * s, semiStyle, Gdiplus::UnitPixel);
-            st.FontHeading      = std::make_unique<Gdiplus::Font>(st.SemiFamily, 25.0f * s, semiStyle, Gdiplus::UnitPixel);
-            st.FontBody         = std::make_unique<Gdiplus::Font>(st.RegFamily,  13.5f * s, regStyle,  Gdiplus::UnitPixel);
-            st.FontLabel        = std::make_unique<Gdiplus::Font>(st.SemiFamily, 12.5f * s, semiStyle, Gdiplus::UnitPixel);
-            st.FontRowTitle     = std::make_unique<Gdiplus::Font>(st.SemiFamily, 13.0f * s, semiStyle, Gdiplus::UnitPixel);
-            st.FontRowTitleIdle = std::make_unique<Gdiplus::Font>(st.RegFamily,  13.0f * s, regStyle,  Gdiplus::UnitPixel);
-            st.FontRowSub       = std::make_unique<Gdiplus::Font>(st.RegFamily,  12.0f * s, regStyle,  Gdiplus::UnitPixel);
-            st.FontBtnPrimary   = std::make_unique<Gdiplus::Font>(st.SemiFamily, 13.0f * s, semiStyle, Gdiplus::UnitPixel);
-            st.FontBtnSecondary = std::make_unique<Gdiplus::Font>(st.RegFamily,  12.5f * s, regStyle,  Gdiplus::UnitPixel);
-            st.FontSmallLink    = std::make_unique<Gdiplus::Font>(st.RegFamily,  12.5f * s, regStyle,  Gdiplus::UnitPixel);
+        void RebuildScaledResources(AppState& st, float newScale)
+        {
+            if (st.FontHeading && std::fabs(newScale - st.DpiScale) <= 0.01f) return;
+            st.DpiScale = newScale;
+            if (!st.RegFamily || !st.SemiFamily)
+            {
+                InitTypography(st);
+            }
+            else
+            {
+                RebuildFontsForScale(st);
+            }
+
+            int artPx = std::max(140, static_cast<int>(std::round(276.0f * st.DpiScale)));
+            st.ArtGlobeScaled = LoadAndPrescaleArt(L"art-globe.png", artPx);
+            st.ArtDriveScaled = LoadAndPrescaleArt(L"art-drive.png", artPx);
+            st.ArtAccountScaled = LoadAndPrescaleArt(L"art-account.png", artPx);
+            st.StaticBgCache.reset();
+            st.CachedBgW = 0;
+            st.CachedBgH = 0;
+            st.BackBuffer.reset();
+            st.BackBufW = 0;
+            st.BackBufH = 0;
+        }
+
+        void SyncFullscreenToDisplay(AppState& st)
+        {
+            if (st.PreviewMode || !st.Hwnd) return;
+            int sw = GetSystemMetrics(SM_CXSCREEN);
+            int sh = GetSystemMetrics(SM_CYSCREEN);
+            if (sw <= 0 || sh <= 0) return;
+            SetWindowPos(st.Hwnd, nullptr, 0, 0, sw, sh, SWP_NOZORDER | SWP_NOACTIVATE);
+            RebuildScaledResources(st, ComputeAdaptiveScale(sw, sh, false, st.OsDpiScale));
+            InvalidateRect(st.Hwnd, nullptr, FALSE);
         }
 
         double EaseOutCubic(double t)
@@ -720,8 +772,8 @@ namespace pz::winpe
                 g.FillRectangle(&bgBrush, 0, 0, winW, winH);
             }
 
-            float cardW = std::min(960.0f * s, winW - 48.0f * s);
-            float cardH = std::min(620.0f * s, winH - 48.0f * s);
+            float cardW = std::min(960.0f * s, winW - 36.0f * s);
+            float cardH = std::min(620.0f * s, winH - 36.0f * s);
             float cardX = (winW - cardW) * 0.5f;
             float cardY = (winH - cardH) * 0.5f;
             float cardR = 16.0f * s;
@@ -807,8 +859,8 @@ namespace pz::winpe
                 st.HitControls.push_back({ L"preview_close", closeRect, true });
             }
 
-            float cardW = std::min(960.0f * s, winW - 48.0f * s);
-            float cardH = std::min(620.0f * s, winH - 48.0f * s);
+            float cardW = std::min(960.0f * s, winW - 36.0f * s);
+            float cardH = std::min(620.0f * s, winH - 36.0f * s);
             float cardX = (winW - cardW) * 0.5f;
             float cardY = (winH - cardH) * 0.5f;
             float leftW = std::round(cardW * 0.42f);
@@ -1566,6 +1618,25 @@ namespace pz::winpe
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
                 return 0;
             }
+            case WM_DISPLAYCHANGE:
+            {
+                if (st) SyncFullscreenToDisplay(*st);
+                return 0;
+            }
+            case WM_SIZE:
+            {
+                if (st)
+                {
+                    int nw = LOWORD(lp);
+                    int nh = HIWORD(lp);
+                    if (nw > 0 && nh > 0)
+                    {
+                        RebuildScaledResources(*st, ComputeAdaptiveScale(nw, nh, st->PreviewMode, st->OsDpiScale));
+                        InvalidateRect(hwnd, nullptr, FALSE);
+                    }
+                }
+                return 0;
+            }
             case WM_ERASEBKGND:
                 return 1;
             case WM_PAINT:
@@ -1818,6 +1889,7 @@ namespace pz::winpe
                     st->Disks = st->AsyncDisks;
                     RebuildDriveRows(*st, st->AsyncSelectFirstPrimaryOnDisk ? st->AsyncTargetDisk : -1);
                 }
+                if (!st->PreviewMode) SyncFullscreenToDisplay(*st);
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
             }
@@ -1845,13 +1917,19 @@ namespace pz::winpe
         HDC screenDc = GetDC(nullptr);
         int dpi = GetDeviceCaps(screenDc, LOGPIXELSX);
         ReleaseDC(nullptr, screenDc);
-        state.DpiScale = std::max(1.0f, dpi / 96.0f);
+        state.OsDpiScale = std::max(1.0f, dpi / 96.0f);
 
-        InitTypography(state);
-        int artPx = static_cast<int>(std::round(276.0f * state.DpiScale));
-        state.ArtGlobeScaled = LoadAndPrescaleArt(L"art-globe.png", artPx);
-        state.ArtDriveScaled = LoadAndPrescaleArt(L"art-drive.png", artPx);
-        state.ArtAccountScaled = LoadAndPrescaleArt(L"art-account.png", artPx);
+        int sw = GetSystemMetrics(SM_CXSCREEN);
+        int sh = GetSystemMetrics(SM_CYSCREEN);
+        int wx = 0, wy = 0, ww = sw, wh = sh;
+        if (state.PreviewMode)
+        {
+            ww = std::min(sw - 60, static_cast<int>(1120 * state.OsDpiScale));
+            wh = std::min(sh - 60, static_cast<int>(700 * state.OsDpiScale));
+            wx = (sw - ww) / 2;
+            wy = (sh - wh) / 2;
+        }
+        RebuildScaledResources(state, ComputeAdaptiveScale(ww, wh, state.PreviewMode, state.OsDpiScale));
 
         if (state.PreviewMode)
         {
@@ -1891,17 +1969,6 @@ namespace pz::winpe
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.lpszClassName = L"ProjectZeroWinPEInstaller";
         RegisterClassExW(&wc);
-
-        int sw = GetSystemMetrics(SM_CXSCREEN);
-        int sh = GetSystemMetrics(SM_CYSCREEN);
-        int wx = 0, wy = 0, ww = sw, wh = sh;
-        if (state.PreviewMode)
-        {
-            ww = std::min(sw - 60, static_cast<int>(1120 * state.DpiScale));
-            wh = std::min(sh - 60, static_cast<int>(700 * state.DpiScale));
-            wx = (sw - ww) / 2;
-            wy = (sh - wh) / 2;
-        }
 
         state.Hwnd = CreateWindowExW(
             WS_EX_APPWINDOW,

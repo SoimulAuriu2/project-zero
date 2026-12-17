@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace ZeroBuilder.Setup
 {
@@ -44,8 +45,12 @@ namespace ZeroBuilder.Setup
             _plan = SetupExecutor.LoadPlanOrDefault();
 
             ConfigureWindowChrome();
+            SizeChanged += (_, _) => UpdateResponsiveCardBounds();
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            Closed += (_, _) => SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             PreloadArtworks();
             PopulateInitialState();
+            UpdateResponsiveCardBounds();
 
             int start = Math.Max(0, Math.Min(5, initialStep));
             NavigateTo(start, direction: 1, animate: false);
@@ -153,6 +158,41 @@ namespace ZeroBuilder.Setup
             {
                 WindowState = WindowState.Maximized;
                 Topmost = true;
+            }
+            UpdateResponsiveCardBounds();
+        }
+
+        private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_previewMode)
+                {
+                    WindowState = WindowState.Maximized;
+                }
+                UpdateResponsiveCardBounds();
+            }));
+        }
+
+        private void UpdateResponsiveCardBounds()
+        {
+            double w = ActualWidth > 0 ? ActualWidth : Width;
+            double h = ActualHeight > 0 ? ActualHeight : Height;
+            if (double.IsNaN(w) || double.IsNaN(h) || w <= 0 || h <= 0) return;
+
+            if (_previewMode)
+            {
+                CardViewbox.Margin = new Thickness(24);
+                CardViewbox.MaxWidth = 964;
+                CardViewbox.MaxHeight = 624;
+            }
+            else
+            {
+                double padX = Math.Max(32, Math.Round(w * 0.09));
+                double padY = Math.Max(28, Math.Round(h * 0.09));
+                CardViewbox.Margin = new Thickness(padX, padY, padX, padY);
+                CardViewbox.MaxWidth = 964 * 1.9;
+                CardViewbox.MaxHeight = 624 * 1.9;
             }
         }
 

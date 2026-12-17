@@ -255,7 +255,7 @@
         </Button>
 
         <!-- Responsive Ceramic White Architectural Window (zero-blur halo, scales cleanly 800x600..4K) -->
-        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Viewbox x:Name="CardViewbox" Stretch="Uniform" StretchDirection="Both" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Border Background="#12241B4B" Padding="2" CornerRadius="18">
         <Border Width="960" Height="620"
                 Background="#FFFFFF"
