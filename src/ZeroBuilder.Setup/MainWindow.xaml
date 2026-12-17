@@ -415,7 +415,52 @@
                                        Visibility="Collapsed" />
                         </StackPanel>
 
-                        <!-- STEP 3: EVERYDAY DEFAULTS -->
+                        <!-- STEP 3: SYSTEM & DRIVER UPDATES -->
+                        <StackPanel x:Name="StepUpdates" Visibility="Collapsed">
+                            <TextBlock Text="System &amp; driver updates" FontSize="26" FontWeight="SemiBold" Foreground="#171422" />
+                            <TextBlock Text="Install Defender definitions, hardware drivers, and Windows updates now so your desktop stays quiet and ready when you sign in." FontSize="13.5" Foreground="#5C5670" Margin="0,6,0,22" TextWrapping="Wrap" LineHeight="20" />
+
+                            <Border Background="#FAF9FD" BorderBrush="#E7E2F3" BorderThickness="1" CornerRadius="10" Padding="20,18">
+                                <StackPanel>
+                                    <TextBlock x:Name="TxtUpdateHeadline" Text="Ready to check for updates" FontSize="14.5" FontWeight="SemiBold" Foreground="#171422" />
+                                    <TextBlock x:Name="TxtUpdateDetail"
+                                               Text="Optional step: fetches latest Defender intelligence, display/chipset drivers, and security updates before first sign-in."
+                                               FontSize="12.5" Foreground="#5C5670" Margin="0,5,0,16" TextWrapping="Wrap" LineHeight="18" />
+
+                                    <Border x:Name="UpdateProgressTrack" Height="8" CornerRadius="4" Background="#ECE8F6" ClipToBounds="True">
+                                        <Border x:Name="UpdateProgressFill" Height="8" CornerRadius="4" HorizontalAlignment="Stretch" Background="#5B46D9" RenderTransformOrigin="0,0.5">
+                                            <Border.RenderTransform>
+                                                <ScaleTransform x:Name="UpdateProgressScale" ScaleX="0.0" ScaleY="1" />
+                                            </Border.RenderTransform>
+                                        </Border>
+                                    </Border>
+
+                                    <Grid Margin="0,14,0,0">
+                                        <Button x:Name="BtnRunUpdates"
+                                                Style="{StaticResource SecondaryActionButton}"
+                                                Content="Install updates now"
+                                                HorizontalAlignment="Left"
+                                                PreviewMouseLeftButtonDown="Button_PressDown"
+                                                PreviewMouseLeftButtonUp="Button_PressUp"
+                                                MouseLeave="Button_PressUp"
+                                                Click="BtnRunUpdates_Click">
+                                            <Button.RenderTransform>
+                                                <ScaleTransform ScaleX="1" ScaleY="1" />
+                                            </Button.RenderTransform>
+                                        </Button>
+                                        <TextBlock x:Name="TxtUpdatePct" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="#5B46D9" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="If you are offline or in a hurry, click Skip for now. Windows Update stays enabled in Settings."
+                                       FontSize="12"
+                                       Foreground="#867FA0"
+                                       TextWrapping="Wrap"
+                                       Margin="2,16,0,0" />
+                        </StackPanel>
+
+                        <!-- STEP 4: EVERYDAY DEFAULTS -->
                         <StackPanel x:Name="StepDefaults" Visibility="Collapsed">
                             <TextBlock Text="Everyday defaults" FontSize="26" FontWeight="SemiBold" Foreground="#171422" />
                             <TextBlock Text="Thoughtful system preferences ready on first sign-in. You can change any of these later in Settings." FontSize="13.5" Foreground="#5C5670" Margin="0,6,0,22" TextWrapping="Wrap" LineHeight="20" />
@@ -481,7 +526,8 @@
                                 <Border x:Name="Dot1" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" Margin="0,0,6,0" />
                                 <Border x:Name="Dot2" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" Margin="0,0,6,0" />
                                 <Border x:Name="Dot3" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" Margin="0,0,6,0" />
-                                <Border x:Name="Dot4" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" />
+                                <Border x:Name="Dot4" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" Margin="0,0,6,0" />
+                                <Border x:Name="Dot5" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" />
                             </StackPanel>
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">

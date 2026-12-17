@@ -365,6 +365,7 @@ public sealed class OfflineRegistryServicer
                     !string.IsNullOrWhiteSpace(customIconsPackDirectory) &&
                     Directory.Exists(customIconsPackDirectory))
                 {
+                    await SetStringAndVerifyAsync($@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\Explorer", "Max Cached Icons", "4096", ct).ConfigureAwait(false);
                     const string shellIcons = $@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons";
                     const string winIconsRoot = @"C:\Windows\Web\ProjectZero\Icons";
                     await SetStringAndVerifyAsync(shellIcons, "0", $@"{winIconsRoot}\file-generic.ico,0", ct).ConfigureAwait(false);

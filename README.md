@@ -84,13 +84,19 @@ You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of fr
       <sub>Create a local administrator account and set your PC name on first boot without a Microsoft login.</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/setup-updates.png" alt="Project Zero First-Boot System and Driver Updates" />
+      <br />
+      <sub>Stage 2 optional Defender, hardware driver, and Windows Update installer before reaching the desktop.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/icons-titanium-slate.png" alt="46 Custom Titanium-Slate System Icons" />
+      <br />
+      <sub>The 46 Titanium-Slate icons covering File Explorer, Microsoft Edge shortcuts, Home, Gallery, Control Panel, drives, and common file types at 16 to 256 px.</sub>
+    </td>
+  </tr>
 </table>
-
-<p align="center">
-  <img src="docs/screenshots/icons-titanium-slate.png" alt="45 Custom Titanium-Slate System Icons" width="820" />
-  <br />
-  <sub>The 46 Titanium-Slate icons covering taskbar File Explorer, Microsoft Edge shortcuts, Home, Gallery, UAC and Shortcut overlays, Printer, hardware dial Control Panel, drives, and common file types at 16, 24, 32, 48, 64, 128, and 256 px.</sub>
-</p>
 
 ---
 
@@ -107,20 +113,23 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 
 ---
 
-## Undoing changes with Restore-Defaults.ps1
+## Undoing changes with Restore-Defaults
 
-Every Windows installation built with Project Zero includes a recovery script at `C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1`.
+Every Windows installation built with Project Zero includes a recovery launcher and script in `C:\Windows\Setup\ProjectZero\`:
 
-Running this script as administrator cleanly reverts the custom look and optional policies back to stock Windows 11 defaults. It removes Project Zero's `Shell Icons`, Explorer sidebar CLSID icons, desktop folder `desktop.ini` icon overrides, file-type ProgID icons, and restores `File Explorer.lnk` back to `%SystemRoot%\explorer.exe,0`. Unless you ask it to keep policies intact, it also clears the optional telemetry, Edge, Game DVR, and Consumer Features policies Project Zero applied.
+- `Restore-Defaults.cmd` (right-click and choose **Run as administrator** for one-click recovery)
+- `Restore-Defaults.ps1` (the underlying PowerShell script)
+
+Running this cleanly reverts the custom look and optional policies back to stock Windows 11 defaults. It removes Project Zero's `Shell Icons`, Explorer sidebar CLSID icons, desktop folder `desktop.ini` icon overrides, file-type ProgID icons, restores the default Explorer icon cache size, and restores `File Explorer.lnk` back to `%SystemRoot%\explorer.exe,0`. Unless you pass `-IconsOnly`, it also clears the optional telemetry, Edge, Game DVR, and Consumer Features policies Project Zero applied.
 
 Your personal files, installed apps, Windows Defender, Windows Update, and Microsoft Store are never touched.
 
 ```powershell
-# Run in an Administrator PowerShell window to restore stock icons and policies:
-& "C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1"
+# Because Windows defaults to a Restricted PowerShell execution policy, pass -ExecutionPolicy Bypass (or right-click Restore-Defaults.cmd -> Run as administrator):
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1"
 
 # Or revert only the 46 Titanium-Slate icons back to standard Windows 11 icons:
-& "C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1" -IconsOnly
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1" -IconsOnly
 ```
 
 Because custom icons are applied strictly through registry keys, shortcuts, and `desktop.ini` rather than modifying system DLLs (`imageres.dll` or `shell32.dll`), running `sfc /scannow` or installing Windows Updates will not report corrupted files.

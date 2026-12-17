@@ -37,6 +37,7 @@ public partial class App : System.Windows.Application
 
         string? initialIsoPath = ParseStringArg(e.Args, "--iso");
         int? initialViewIndex = ParseIntArg(e.Args, "--view");
+        string? capturePath = ParseStringArg(e.Args, "--capture");
 
         var catalogLoader = new JsonCatalogLoader();
         var dismRunner = new DismRunner(_logger);
@@ -53,11 +54,47 @@ public partial class App : System.Windows.Application
         {
             vm.SelectedNavIndex = initialViewIndex.Value;
         }
+        if (!string.IsNullOrWhiteSpace(capturePath) && initialViewIndex == 3)
+        {
+            vm.IconPack = ZeroBuilder.Core.Models.SystemIconPackChoice.ProjectZeroMinimal;
+            vm.IconTintHex = "#8B5CF6";
+        }
 
         var window = new MainWindow
         {
             DataContext = vm
         };
+        if (!string.IsNullOrWhiteSpace(capturePath))
+        {
+            window.ContentRendered += async (_, _) =>
+            {
+                await System.Threading.Tasks.Task.Delay(650);
+                try
+                {
+                    var dir = System.IO.Path.GetDirectoryName(capturePath);
+                    if (!string.IsNullOrWhiteSpace(dir)) System.IO.Directory.CreateDirectory(dir);
+                    var target = (Visual?)window.Content ?? window;
+                    var dpi = VisualTreeHelper.GetDpi(window);
+                    int pw = Math.Max(1, (int)Math.Round(window.ActualWidth * dpi.DpiScaleX));
+                    int ph = Math.Max(1, (int)Math.Round(window.ActualHeight * dpi.DpiScaleY));
+                    var rtb = new global::System.Windows.Media.Imaging.RenderTargetBitmap(pw, ph, 96.0 * dpi.DpiScaleX, 96.0 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+                    rtb.Render(target);
+                    var enc = new global::System.Windows.Media.Imaging.PngBitmapEncoder();
+                    enc.Frames.Add(global::System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+                    using var fs = System.IO.File.Create(capturePath);
+                    enc.Save(fs);
+                    _logger?.Info("Capture", $"Saved screenshot to '{capturePath}' ({pw}x{ph}).");
+                }
+                catch (Exception ex)
+                {
+                    _logger?.Error("Capture", $"Screenshot capture to '{capturePath}' failed: {ex}");
+                }
+                finally
+                {
+                    Shutdown(0);
+                }
+            };
+        }
         window.Show();
     }
 

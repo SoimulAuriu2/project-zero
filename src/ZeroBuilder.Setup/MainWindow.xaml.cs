@@ -23,6 +23,9 @@ namespace ZeroBuilder.Setup
         private readonly int? _previewHeight;
         private int _currentStep;
         private bool _setupFinished;
+        private bool _updatesCompleted;
+        private bool _updatesRunning;
+        private System.Threading.CancellationTokenSource? _updateCts;
         private bool _needsRebootAfterSetup;
         private string _currentArtFile = string.Empty;
         private readonly Dictionary<string, BitmapImage> _artworkCache = new Dictionary<string, BitmapImage>(StringComparer.OrdinalIgnoreCase);
@@ -44,9 +47,18 @@ namespace ZeroBuilder.Setup
             PreloadArtworks();
             PopulateInitialState();
 
-            int start = Math.Max(0, Math.Min(4, initialStep));
+            int start = Math.Max(0, Math.Min(5, initialStep));
             NavigateTo(start, direction: 1, animate: false);
-            if (start == 4)
+            if (start == 3 && !string.IsNullOrWhiteSpace(_capturePath) && _previewMode)
+            {
+                TxtUpdateHeadline.Text = "Installing Windows & driver updates...";
+                TxtUpdateDetail.Text = "Defender Security Intelligence, Hardware Display Driver, Windows 11 Security Update";
+                TxtUpdatePct.Text = "64%";
+                UpdateProgressScale.ScaleX = 0.64;
+                BtnRunUpdates.IsEnabled = false;
+                BtnRunUpdates.Content = "Checking & installing...";
+            }
+            if (start == 5)
             {
                 _ = BeginApplyAsync();
             }
@@ -66,8 +78,8 @@ namespace ZeroBuilder.Setup
             ContentRendered -= OnContentRenderedWalkthrough;
             try
             {
-                // Exercise press down/up transforms and step transitions 0 -> 1 -> 2 -> 3 -> 4 -> finish
-                for (int step = 0; step <= 3; step++)
+                // Exercise press down/up transforms and step transitions 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> finish
+                for (int step = 0; step <= 4; step++)
                 {
                     await System.Threading.Tasks.Task.Delay(120);
                     Button_PressDown(BtnPrimary, null!);
@@ -135,7 +147,7 @@ namespace ZeroBuilder.Setup
                 Width = _previewWidth ?? 1120;
                 Height = _previewHeight ?? 700;
                 Topmost = false;
-                BtnPreviewClose.Visibility = Visibility.Visible;
+                BtnPreviewClose.Visibility = string.IsNullOrWhiteSpace(_capturePath) ? Visibility.Visible : Visibility.Collapsed;
             }
             else
             {
@@ -171,12 +183,19 @@ namespace ZeroBuilder.Setup
             StepRegion.Visibility = nextStep == 0 ? Visibility.Visible : Visibility.Collapsed;
             StepKeyboard.Visibility = nextStep == 1 ? Visibility.Visible : Visibility.Collapsed;
             StepAccount.Visibility = nextStep == 2 ? Visibility.Visible : Visibility.Collapsed;
-            StepDefaults.Visibility = nextStep == 3 ? Visibility.Visible : Visibility.Collapsed;
-            StepApplying.Visibility = nextStep == 4 ? Visibility.Visible : Visibility.Collapsed;
+            StepUpdates.Visibility = nextStep == 3 ? Visibility.Visible : Visibility.Collapsed;
+            StepDefaults.Visibility = nextStep == 4 ? Visibility.Visible : Visibility.Collapsed;
+            StepApplying.Visibility = nextStep == 5 ? Visibility.Visible : Visibility.Collapsed;
 
-            BtnBack.Visibility = nextStep > 0 && nextStep < 4 ? Visibility.Visible : Visibility.Collapsed;
-            BtnPrimary.Visibility = nextStep < 4 || _setupFinished ? Visibility.Visible : Visibility.Collapsed;
-            BtnPrimary.Content = nextStep == 3 ? "Finish" : (nextStep == 4 ? "Start using Windows" : "Next");
+            BtnBack.Visibility = nextStep > 0 && nextStep < 5 ? Visibility.Visible : Visibility.Collapsed;
+            BtnPrimary.Visibility = nextStep < 5 || _setupFinished ? Visibility.Visible : Visibility.Collapsed;
+            BtnPrimary.Content = nextStep == 3
+                ? (_updatesCompleted ? "Next" : "Skip for now")
+                : nextStep == 4
+                    ? "Finish"
+                    : nextStep == 5
+                        ? "Start using Windows"
+                        : "Next";
 
             UpdateStepDots(nextStep);
             UpdateArtwork(nextStep, animate);
@@ -209,7 +228,7 @@ namespace ZeroBuilder.Setup
 
         private void UpdateStepDots(int step)
         {
-            Border[] dots = { Dot0, Dot1, Dot2, Dot3, Dot4 };
+            Border[] dots = { Dot0, Dot1, Dot2, Dot3, Dot4, Dot5 };
             for (int i = 0; i < dots.Length; i++)
             {
                 bool active = i == step;
@@ -220,7 +239,7 @@ namespace ZeroBuilder.Setup
 
         private void PreloadArtworks()
         {
-            string[] files = { "art-globe.png", "art-keyboard.png", "art-account.png", "art-drive.png" };
+            string[] files = { "art-globe.png", "art-keyboard.png", "art-account.png", "art-updates.png", "art-drive.png" };
             foreach (var f in files)
             {
                 string[] candidates =
@@ -253,7 +272,8 @@ namespace ZeroBuilder.Setup
                 0 => "art-globe.png",
                 1 => "art-keyboard.png",
                 2 => "art-account.png",
-                3 => "art-account.png",
+                3 => "art-updates.png",
+                4 => "art-account.png",
                 _ => _setupFinished ? "art-account.png" : "art-drive.png"
             };
 
@@ -310,10 +330,77 @@ namespace ZeroBuilder.Setup
             }
         }
 
+        private void CancelPendingUpdates()
+        {
+            try
+            {
+                _updateCts?.Cancel();
+                _updateCts?.Dispose();
+            }
+            catch { }
+            _updateCts = null;
+            _updatesRunning = false;
+        }
+
+        private async void BtnRunUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            if (_updatesRunning) return;
+            CancelPendingUpdates();
+            _updateCts = new System.Threading.CancellationTokenSource();
+            var token = _updateCts.Token;
+
+            _updatesRunning = true;
+            BtnRunUpdates.IsEnabled = false;
+            BtnRunUpdates.Content = "Checking...";
+            TxtUpdatePct.Text = "5%";
+            UpdateProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.05, TimeSpan.FromMilliseconds(150)));
+
+            try
+            {
+                bool ok = await SetupExecutor.RunWindowsAndDriverUpdatesAsync(
+                    _previewMode,
+                    (pct, headline, detail) => Dispatcher.Invoke(() =>
+                    {
+                        TxtUpdateHeadline.Text = headline;
+                        TxtUpdateDetail.Text = detail;
+                        TxtUpdatePct.Text = pct + "%";
+                        double frac = Math.Max(0.02, Math.Min(1.0, pct / 100.0));
+                        UpdateProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(frac, TimeSpan.FromMilliseconds(180))
+                        {
+                            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                        });
+                    }),
+                    token);
+
+                if (ok)
+                {
+                    _updatesCompleted = true;
+                    BtnRunUpdates.Content = "Check again";
+                    if (_currentStep == 3) BtnPrimary.Content = "Next";
+                }
+                else
+                {
+                    BtnRunUpdates.Content = "Try again";
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                TxtUpdateHeadline.Text = "Update check paused";
+                TxtUpdateDetail.Text = "You can continue anytime — Windows Update stays enabled in Settings.";
+                BtnRunUpdates.Content = "Install updates now";
+            }
+            finally
+            {
+                _updatesRunning = false;
+                BtnRunUpdates.IsEnabled = true;
+            }
+        }
+
         private void BtnBack_Click(object sender, RoutedEventArgs e)
         {
-            if (_currentStep > 0 && _currentStep < 4)
+            if (_currentStep > 0 && _currentStep < 5)
             {
+                if (_currentStep == 3) CancelPendingUpdates();
                 NavigateTo(_currentStep - 1, direction: -1, animate: true);
             }
         }
@@ -333,11 +420,17 @@ namespace ZeroBuilder.Setup
             }
             if (_currentStep == 3)
             {
+                CancelPendingUpdates();
                 NavigateTo(4, direction: 1, animate: true);
+                return;
+            }
+            if (_currentStep == 4)
+            {
+                NavigateTo(5, direction: 1, animate: true);
                 await BeginApplyAsync();
                 return;
             }
-            if (_currentStep == 4 && _setupFinished)
+            if (_currentStep == 5 && _setupFinished)
             {
                 if (!_previewMode)
                 {
@@ -388,7 +481,7 @@ namespace ZeroBuilder.Setup
             TxtApplyDetail.Text = _needsRebootAfterSetup
                 ? "Your account, region, theme, and icons are saved. Restart once to sign directly into your new desktop."
                 : "Microsoft Defender, Windows Update, and Microsoft Store remain active alongside your preferences.";
-            UpdateArtwork(4, animate: true);
+            UpdateArtwork(5, animate: true);
             BtnPrimary.Content = _needsRebootAfterSetup ? "Restart & enter desktop" : "Start using Windows";
             BtnPrimary.MinWidth = 196;
             BtnPrimary.Visibility = Visibility.Visible;

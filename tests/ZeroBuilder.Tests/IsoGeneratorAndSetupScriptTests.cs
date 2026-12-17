@@ -167,6 +167,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("AccentPalette", script);
         Assert.Contains("StartColorMenu", script);
         Assert.Contains("ColorizationAfterglow", script);
+        Assert.Contains("Max Cached Icons", script);
+        Assert.Contains("SynchronizeTimeZone", script);
+        Assert.Contains("rgnupdt", script);
 
         // Verify the generated script has zero PowerShell syntax errors
         var scriptPath = Path.Combine(_tempDir, "ProjectZero-Specialize.ps1");
@@ -306,6 +309,11 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
 
         Assert.Contains("Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true", src);
         Assert.Contains("locale-choice.txt", src);
+        Assert.Contains("RunWindowsAndDriverUpdatesAsync", src);
+        Assert.Contains("Microsoft.Update.Session", src);
+        Assert.Contains("MpCmdRun.exe", src);
+        Assert.Contains("SynchronizeTimeZone", src);
+        Assert.Contains("rgnupdt", src);
 
         Assert.Contains("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", src);
         Assert.Contains("{374DE290-123F-4565-9164-39C4925E467B}", src);
@@ -331,6 +339,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("InternetShortcut", restore);
         Assert.Contains("File Explorer.lnk", restore);
         Assert.Contains("Microsoft Edge.lnk", restore);
+        Assert.Contains("Max Cached Icons", restore);
+        Assert.Contains("Restore-Defaults.ps1", SetupScriptGenerator.GenerateRestoreDefaultsLauncherCmd());
+        Assert.Contains("-ExecutionPolicy Bypass", SetupScriptGenerator.GenerateRestoreDefaultsLauncherCmd());
         Assert.Contains("{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", restore);
         Assert.Contains("{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}", restore);
         Assert.Contains("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", restore);

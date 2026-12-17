@@ -283,4 +283,12 @@ public sealed class IconTintAndWallpaperTests : IDisposable
             Assert.DoesNotContain("DetectDefaultCustomWallpaperFolder", text, StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    [Fact]
+    public void SetupArtwork_IncludesMatchingUpdatesIllustration()
+    {
+        var updatesArt = Path.Combine(new PortablePathResolver().AppRoot, "Assets", "Setup", "art-updates.png");
+        Assert.True(File.Exists(updatesArt), $"Expected {updatesArt}");
+        Assert.True(new FileInfo(updatesArt).Length > 10_000);
+    }
 }

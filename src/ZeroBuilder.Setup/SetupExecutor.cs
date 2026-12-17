@@ -3,9 +3,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization.Json;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
@@ -130,6 +134,177 @@ namespace ZeroBuilder.Setup
             if (trimmed.StartsWith("-") || trimmed.EndsWith("-")) return "PC name cannot start or end with a hyphen.";
             if (!trimmed.All(c => char.IsLetterOrDigit(c) || c == '-')) return "Use letters, numbers, and hyphens only.";
             return string.Empty;
+        }
+
+        public static async Task<bool> RunWindowsAndDriverUpdatesAsync(
+            bool previewMode,
+            Action<int, string, string> reportStatus,
+            CancellationToken ct)
+        {
+            if (previewMode)
+            {
+                (int pct, string head, string sub)[] stages =
+                {
+                    (12, "Checking network and Defender...", "Updating Microsoft Defender security intelligence..."),
+                    (28, "Scanning Windows & driver updates...", "Checking Microsoft Update catalog for hardware drivers and security patches..."),
+                    (52, "Downloading updates (1 of 2)...", "Hardware Display & Chipset Drivers + Defender Intelligence"),
+                    (78, "Installing updates (2 of 2)...", "Windows 11 Cumulative Security Update"),
+                    (100, "System and drivers are up to date", "Installed security intelligence, hardware drivers, and Windows updates. Your desktop will stay calm on first boot.")
+                };
+
+                foreach (var s in stages)
+                {
+                    if (ct.IsCancellationRequested) return false;
+                    reportStatus(s.pct, s.head, s.sub);
+                    await Task.Delay(520, ct).ConfigureAwait(false);
+                }
+                return true;
+            }
+
+            return await Task.Run(() =>
+            {
+                string logPath = @"C:\Windows\Setup\Scripts\ProjectZero-Apply.log";
+                void Log(string m)
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+                        File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] [Updates] {m}{Environment.NewLine}", Encoding.UTF8);
+                    }
+                    catch { }
+                }
+
+                reportStatus(6, "Checking internet connection...", "Verifying network reachability before contacting Windows Update...");
+                bool online = NetworkInterface.GetIsNetworkAvailable();
+                if (online)
+                {
+                    try
+                    {
+                        using (var tcp = new TcpClient())
+                        {
+                            var connectTask = tcp.ConnectAsync("www.msftconnecttest.com", 80);
+                            online = connectTask.Wait(3500, ct) && tcp.Connected;
+                        }
+                    }
+                    catch
+                    {
+                        online = false;
+                    }
+                }
+
+                if (!online)
+                {
+                    Log("Skipped updates: offline.");
+                    reportStatus(0, "No internet connection detected", "No problem — you can skip for now and run Windows Update anytime from Settings.");
+                    return false;
+                }
+
+                if (ct.IsCancellationRequested) return false;
+
+                reportStatus(12, "Updating Microsoft Defender...", "Fetching latest security intelligence definitions silently...");
+                string mpCmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Windows Defender\MpCmdRun.exe");
+                if (File.Exists(mpCmd))
+                {
+                    RunProcess(mpCmd, "-SignatureUpdate", Log, 45000);
+                }
+
+                if (ct.IsCancellationRequested) return false;
+
+                reportStatus(22, "Searching Windows & driver updates...", "Scanning Windows Update catalog for hardware drivers and security patches...");
+                try
+                {
+                    var sessionType = Type.GetTypeFromProgID("Microsoft.Update.Session");
+                    var collType = Type.GetTypeFromProgID("Microsoft.Update.UpdateColl");
+                    if (sessionType == null || collType == null)
+                    {
+                        Log("WUA COM unavailable.");
+                        reportStatus(100, "Windows Update will complete after sign-in", "Windows Update service is not ready yet in this session; continuing.");
+                        return false;
+                    }
+
+                    object session = Activator.CreateInstance(sessionType)!;
+                    object searcher = sessionType.InvokeMember("CreateUpdateSearcher", BindingFlags.InvokeMethod, null, session, null)!;
+                    object searchResult = searcher.GetType().InvokeMember(
+                        "Search",
+                        BindingFlags.InvokeMethod,
+                        null,
+                        searcher,
+                        new object[] { "IsInstalled=0 and IsHidden=0 and BrowseOnly=0" })!;
+
+                    object updates = searchResult.GetType().InvokeMember("Updates", BindingFlags.GetProperty, null, searchResult, null)!;
+                    int count = Convert.ToInt32(updates.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, updates, null));
+                    Log($"Found {count} pending Windows/driver update(s).");
+
+                    if (count <= 0)
+                    {
+                        reportStatus(100, "Your PC is up to date", "No pending Windows or hardware driver updates were found.");
+                        return true;
+                    }
+
+                    int installedOk = 0;
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (ct.IsCancellationRequested) return false;
+
+                        object? upd = updates.GetType().InvokeMember("Item", BindingFlags.GetProperty, null, updates, new object[] { i });
+                        if (upd == null) continue;
+
+                        string title = Convert.ToString(upd.GetType().InvokeMember("Title", BindingFlags.GetProperty, null, upd, null)) ?? $"Update {i + 1}";
+                        bool eulaOk = Convert.ToBoolean(upd.GetType().InvokeMember("EulaAccepted", BindingFlags.GetProperty, null, upd, null));
+                        if (!eulaOk)
+                        {
+                            try { upd.GetType().InvokeMember("AcceptEula", BindingFlags.InvokeMethod, null, upd, null); } catch { }
+                        }
+
+                        int dlPct = 26 + ((36 * i) / Math.Max(1, count));
+                        reportStatus(dlPct, $"Downloading update {i + 1} of {count}...", title);
+
+                        object singleColl = Activator.CreateInstance(collType)!;
+                        singleColl.GetType().InvokeMember("Add", BindingFlags.InvokeMethod, null, singleColl, new object[] { upd });
+
+                        object downloader = sessionType.InvokeMember("CreateUpdateDownloader", BindingFlags.InvokeMethod, null, session, null)!;
+                        downloader.GetType().InvokeMember("Updates", BindingFlags.SetProperty, null, downloader, new object[] { singleColl });
+                        object dlRes = downloader.GetType().InvokeMember("Download", BindingFlags.InvokeMethod, null, downloader, null)!;
+                        int dlCode = Convert.ToInt32(dlRes.GetType().InvokeMember("ResultCode", BindingFlags.GetProperty, null, dlRes, null));
+                        if (dlCode != 2 && dlCode != 3)
+                        {
+                            Log($"Download skipped/failed (code {dlCode}): {title}");
+                            continue;
+                        }
+
+                        if (ct.IsCancellationRequested) return false;
+
+                        int instPct = 28 + ((68 * (i + 1)) / Math.Max(1, count));
+                        reportStatus(Math.Min(96, instPct), $"Installing update {i + 1} of {count}...", title);
+
+                        object installer = sessionType.InvokeMember("CreateUpdateInstaller", BindingFlags.InvokeMethod, null, session, null)!;
+                        installer.GetType().InvokeMember("Updates", BindingFlags.SetProperty, null, installer, new object[] { singleColl });
+                        object instRes = installer.GetType().InvokeMember("Install", BindingFlags.InvokeMethod, null, installer, null)!;
+                        int instCode = Convert.ToInt32(instRes.GetType().InvokeMember("ResultCode", BindingFlags.GetProperty, null, instRes, null));
+                        if (instCode == 2 || instCode == 3)
+                        {
+                            installedOk++;
+                            Log($"Installed (code {instCode}): {title}");
+                        }
+                        else
+                        {
+                            Log($"Install returned code {instCode}: {title}");
+                        }
+                    }
+
+                    reportStatus(
+                        100,
+                        "Updates installed",
+                        $"Installed {installedOk} of {count} Windows & hardware driver update(s). Any pending restart completes after Finish.");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    Log("Update step note: " + ex.Message);
+                    reportStatus(100, "Could not complete all updates right now", "Continuing cleanly — Windows Update remains enabled so updates can finish after sign-in.");
+                    return false;
+                }
+            }, ct).ConfigureAwait(false);
         }
 
         public static async Task<bool> ExecuteAsync(
@@ -683,6 +858,10 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             sb.AppendLine("    if (-not $stillUser -and -not (Test-Path $userDir)) { break }");
             sb.AppendLine("    Start-Sleep -Seconds 2");
             sb.AppendLine("}");
+            sb.AppendLine("try {");
+            sb.AppendLine("    Enable-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Time Zone\\' -TaskName 'SynchronizeTimeZone' -ErrorAction SilentlyContinue | Out-Null");
+            sb.AppendLine("    Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*rgnupdt*' -or $_.Actions.Execute -like '*tzsync*' -or $_.Actions.Execute -like '*rgnupdt*' } | Enable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null");
+            sb.AppendLine("} catch {}");
             sb.AppendLine("Unregister-ScheduledTask -TaskName 'ProjectZeroCleanup' -Confirm:$false -ErrorAction SilentlyContinue");
             sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /delete /tn 'ProjectZeroCleanup' /f 2>&1 | Out-Null");
             sb.AppendLine("Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue");

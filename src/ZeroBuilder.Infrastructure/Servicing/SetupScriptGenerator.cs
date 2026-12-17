@@ -60,6 +60,11 @@ public static class SetupScriptGenerator
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'EnableFirstLogonAnimation' 0");
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'DelayedDesktopSwitchTimeout' 0");
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE' 'DisablePrivacyExperience' 1");
+        sb.AppendLine("# Defer console-flashing tzsync / rgnupdt scheduled tasks until first-boot setup finishes");
+        sb.AppendLine("try {");
+        sb.AppendLine("    Disable-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Time Zone\\' -TaskName 'SynchronizeTimeZone' -ErrorAction SilentlyContinue | Out-Null");
+        sb.AppendLine("    Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*rgnupdt*' -or $_.Actions.Execute -like '*tzsync*' -or $_.Actions.Execute -like '*rgnupdt*' } | Disable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null");
+        sb.AppendLine("} catch {}");
 
         var approved = evaluated
             .Where(e => e.IsApproved && !e.IsLocked && !ProtectedComponentGuard.IsLocked(e.Definition))
@@ -148,10 +153,11 @@ public static class SetupScriptGenerator
         sb.AppendLine(@"Set-RegString 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Start' 'ConfigureStartPins' '{""pinnedList"":[{""packagedAppId"":""Microsoft.WindowsStore_8wekyb3d8bbwe!App""},{""packagedAppId"":""windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel""},{""desktopAppLink"":""%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk""},{""desktopAppLink"":""%ALLUSERSPROFILE%\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk""}]}'");
         sb.AppendLine();
 
-        // 3. Machine-wide 45-Icon Titanium-Slate Shell Icons & Safe ProgIDs
+        // 3. Machine-wide 46-Icon Titanium-Slate Shell Icons & Safe ProgIDs
         if (effectiveStyle.ApplyCustomStyle && effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal && hasCustomIcons)
         {
-            sb.AppendLine("# 3. System-wide 45-Icon Titanium-Slate & Prism Suite");
+            sb.AppendLine("# 3. System-wide 46-Icon Titanium-Slate & Prism Suite");
+            sb.AppendLine(@"Set-RegString 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' 'Max Cached Icons' '4096'");
             sb.AppendLine("$si = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Icons'");
             sb.AppendLine("$ir = 'C:\\Windows\\Web\\ProjectZero\\Icons'");
             sb.AppendLine("Set-RegString $si '0' \"$ir\\file-generic.ico,0\"");
@@ -396,6 +402,7 @@ public static class SetupScriptGenerator
         sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue'");
         sb.AppendLine("Write-Host 'Restoring stock Windows 11 Explorer and Shell icons...' -ForegroundColor Cyan");
         sb.AppendLine();
+        sb.AppendLine("Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer' -Name 'Max Cached Icons' -ErrorAction SilentlyContinue");
         sb.AppendLine("$shellIcons = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Icons'");
         sb.AppendLine("if (Test-Path $shellIcons) {");
         sb.AppendLine("    '0','1','2','3','4','7','8','9','10','11','15','16','17','18','21','29','31','32','77','106','107','179' | ForEach-Object {");
@@ -490,6 +497,28 @@ public static class SetupScriptGenerator
         sb.AppendLine("& C:\\Windows\\System32\\ie4uinit.exe -show | Out-Null");
         sb.AppendLine("Write-Host 'Done. Sign out or restart File Explorer to complete icon cache refresh.' -ForegroundColor Green");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Generates a double-clickable / Run-as-Admin CMD wrapper so users can invoke Restore-Defaults.ps1
+    /// cleanly even when Windows PowerShell ExecutionPolicy defaults to Restricted.
+    /// </summary>
+    public static string GenerateRestoreDefaultsLauncherCmd()
+    {
+        return string.Join("\r\n",
+        [
+            "@echo off",
+            "net session >nul 2>&1",
+            "if not %errorlevel%==0 (",
+            "    echo Please right-click Restore-Defaults.cmd and choose \"Run as administrator\".",
+            "    pause",
+            "    exit /b 1",
+            ")",
+            "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"%~dp0Restore-Defaults.ps1\" %*",
+            "echo.",
+            "pause",
+            string.Empty
+        ]);
     }
 
     private static string EscapePs(string s) => s.Replace("'", "''");

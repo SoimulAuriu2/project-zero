@@ -1025,6 +1025,7 @@ public sealed class OfflineOptimizationEngine
             evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons, preferredEditionIndex);
         File.WriteAllText(Path.Combine(oobeDir, "setup-plan.json"), planJson, new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(oobeDir, "Restore-Defaults.ps1"), SetupScriptGenerator.GenerateRestoreDefaultsScript(), new UTF8Encoding(true));
+        File.WriteAllText(Path.Combine(oobeDir, "Restore-Defaults.cmd"), SetupScriptGenerator.GenerateRestoreDefaultsLauncherCmd(), Encoding.ASCII);
 
         var assetsSetupDir = BootWimServicer.ResolveAssetsSetupDirectory(_paths.AppRoot);
         if (string.IsNullOrWhiteSpace(assetsSetupDir))
@@ -1069,7 +1070,8 @@ public sealed class OfflineOptimizationEngine
                 @"autounattend.xml",
                 @"sources\$OEM$\$$\Setup\ProjectZero\ProjectZeroSetup.exe",
                 @"sources\$OEM$\$$\Setup\ProjectZero\setup-plan.json",
-                @"sources\$OEM$\$$\Setup\ProjectZero\Restore-Defaults.ps1"
+                @"sources\$OEM$\$$\Setup\ProjectZero\Restore-Defaults.ps1",
+                @"sources\$OEM$\$$\Setup\ProjectZero\Restore-Defaults.cmd"
             ];
 
             var missing = new List<string>();
