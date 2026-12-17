@@ -341,7 +341,7 @@ Write-Output 'IMAPI2_SUCCESS'
             StartInfo = new ProcessStartInfo
             {
                 FileName = psExe,
-                Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}",
+                Arguments = $"-NoProfile -NonInteractive -OutputFormat Text -ExecutionPolicy Bypass -EncodedCommand {encoded}",
                 WorkingDirectory = Path.GetTempPath(),
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -391,8 +391,9 @@ Write-Output 'IMAPI2_SUCCESS'
 
         if (process.ExitCode != 0 || !File.Exists(outputIsoPath) || new FileInfo(outputIsoPath).Length == 0)
         {
-            _logger.Error("ISOBuild", $"IMAPI2 ISO creation failed (exit {process.ExitCode}): {stderr} {stdout}".Trim());
-            return (false, outputIsoPath, $"IMAPI2 failed (exit {process.ExitCode}): {stderr}".Trim(), engine);
+            var cleanErr = CleanPowerShellError(stderr);
+            _logger.Error("ISOBuild", $"IMAPI2 ISO creation failed (exit {process.ExitCode}): {cleanErr} {stdout}".Trim());
+            return (false, outputIsoPath, $"IMAPI2 failed (exit {process.ExitCode}): {cleanErr}".Trim(), engine);
         }
 
         var bytes = new FileInfo(outputIsoPath).Length;
@@ -402,5 +403,42 @@ Write-Output 'IMAPI2_SUCCESS'
 
         _logger.Info("ISOBuild", $"Created bootable ISO '{outputIsoPath}' ({lenText}) using {engine}.");
         return (true, outputIsoPath, $"Created bootable ISO ({lenText}) via {engine}.", engine);
+    }
+
+    public static string CleanPowerShellError(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var trimmed = raw.Trim();
+        if (!trimmed.Contains("#< CLIXML", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed;
+        }
+
+        try
+        {
+            int xmlStart = trimmed.IndexOf("<Objs", StringComparison.OrdinalIgnoreCase);
+            if (xmlStart >= 0)
+            {
+                var doc = global::System.Xml.Linq.XDocument.Parse(trimmed.Substring(xmlStart));
+                var errLines = doc.Descendants()
+                    .Where(e => e.Name.LocalName == "S" && string.Equals(e.Attribute("S")?.Value, "Error", StringComparison.OrdinalIgnoreCase))
+                    .Select(e => e.Value.Replace("_x000D__x000A_", " ").Replace("_x000D_", " ").Replace("_x000A_", " "))
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToList();
+
+                if (errLines.Count > 0)
+                {
+                    return string.Join(" ", errLines).Trim();
+                }
+            }
+        }
+        catch { /* fall back to regex strip */ }
+
+        return global::System.Text.RegularExpressions.Regex.Replace(
+                trimmed.Replace("#< CLIXML", string.Empty, StringComparison.OrdinalIgnoreCase),
+                "<[^>]+>",
+                " ")
+            .Replace("_x000D__x000A_", " ")
+            .Trim();
     }
 }

@@ -55,14 +55,30 @@ public sealed class PortablePathResolver
         var normalizedExt = extension.StartsWith('.') ? extension : "." + extension;
         var candidate = Path.GetFullPath(Path.Combine(outputDirectory, baseFileName + normalizedExt));
 
-        if (!string.IsNullOrWhiteSpace(sourceIsoPathToProtect))
+        string? protectedPath = string.IsNullOrWhiteSpace(sourceIsoPathToProtect)
+            ? null
+            : Path.GetFullPath(sourceIsoPathToProtect);
+
+        if (protectedPath is not null &&
+            string.Equals(candidate, protectedPath, StringComparison.OrdinalIgnoreCase))
         {
-            var protectedPath = Path.GetFullPath(sourceIsoPathToProtect);
-            if (string.Equals(candidate, protectedPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                $"Safety guard blocked write: output path '{candidate}' matches protected source ISO '{protectedPath}'.");
+        }
+
+        if (File.Exists(candidate))
+        {
+            int suffix = 2;
+            string numbered;
+            do
             {
-                throw new InvalidOperationException(
-                    $"Safety guard blocked write: output path '{candidate}' matches protected source ISO '{protectedPath}'.");
+                numbered = Path.GetFullPath(Path.Combine(outputDirectory, $"{baseFileName}_{suffix}{normalizedExt}"));
+                suffix++;
             }
+            while (File.Exists(numbered) ||
+                   (protectedPath is not null && string.Equals(numbered, protectedPath, StringComparison.OrdinalIgnoreCase)));
+
+            return numbered;
         }
 
         return candidate;

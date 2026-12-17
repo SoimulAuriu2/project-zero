@@ -386,4 +386,15 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains(" /f BIOS", src);
         Assert.Contains(@"X:\\Windows\\System32\\bcdboot.exe", src);
     }
+
+    [Fact]
+    public void IsoGeneratorService_StripsRawClixmlProgressNoiseFromErrors()
+    {
+        const string clixml = "#< CLIXML\r\n<Objs Version=\"1.1.0.1\" xmlns=\"http://schemas.microsoft.com/powershell/2004/04\"><Obj S=\"progress\" RefId=\"0\"><MS><S N=\"T\">Preparing modules for first use.</S></MS></Obj><S S=\"Error\">Exception calling \"WriteStreamToFile\": The process cannot access the file._x000D__x000A_</S></Objs>";
+        var cleaned = IsoGeneratorService.CleanPowerShellError(clixml);
+        Assert.DoesNotContain("#< CLIXML", cleaned);
+        Assert.DoesNotContain("Preparing modules for first use", cleaned);
+        Assert.Contains("WriteStreamToFile", cleaned);
+        Assert.Contains("The process cannot access the file.", cleaned);
+    }
 }

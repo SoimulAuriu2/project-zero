@@ -64,6 +64,19 @@ public sealed class PortablePathAndCatalogTests : IDisposable
 
         Assert.Throws<InvalidOperationException>(() =>
             resolver.BuildNonOverwritingFilePath(Path.GetDirectoryName(isoPath)!, "Win11_26H2", ".iso", isoPath));
+
+        var outDir = Path.Combine(_tempDir, "out");
+        Directory.CreateDirectory(outDir);
+        var p1 = resolver.BuildNonOverwritingFilePath(outDir, "ProjectZero_Win11", ".iso", isoPath);
+        Assert.EndsWith("ProjectZero_Win11.iso", p1);
+        File.WriteAllText(p1, "v1");
+
+        var p2 = resolver.BuildNonOverwritingFilePath(outDir, "ProjectZero_Win11", ".iso", isoPath);
+        Assert.EndsWith("ProjectZero_Win11_2.iso", p2);
+        File.WriteAllText(p2, "v2");
+
+        var p3 = resolver.BuildNonOverwritingFilePath(outDir, "ProjectZero_Win11", ".iso", isoPath);
+        Assert.EndsWith("ProjectZero_Win11_3.iso", p3);
     }
 
     [Fact]
