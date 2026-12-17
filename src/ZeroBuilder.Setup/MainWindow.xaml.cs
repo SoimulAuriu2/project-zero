@@ -51,12 +51,12 @@ namespace ZeroBuilder.Setup
             NavigateTo(start, direction: 1, animate: false);
             if (start == 3 && !string.IsNullOrWhiteSpace(_capturePath) && _previewMode)
             {
-                TxtUpdateHeadline.Text = "Installing Windows & driver updates...";
-                TxtUpdateDetail.Text = "Defender Security Intelligence, Hardware Display Driver, Windows 11 Security Update";
+                TxtUpdateHeadline.Text = "Installing 2 updates (64%)...";
+                TxtUpdateDetail.Text = "Defender Security Intelligence, Hardware Display Driver, small security patch";
                 TxtUpdatePct.Text = "64%";
                 UpdateProgressScale.ScaleX = 0.64;
                 BtnRunUpdates.IsEnabled = false;
-                BtnRunUpdates.Content = "Checking & installing...";
+                BtnRunUpdates.Content = "Installing...";
             }
             if (start == 5)
             {
@@ -351,19 +351,26 @@ namespace ZeroBuilder.Setup
 
             _updatesRunning = true;
             BtnRunUpdates.IsEnabled = false;
+            ChkIncludeCumulativeUpdates.IsEnabled = false;
             BtnRunUpdates.Content = "Checking...";
             TxtUpdatePct.Text = "5%";
             UpdateProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.05, TimeSpan.FromMilliseconds(150)));
 
             try
             {
+                bool includeCumulative = ChkIncludeCumulativeUpdates.IsChecked == true;
                 bool ok = await SetupExecutor.RunWindowsAndDriverUpdatesAsync(
                     _previewMode,
-                    (pct, headline, detail) => Dispatcher.Invoke(() =>
+                    includeCumulative,
+                    (pct, headline, detail, btnLabel) => Dispatcher.Invoke(() =>
                     {
                         TxtUpdateHeadline.Text = headline;
                         TxtUpdateDetail.Text = detail;
                         TxtUpdatePct.Text = pct + "%";
+                        if (!string.IsNullOrEmpty(btnLabel) && _updatesRunning)
+                        {
+                            BtnRunUpdates.Content = btnLabel;
+                        }
                         double frac = Math.Max(0.02, Math.Min(1.0, pct / 100.0));
                         UpdateProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(frac, TimeSpan.FromMilliseconds(180))
                         {
@@ -393,6 +400,7 @@ namespace ZeroBuilder.Setup
             {
                 _updatesRunning = false;
                 BtnRunUpdates.IsEnabled = true;
+                ChkIncludeCumulativeUpdates.IsEnabled = true;
             }
         }
 

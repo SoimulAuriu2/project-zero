@@ -60,7 +60,9 @@ public static class SetupScriptGenerator
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'EnableFirstLogonAnimation' 0");
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'DelayedDesktopSwitchTimeout' 0");
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE' 'DisablePrivacyExperience' 1");
+        sb.AppendLine(@"Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Control\BitLocker' 'PreventDeviceEncryption' 1");
         sb.AppendLine("# Defer console-flashing tzsync / rgnupdt scheduled tasks until first-boot setup finishes");
+        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\Microsoft\Windows\Time Zone\SynchronizeTimeZone' 'Enabled' 0");
         sb.AppendLine("try {");
         sb.AppendLine("    Disable-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Time Zone\\' -TaskName 'SynchronizeTimeZone' -ErrorAction SilentlyContinue | Out-Null");
         sb.AppendLine("    Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*rgnupdt*' -or $_.Actions.Execute -like '*tzsync*' -or $_.Actions.Execute -like '*rgnupdt*' } | Disable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null");

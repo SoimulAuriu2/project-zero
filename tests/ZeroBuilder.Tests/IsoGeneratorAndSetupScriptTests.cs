@@ -168,6 +168,8 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("StartColorMenu", script);
         Assert.Contains("ColorizationAfterglow", script);
         Assert.Contains("Max Cached Icons", script);
+        Assert.Contains("PreventDeviceEncryption", script);
+        Assert.Contains(@"Schedule\TaskCache\Tree\Microsoft\Windows\Time Zone\SynchronizeTimeZone", script);
         Assert.Contains("SynchronizeTimeZone", script);
         Assert.Contains("rgnupdt", script);
 
@@ -217,7 +219,8 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("<SkipMachineOOBE>true</SkipMachineOOBE>", xmlLocal);
         Assert.Contains("<SkipUserOOBE>true</SkipUserOOBE>", xmlLocal);
         Assert.Contains("EnableFirstLogonAnimation", xmlLocal);
-        Assert.Contains("-WindowStyle Hidden", xmlLocal);
+        Assert.Contains("PreventDeviceEncryption", xmlLocal);
+        Assert.Contains("conhost.exe --headless", xmlLocal);
         Assert.Contains("<HideOnlineAccountScreens>true</HideOnlineAccountScreens>", xmlLocal);
         Assert.Contains("<FirstLogonCommands>", xmlLocal);
         Assert.Contains("PlayerZero", xmlLocal);
@@ -311,8 +314,11 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("locale-choice.txt", src);
         Assert.Contains("RunWindowsAndDriverUpdatesAsync", src);
         Assert.Contains("Microsoft.Update.Session", src);
+        Assert.Contains("BeginDownload", src);
+        Assert.Contains("RequestAbort", src);
         Assert.Contains("MpCmdRun.exe", src);
         Assert.Contains("SynchronizeTimeZone", src);
+        Assert.Contains(@"Schedule\\TaskCache\\Tree\\Microsoft\\Windows\\Time Zone\\SynchronizeTimeZone", src);
         Assert.Contains("rgnupdt", src);
 
         Assert.Contains("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", src);

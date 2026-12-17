@@ -96,7 +96,12 @@ public static class UnattendGenerator
                     new XElement(UnattendNs + "RunSynchronousCommand",
                         new XAttribute(WcmNs + "action", "add"),
                         new XElement(UnattendNs + "Order", "4"),
-                        new XElement(UnattendNs + "Path", @"powershell.exe -WindowStyle Hidden -NonInteractive -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\ProjectZero-Specialize.ps1"),
+                        new XElement(UnattendNs + "Path", @"reg add HKLM\SYSTEM\CurrentControlSet\Control\BitLocker /v PreventDeviceEncryption /t REG_DWORD /d 1 /f"),
+                        new XElement(UnattendNs + "Description", "Prevent silent automatic BitLocker encryption on install")),
+                    new XElement(UnattendNs + "RunSynchronousCommand",
+                        new XAttribute(WcmNs + "action", "add"),
+                        new XElement(UnattendNs + "Order", "5"),
+                        new XElement(UnattendNs + "Path", @"C:\Windows\System32\conhost.exe --headless C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NonInteractive -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\ProjectZero-Specialize.ps1"),
                         new XElement(UnattendNs + "Description", "Apply PROJECT ZERO policies, defaults & icons")));
 
                 specPass.Add(new XElement(UnattendNs + "component",

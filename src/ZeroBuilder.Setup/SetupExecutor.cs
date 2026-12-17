@@ -138,25 +138,26 @@ namespace ZeroBuilder.Setup
 
         public static async Task<bool> RunWindowsAndDriverUpdatesAsync(
             bool previewMode,
-            Action<int, string, string> reportStatus,
+            bool includeCumulativeUpdates,
+            Action<int, string, string, string> reportStatus,
             CancellationToken ct)
         {
             if (previewMode)
             {
-                (int pct, string head, string sub)[] stages =
+                (int pct, string head, string sub, string btn)[] stages =
                 {
-                    (12, "Checking network and Defender...", "Updating Microsoft Defender security intelligence..."),
-                    (28, "Scanning Windows & driver updates...", "Checking Microsoft Update catalog for hardware drivers and security patches..."),
-                    (52, "Downloading updates (1 of 2)...", "Hardware Display & Chipset Drivers + Defender Intelligence"),
-                    (78, "Installing updates (2 of 2)...", "Windows 11 Cumulative Security Update"),
-                    (100, "System and drivers are up to date", "Installed security intelligence, hardware drivers, and Windows updates. Your desktop will stay calm on first boot.")
+                    (12, "Checking network and Defender...", "Updating Microsoft Defender security intelligence...", "Checking..."),
+                    (28, "Scanning Windows & driver updates...", "Checking Microsoft Update catalog for hardware drivers and patches...", "Checking..."),
+                    (52, "Downloading 2 updates (42%)...", "Hardware Display & Chipset Drivers + Defender Intelligence", "Downloading..."),
+                    (82, "Installing 2 updates (78%)...", includeCumulativeUpdates ? "Cumulative OS Security Update + Drivers" : "Hardware Drivers + Small Security Patch", "Installing..."),
+                    (100, "System and drivers are up to date", "Installed security intelligence, hardware drivers, and small patches. Your desktop stays quiet on first boot.", "Check again")
                 };
 
                 foreach (var s in stages)
                 {
                     if (ct.IsCancellationRequested) return false;
-                    reportStatus(s.pct, s.head, s.sub);
-                    await Task.Delay(520, ct).ConfigureAwait(false);
+                    reportStatus(s.pct, s.head, s.sub, s.btn);
+                    await Task.Delay(480, ct).ConfigureAwait(false);
                 }
                 return true;
             }
@@ -174,7 +175,7 @@ namespace ZeroBuilder.Setup
                     catch { }
                 }
 
-                reportStatus(6, "Checking internet connection...", "Verifying network reachability before contacting Windows Update...");
+                reportStatus(6, "Checking internet connection...", "Verifying network reachability before contacting Windows Update...", "Checking...");
                 bool online = NetworkInterface.GetIsNetworkAvailable();
                 if (online)
                 {
@@ -195,13 +196,13 @@ namespace ZeroBuilder.Setup
                 if (!online)
                 {
                     Log("Skipped updates: offline.");
-                    reportStatus(0, "No internet connection detected", "No problem — you can skip for now and run Windows Update anytime from Settings.");
+                    reportStatus(0, "No internet connection detected", "No problem — you can skip for now and run Windows Update anytime from Settings.", "Try again");
                     return false;
                 }
 
                 if (ct.IsCancellationRequested) return false;
 
-                reportStatus(12, "Updating Microsoft Defender...", "Fetching latest security intelligence definitions silently...");
+                reportStatus(12, "Updating Microsoft Defender...", "Fetching latest security intelligence definitions silently...", "Checking...");
                 string mpCmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Windows Defender\MpCmdRun.exe");
                 if (File.Exists(mpCmd))
                 {
@@ -210,7 +211,16 @@ namespace ZeroBuilder.Setup
 
                 if (ct.IsCancellationRequested) return false;
 
-                reportStatus(22, "Searching Windows & driver updates...", "Scanning Windows Update catalog for hardware drivers and security patches...");
+                reportStatus(18, "Starting Windows Update service...", "Preparing the Windows Update client for hardware drivers and patches...", "Checking...");
+                RunProcess("sc.exe", "start wuauserv", Log, 8000);
+                for (int w = 0; w < 6 && !ct.IsCancellationRequested; w++)
+                {
+                    Thread.Sleep(300);
+                }
+
+                if (ct.IsCancellationRequested) return false;
+
+                reportStatus(22, "Searching Windows & driver updates...", "Scanning Windows Update catalog for hardware drivers and security patches...", "Checking...");
                 try
                 {
                     var sessionType = Type.GetTypeFromProgID("Microsoft.Update.Session");
@@ -218,90 +228,210 @@ namespace ZeroBuilder.Setup
                     if (sessionType == null || collType == null)
                     {
                         Log("WUA COM unavailable.");
-                        reportStatus(100, "Windows Update will complete after sign-in", "Windows Update service is not ready yet in this session; continuing.");
+                        reportStatus(100, "Windows Update will complete after sign-in", "Windows Update service is not ready yet in this session; continuing.", "Try again");
                         return false;
                     }
 
                     object session = Activator.CreateInstance(sessionType)!;
                     object searcher = sessionType.InvokeMember("CreateUpdateSearcher", BindingFlags.InvokeMethod, null, session, null)!;
-                    object searchResult = searcher.GetType().InvokeMember(
-                        "Search",
-                        BindingFlags.InvokeMethod,
-                        null,
-                        searcher,
-                        new object[] { "IsInstalled=0 and IsHidden=0 and BrowseOnly=0" })!;
 
-                    object updates = searchResult.GetType().InvokeMember("Updates", BindingFlags.GetProperty, null, searchResult, null)!;
-                    int count = Convert.ToInt32(updates.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, updates, null));
-                    Log($"Found {count} pending Windows/driver update(s).");
-
-                    if (count <= 0)
-                    {
-                        reportStatus(100, "Your PC is up to date", "No pending Windows or hardware driver updates were found.");
-                        return true;
-                    }
-
-                    int installedOk = 0;
-                    for (int i = 0; i < count; i++)
+                    object? searchResult = null;
+                    Exception? lastSearchErr = null;
+                    for (int attempt = 0; attempt < 2; attempt++)
                     {
                         if (ct.IsCancellationRequested) return false;
+                        try
+                        {
+                            object searchJob = searcher.GetType().InvokeMember(
+                                "BeginSearch",
+                                BindingFlags.InvokeMethod,
+                                null,
+                                searcher,
+                                new object?[] { "IsInstalled=0 and IsHidden=0 and BrowseOnly=0", null, null })!;
 
+                            while (!Convert.ToBoolean(searchJob.GetType().InvokeMember("IsCompleted", BindingFlags.GetProperty, null, searchJob, null)))
+                            {
+                                if (ct.IsCancellationRequested)
+                                {
+                                    try { searchJob.GetType().InvokeMember("RequestAbort", BindingFlags.InvokeMethod, null, searchJob, null); } catch { }
+                                    return false;
+                                }
+                                Thread.Sleep(350);
+                            }
+
+                            searchResult = searcher.GetType().InvokeMember("EndSearch", BindingFlags.InvokeMethod, null, searcher, new object[] { searchJob });
+                            lastSearchErr = null;
+                            break;
+                        }
+                        catch (Exception ex) when (attempt == 0)
+                        {
+                            lastSearchErr = ex;
+                            Log($"First WUA search attempt deferred ({ex.Message}); retrying in 4s...");
+                            reportStatus(22, "Warming up Windows Update...", "First scan needed a moment; retrying automatically...", "Checking...");
+                            for (int s = 0; s < 12 && !ct.IsCancellationRequested; s++) Thread.Sleep(330);
+                        }
+                    }
+
+                    if (searchResult == null)
+                    {
+                        throw lastSearchErr ?? new InvalidOperationException("Windows Update search did not return a result.");
+                    }
+
+                    object updates = searchResult.GetType().InvokeMember("Updates", BindingFlags.GetProperty, null, searchResult, null)!;
+                    int totalFound = Convert.ToInt32(updates.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, updates, null));
+                    Log($"Found {totalFound} pending Windows/driver update(s).");
+
+                    object selectedColl = Activator.CreateInstance(collType)!;
+                    int selectedCount = 0;
+                    int deferredLargeCount = 0;
+                    var selectedTitles = new List<string>();
+                    const long LargeUpdateCutoffBytes = 150L * 1024L * 1024L;
+
+                    for (int i = 0; i < totalFound; i++)
+                    {
                         object? upd = updates.GetType().InvokeMember("Item", BindingFlags.GetProperty, null, updates, new object[] { i });
                         if (upd == null) continue;
 
                         string title = Convert.ToString(upd.GetType().InvokeMember("Title", BindingFlags.GetProperty, null, upd, null)) ?? $"Update {i + 1}";
-                        bool eulaOk = Convert.ToBoolean(upd.GetType().InvokeMember("EulaAccepted", BindingFlags.GetProperty, null, upd, null));
+                        int updType = 1;
+                        long maxBytes = 0;
+                        try { updType = Convert.ToInt32(upd.GetType().InvokeMember("Type", BindingFlags.GetProperty, null, upd, null)); } catch { }
+                        try { maxBytes = Convert.ToInt64(upd.GetType().InvokeMember("MaxDownloadSize", BindingFlags.GetProperty, null, upd, null)); } catch { }
+
+                        bool isLargeLcu = updType != 2 && (
+                            maxBytes > LargeUpdateCutoffBytes
+                            || title.IndexOf("Cumulative Update", StringComparison.OrdinalIgnoreCase) >= 0
+                            || title.IndexOf("Feature Update", StringComparison.OrdinalIgnoreCase) >= 0
+                            || (title.IndexOf("Security Update", StringComparison.OrdinalIgnoreCase) >= 0
+                                && (title.Contains("(26") || title.Contains("(25") || title.Contains("(24"))));
+
+                        if (!includeCumulativeUpdates && isLargeLcu)
+                        {
+                            deferredLargeCount++;
+                            Log($"Deferred large OS update to Settings -> Windows Update ({maxBytes / (1024 * 1024)} MB): {title}");
+                            continue;
+                        }
+
+                        bool eulaOk = false;
+                        try { eulaOk = Convert.ToBoolean(upd.GetType().InvokeMember("EulaAccepted", BindingFlags.GetProperty, null, upd, null)); } catch { }
                         if (!eulaOk)
                         {
                             try { upd.GetType().InvokeMember("AcceptEula", BindingFlags.InvokeMethod, null, upd, null); } catch { }
                         }
 
-                        int dlPct = 26 + ((36 * i) / Math.Max(1, count));
-                        reportStatus(dlPct, $"Downloading update {i + 1} of {count}...", title);
-
-                        object singleColl = Activator.CreateInstance(collType)!;
-                        singleColl.GetType().InvokeMember("Add", BindingFlags.InvokeMethod, null, singleColl, new object[] { upd });
-
-                        object downloader = sessionType.InvokeMember("CreateUpdateDownloader", BindingFlags.InvokeMethod, null, session, null)!;
-                        downloader.GetType().InvokeMember("Updates", BindingFlags.SetProperty, null, downloader, new object[] { singleColl });
-                        object dlRes = downloader.GetType().InvokeMember("Download", BindingFlags.InvokeMethod, null, downloader, null)!;
-                        int dlCode = Convert.ToInt32(dlRes.GetType().InvokeMember("ResultCode", BindingFlags.GetProperty, null, dlRes, null));
-                        if (dlCode != 2 && dlCode != 3)
-                        {
-                            Log($"Download skipped/failed (code {dlCode}): {title}");
-                            continue;
-                        }
-
-                        if (ct.IsCancellationRequested) return false;
-
-                        int instPct = 28 + ((68 * (i + 1)) / Math.Max(1, count));
-                        reportStatus(Math.Min(96, instPct), $"Installing update {i + 1} of {count}...", title);
-
-                        object installer = sessionType.InvokeMember("CreateUpdateInstaller", BindingFlags.InvokeMethod, null, session, null)!;
-                        installer.GetType().InvokeMember("Updates", BindingFlags.SetProperty, null, installer, new object[] { singleColl });
-                        object instRes = installer.GetType().InvokeMember("Install", BindingFlags.InvokeMethod, null, installer, null)!;
-                        int instCode = Convert.ToInt32(instRes.GetType().InvokeMember("ResultCode", BindingFlags.GetProperty, null, instRes, null));
-                        if (instCode == 2 || instCode == 3)
-                        {
-                            installedOk++;
-                            Log($"Installed (code {instCode}): {title}");
-                        }
-                        else
-                        {
-                            Log($"Install returned code {instCode}: {title}");
-                        }
+                        selectedColl.GetType().InvokeMember("Add", BindingFlags.InvokeMethod, null, selectedColl, new object[] { upd });
+                        selectedTitles.Add(title);
+                        selectedCount++;
                     }
 
-                    reportStatus(
-                        100,
-                        "Updates installed",
-                        $"Installed {installedOk} of {count} Windows & hardware driver update(s). Any pending restart completes after Finish.");
+                    if (selectedCount == 0)
+                    {
+                        string msg = deferredLargeCount > 0
+                            ? $"Defender & drivers are current ({deferredLargeCount} large monthly OS update deferred to Settings -> Windows Update)."
+                            : "No pending hardware drivers or patches were found.";
+                        reportStatus(100, "System and drivers are ready", msg, "Check again");
+                        return true;
+                    }
+
+                    // Batch download with live progress polling & clean RequestAbort on cancel
+                    reportStatus(26, $"Downloading {selectedCount} update(s)...", selectedTitles[0], "Downloading...");
+                    object downloader = sessionType.InvokeMember("CreateUpdateDownloader", BindingFlags.InvokeMethod, null, session, null)!;
+                    downloader.GetType().InvokeMember("Updates", BindingFlags.SetProperty, null, downloader, new object[] { selectedColl });
+                    object downloadJob = downloader.GetType().InvokeMember("BeginDownload", BindingFlags.InvokeMethod, null, downloader, new object?[] { null, null, null })!;
+
+                    while (!Convert.ToBoolean(downloadJob.GetType().InvokeMember("IsCompleted", BindingFlags.GetProperty, null, downloadJob, null)))
+                    {
+                        if (ct.IsCancellationRequested)
+                        {
+                            try { downloadJob.GetType().InvokeMember("RequestAbort", BindingFlags.InvokeMethod, null, downloadJob, null); } catch { }
+                            return false;
+                        }
+
+                        int dlProgPct = 0;
+                        int curIdx = 0;
+                        try
+                        {
+                            object? prog = downloadJob.GetType().InvokeMember("GetProgress", BindingFlags.InvokeMethod, null, downloadJob, null);
+                            if (prog != null)
+                            {
+                                dlProgPct = Convert.ToInt32(prog.GetType().InvokeMember("PercentComplete", BindingFlags.GetProperty, null, prog, null));
+                                curIdx = Convert.ToInt32(prog.GetType().InvokeMember("CurrentUpdateIndex", BindingFlags.GetProperty, null, prog, null));
+                            }
+                        }
+                        catch { }
+
+                        dlProgPct = Math.Max(0, Math.Min(100, dlProgPct));
+                        string curTitle = (curIdx >= 0 && curIdx < selectedTitles.Count) ? selectedTitles[curIdx] : selectedTitles[0];
+                        int overallPct = 26 + (int)Math.Round(dlProgPct * 0.38);
+                        reportStatus(overallPct, $"Downloading {selectedCount} update(s) ({dlProgPct}%)...", curTitle, "Downloading...");
+                        Thread.Sleep(350);
+                    }
+
+                    object dlRes = downloader.GetType().InvokeMember("EndDownload", BindingFlags.InvokeMethod, null, downloader, new object[] { downloadJob })!;
+                    int dlCode = Convert.ToInt32(dlRes.GetType().InvokeMember("ResultCode", BindingFlags.GetProperty, null, dlRes, null));
+                    if (dlCode != 2 && dlCode != 3)
+                    {
+                        Log($"Batch download returned code {dlCode}.");
+                        reportStatus(22, "Download did not finish cleanly", $"Windows Update returned code {dlCode}. Click Try again or skip for now.", "Try again");
+                        return false;
+                    }
+
+                    if (ct.IsCancellationRequested) return false;
+
+                    // Batch install with live progress polling & clean RequestAbort on cancel
+                    reportStatus(66, $"Installing {selectedCount} update(s)...", selectedTitles[0], "Installing...");
+                    object installer = sessionType.InvokeMember("CreateUpdateInstaller", BindingFlags.InvokeMethod, null, session, null)!;
+                    installer.GetType().InvokeMember("Updates", BindingFlags.SetProperty, null, installer, new object[] { selectedColl });
+                    object installJob = installer.GetType().InvokeMember("BeginInstall", BindingFlags.InvokeMethod, null, installer, new object?[] { null, null, null })!;
+
+                    while (!Convert.ToBoolean(installJob.GetType().InvokeMember("IsCompleted", BindingFlags.GetProperty, null, installJob, null)))
+                    {
+                        if (ct.IsCancellationRequested)
+                        {
+                            try { installJob.GetType().InvokeMember("RequestAbort", BindingFlags.InvokeMethod, null, installJob, null); } catch { }
+                            return false;
+                        }
+
+                        int instProgPct = 0;
+                        int curIdx = 0;
+                        try
+                        {
+                            object? prog = installJob.GetType().InvokeMember("GetProgress", BindingFlags.InvokeMethod, null, installJob, null);
+                            if (prog != null)
+                            {
+                                instProgPct = Convert.ToInt32(prog.GetType().InvokeMember("PercentComplete", BindingFlags.GetProperty, null, prog, null));
+                                curIdx = Convert.ToInt32(prog.GetType().InvokeMember("CurrentUpdateIndex", BindingFlags.GetProperty, null, prog, null));
+                            }
+                        }
+                        catch { }
+
+                        instProgPct = Math.Max(0, Math.Min(100, instProgPct));
+                        string curTitle = (curIdx >= 0 && curIdx < selectedTitles.Count) ? selectedTitles[curIdx] : selectedTitles[0];
+                        int overallPct = 66 + (int)Math.Round(instProgPct * 0.31);
+                        reportStatus(overallPct, $"Installing {selectedCount} update(s) ({instProgPct}%)...", curTitle, "Installing...");
+                        Thread.Sleep(350);
+                    }
+
+                    object instRes = installer.GetType().InvokeMember("EndInstall", BindingFlags.InvokeMethod, null, installer, new object[] { installJob })!;
+                    int instCode = Convert.ToInt32(instRes.GetType().InvokeMember("ResultCode", BindingFlags.GetProperty, null, instRes, null));
+                    Log($"Batch install finished with code {instCode} for {selectedCount} update(s) (deferred large LCUs: {deferredLargeCount}).");
+
+                    if (instCode != 2 && instCode != 3)
+                    {
+                        reportStatus(66, "Some updates could not be applied", $"Windows Update returned code {instCode}. You can skip and let Settings -> Windows Update finish later.", "Try again");
+                        return false;
+                    }
+
+                    string summary = deferredLargeCount > 0
+                        ? $"Installed {selectedCount} driver/security update(s). {deferredLargeCount} large monthly OS update deferred to Settings -> Windows Update to keep setup fast."
+                        : $"Installed {selectedCount} hardware driver & security update(s). Any pending restart completes after Finish.";
+                    reportStatus(100, "Updates installed", summary, "Check again");
                     return true;
                 }
                 catch (Exception ex)
                 {
                     Log("Update step note: " + ex.Message);
-                    reportStatus(100, "Could not complete all updates right now", "Continuing cleanly — Windows Update remains enabled so updates can finish after sign-in.");
+                    reportStatus(22, "Update check hit a temporary snag", "Click Try again or click Skip for now — Windows Update remains ready in Settings.", "Try again");
                     return false;
                 }
             }, ct).ConfigureAwait(false);
@@ -859,6 +989,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             sb.AppendLine("    Start-Sleep -Seconds 2");
             sb.AppendLine("}");
             sb.AppendLine("try {");
+            sb.AppendLine("    [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tree\\Microsoft\\Windows\\Time Zone\\SynchronizeTimeZone', 'Enabled', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
             sb.AppendLine("    Enable-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Time Zone\\' -TaskName 'SynchronizeTimeZone' -ErrorAction SilentlyContinue | Out-Null");
             sb.AppendLine("    Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*rgnupdt*' -or $_.Actions.Execute -like '*tzsync*' -or $_.Actions.Execute -like '*rgnupdt*' } | Enable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null");
             sb.AppendLine("} catch {}");
