@@ -50,7 +50,7 @@ You do not need any coding tools or scripts to build your own ISO.
 6. Open the Review and build tab. Choose whether to enable CompactOS compression, disable Reserved Storage, keep only your selected edition in the ISO, or bypass Windows 11 hardware checks (for virtual machines or older hardware without TPM 2.0 or Secure Boot).
 7. Click Build custom ISO. When it finishes, write the new ISO file to a USB drive with Rufus (or mount it in VirtualBox or Hyper-V) and boot from it to install Windows.
 
-During installation, the built-in Project Zero installer formats and sets up your drive, and on first boot you choose your region, keyboard layout, local account name, and PC name without needing an online Microsoft account.
+During installation, the built-in Project Zero installer automatically detects UEFI (GPT) or Legacy BIOS (MBR) firmware to partition and set up your drive. On first boot, Stage 2 lets you pick your region, keyboard layout, local account name, and PC name without a Microsoft account, and optionally install Defender, hardware driver, and Windows updates before entering the desktop.
 
 You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of free disk space for the output ISO (or more if you choose Full Offline WIM mode with all editions kept).
 
@@ -72,7 +72,7 @@ You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of fr
     <td width="50%">
       <img src="docs/screenshots/winpe-drive.png" alt="Project Zero WinPE Drive Installer" />
       <br />
-      <sub>Stage 1 boot installer in WinPE with custom partition sizing and automatic UEFI GPT setup (EFI, Windows, Recovery).</sub>
+      <sub>Stage 1 boot installer in WinPE with custom partition sizing and automatic UEFI (GPT) or Legacy BIOS (MBR) setup.</sub>
     </td>
   </tr>
   <tr>
@@ -112,7 +112,7 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 | Protected essentials | Microsoft Defender, Windows Update, Microsoft Store, Windows Security, WinRE recovery, networking, audio, USB, DirectX, .NET and VC++ runtimes | Locked on. Zero Builder cannot disable or remove them. |
 | Consumer apps | Promotional and optional inbox apps such as Clipchamp, News, Solitaire, consumer Teams, Outlook web app, Copilot, and OneDrive | Removed only when checked or selected by a preset. Each lists what it does and how to get it back. |
 | Privacy and background options | Required diagnostic level, Advertising ID, Edge background and startup boost off, Game DVR capture, Consumer Features, Widgets, and Chat | Optional policies and Edge defaults. Everything remains reversible in Windows or with the restore script. |
-| Appearance and setup defaults | Dark mode, bundled 4K wallpapers plus an opt-in online wallpaper browser, 46-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, CompactOS and Reserved Storage toggles, single-edition ISO trimming, and `LabConfig` hardware bypass | Applied during install or on first sign-in without touching your original ISO. |
+| Appearance and setup defaults | Dark mode, bundled 4K wallpapers plus an opt-in online wallpaper browser, 46-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, CompactOS and Reserved Storage toggles, single-edition ISO trimming, silent BitLocker auto-encryption opt-out, and `LabConfig` hardware bypass | Applied during install or on first sign-in without touching your original ISO. |
 
 ---
 
@@ -141,9 +141,9 @@ Because custom icons are applied strictly through registry keys, shortcuts, and 
 
 ## Under the hood
 
-Zero Builder mounts your source ISO read-only to read edition metadata and provisioned apps from `install.wim` or `install.esd`. In the default Fast ISO mode, it uses roughly 15 MB of temporary space, generates `autounattend.xml` and `setup-plan.json`, injects the C++20 installer (`ProjectZeroWinPE.exe`) into `boot.wim`, stages `ProjectZeroSetup.exe` under `sources\$OEM$`, and streams a UDF 1.02 UEFI ISO directly with Windows' `IMAPI2FS` COM API and 64-bit `SHCreateStreamOnFileEx` so WIM files over 4 GB write cleanly without `oscdimg.exe` or external binaries.
+Zero Builder mounts your source ISO read-only to read edition metadata and provisioned apps from `install.wim` or `install.esd`. In the default Fast ISO mode, it uses roughly 15 MB of temporary space, generates `autounattend.xml` and `setup-plan.json`, injects the C++20 installer (`ProjectZeroWinPE.exe`) into `boot.wim`, stages `ProjectZeroSetup.exe` under `sources\$OEM$`, and streams a UDF 1.02 ISO directly with Windows' `IMAPI2FS` COM API and 64-bit `SHCreateStreamOnFileEx` so WIM files over 4 GB write cleanly without `oscdimg.exe` or external binaries. Writing that ISO to a USB flash drive with Rufus boots both UEFI (GPT) and Legacy BIOS (MBR) PCs, while direct optical or VM ISO boot uses UEFI unless Windows ADK `oscdimg.exe` is installed for dual BIOS+UEFI ISO boot.
 
-On boot, `ProjectZeroWinPE.exe` is statically linked (`/MT`) against inbox WinPE libraries (`user32`, `gdi32`, `gdiplus`, `comdlg32`, `advapi32`, `shell32`, `ole32`), supports `drvload.exe` driver loading, applies Windows with `dism.exe`, writes EFI boot files with `bcdboot`, and offers a one-click Standard Setup (`X:\sources\setup.exe`) fallback. On first boot, the 64-bit `.NET Framework 4.7.2` setup app (`ProjectZeroSetup.exe`) runs in software rendering mode (`RenderMode.SoftwareOnly`) so it works cleanly before GPU drivers load.
+On boot, `ProjectZeroWinPE.exe` is statically linked (`/MT`) against inbox WinPE libraries (`user32`, `gdi32`, `gdiplus`, `comdlg32`, `advapi32`, `shell32`, `ole32`), automatically detects UEFI vs Legacy BIOS firmware (`IsUefiFirmware`), partitions GPT or MBR accordingly (handling both clean installs and existing MBR System partitions), configures `bcdboot` (`/f UEFI` or `/f BIOS`), supports `drvload.exe` driver loading, applies Windows with `dism.exe`, scales cleanly from `800x600` to `4K`, switches to the highest supported firmware display mode, and offers a one-click Standard Setup (`X:\sources\setup.exe`) fallback. On first boot, the 64-bit `.NET Framework 4.7.2` setup app (`ProjectZeroSetup.exe`) runs in software rendering mode (`RenderMode.SoftwareOnly`) so it works cleanly before GPU drivers load.
 
 ---
 
@@ -170,7 +170,7 @@ cl /nologo /std:c++20 /O2 /MT /DUNICODE /D_UNICODE /EHsc ^
   src\ZeroBuilder.WinPE\WinPEBackend.cpp ^
   src\ZeroBuilder.WinPE\WinPEUi.cpp ^
   /link /SUBSYSTEM:WINDOWS /OUT:Assets\Setup\ProjectZeroWinPE.exe ^
-  user32.lib gdi32.lib gdiplus.lib comdlg32.lib shell32.lib ole32.lib
+  user32.lib gdi32.lib gdiplus.lib comdlg32.lib advapi32.lib shell32.lib ole32.lib
 ```
 
 ### Repository layout
