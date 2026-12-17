@@ -23,6 +23,14 @@ namespace pz::winpe
             return s;
         }
 
+        bool IsMbrSystemPartitionCandidate(const PartitionEntry& p, int targetPartNum)
+        {
+            if (p.IsUnallocated || p.PartitionNumber <= 0 || p.PartitionNumber == targetPartNum) return false;
+            if (ToLower(p.Type) != L"primary") return false;
+            if (ToLower(p.Label).find(L"system") != std::wstring::npos) return true;
+            return p.SizeGb > 0.03 && p.SizeGb <= 1.2;
+        }
+
         std::wstring DecodeConsoleBytes(const std::string& raw)
         {
             if (raw.empty()) return {};
@@ -778,7 +786,7 @@ namespace pz::winpe
                     {
                         hasAnyPart = true;
                         std::wstring tl = ToLower(p.Type);
-                        if (tl == L"system") hasSysPart = true;
+                        if (tl == L"system" || (!uefi && IsMbrSystemPartitionCandidate(p, -1))) hasSysPart = true;
                     }
                 }
                 break;
@@ -892,6 +900,10 @@ namespace pz::winpe
                         {
                             ++nonFreePartCount;
                             if (ToLower(p.Type) == L"system") sysPartNum = p.PartitionNumber;
+                            else if (!uefi && sysPartNum == 0 && IsMbrSystemPartitionCandidate(p, target.PartitionNumber))
+                            {
+                                sysPartNum = p.PartitionNumber;
+                            }
                         }
                     }
                     break;
@@ -958,12 +970,18 @@ namespace pz::winpe
             dp << L"select disk " << target.DiskNumber << L"\r\n";
             if (sysPartNum > 0)
             {
-                dp << L"select partition " << sysPartNum << L"\r\n"
-                   << L"assign letter=" << sysLetter << L"\r\n";
+                dp << L"select partition " << sysPartNum << L"\r\n";
+                if (!uefi) dp << L"active\r\n";
+                dp << L"assign letter=" << sysLetter << L"\r\n";
             }
             dp << L"select partition " << target.PartitionNumber << L"\r\n"
-               << L"format quick fs=ntfs label=\"Windows\"\r\n"
-               << L"assign letter=" << winLetter << L"\r\n";
+               << L"format quick fs=ntfs label=\"Windows\"\r\n";
+            if (!uefi && sysPartNum == 0)
+            {
+                dp << L"active\r\n";
+                sysRoot = winRoot;
+            }
+            dp << L"assign letter=" << winLetter << L"\r\n";
 
             auto dpRes = RunDiskpartScript(dp.str());
             if (dpRes.ExitCode != 0)
@@ -1040,14 +1058,30 @@ namespace pz::winpe
         }
 
         if (onProgress) onProgress(94, L"Configuring boot loader...");
-        std::wstring bcdCmd = winRoot + L"\\Windows\\System32\\bcdboot.exe " +
-            winRoot + L"\\Windows /s " + sysRoot + (uefi ? L" /f UEFI" : L" /f BIOS");
+        if (!uefi && GetFileAttributesW((sysRoot + L"\\").c_str()) == INVALID_FILE_ATTRIBUTES)
+        {
+            sysRoot = winRoot;
+        }
+        std::wstring bcdArgs = winRoot + L"\\Windows /s " + sysRoot + (uefi ? L" /f UEFI" : L" /f BIOS");
+        std::wstring bcdCmd = winRoot + L"\\Windows\\System32\\bcdboot.exe " + bcdArgs;
         AppendLog(L"Running: " + bcdCmd);
         auto bcdRes = RunProcessCapture(bcdCmd);
+        if (bcdRes.ExitCode != 0 && GetFileAttributesW(L"X:\\Windows\\System32\\bcdboot.exe") != INVALID_FILE_ATTRIBUTES)
+        {
+            AppendLog(L"Target bcdboot failed (exit " + std::to_wstring(bcdRes.ExitCode) + L"): " + bcdRes.StdOut);
+            std::wstring fallbackCmd = L"X:\\Windows\\System32\\bcdboot.exe " + bcdArgs;
+            AppendLog(L"Retrying with WinPE bcdboot: " + fallbackCmd);
+            bcdRes = RunProcessCapture(fallbackCmd);
+        }
         if (bcdRes.ExitCode != 0)
         {
             AppendLog(L"bcdboot failed: " + bcdRes.StdOut);
-            outError = L"Boot configuration failed (bcdboot exit " + std::to_wstring(bcdRes.ExitCode) + L").";
+            std::wstring detail = Trim(bcdRes.StdOut);
+            size_t nl = detail.find_first_of(L"\r\n");
+            if (nl != std::wstring::npos) detail = detail.substr(0, nl);
+            if (detail.size() > 96) detail = detail.substr(0, 96) + L"...";
+            outError = L"Boot configuration failed (bcdboot exit " + std::to_wstring(bcdRes.ExitCode) + L")" +
+                (detail.empty() ? L"." : (L": " + detail));
             return false;
         }
 

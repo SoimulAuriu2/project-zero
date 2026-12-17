@@ -374,4 +374,16 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         proc.WaitForExit();
         Assert.Equal(0, proc.ExitCode);
     }
+
+    [Fact]
+    public void WinPEBackend_HandlesLegacyBiosMbrBootConfigurationSafely()
+    {
+        var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "ZeroBuilder.WinPE", "WinPEBackend.cpp"));
+        Assert.True(File.Exists(path));
+        var src = File.ReadAllText(path);
+        Assert.Contains("IsMbrSystemPartitionCandidate", src);
+        Assert.Contains("sysRoot = winRoot", src);
+        Assert.Contains(" /f BIOS", src);
+        Assert.Contains(@"X:\\Windows\\System32\\bcdboot.exe", src);
+    }
 }

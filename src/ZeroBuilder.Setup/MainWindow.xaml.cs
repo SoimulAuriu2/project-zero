@@ -34,6 +34,104 @@ namespace ZeroBuilder.Setup
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr LoadKeyboardLayout(string pwszKLID, uint flags);
 
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int nIndex);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool EnumDisplaySettingsW(string? lpszDeviceName, int iModeNum, ref DEVMODEW lpDevMode);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int ChangeDisplaySettingsW(ref DEVMODEW lpDevMode, uint dwFlags);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DEVMODEW
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmDeviceName;
+            public ushort dmSpecVersion;
+            public ushort dmDriverVersion;
+            public ushort dmSize;
+            public ushort dmDriverExtra;
+            public uint dmFields;
+            public int dmPositionX;
+            public int dmPositionY;
+            public uint dmDisplayOrientation;
+            public uint dmDisplayFixedOutput;
+            public short dmColor;
+            public short dmDuplex;
+            public short dmYResolution;
+            public short dmTTOption;
+            public short dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmFormName;
+            public ushort dmLogPixels;
+            public uint dmBitsPerPel;
+            public uint dmPelsWidth;
+            public uint dmPelsHeight;
+            public uint dmDisplayFlags;
+            public uint dmDisplayFrequency;
+            public uint dmICMMethod;
+            public uint dmICMIntent;
+            public uint dmMediaType;
+            public uint dmDitherType;
+            public uint dmReserved1;
+            public uint dmReserved2;
+            public uint dmPanningWidth;
+            public uint dmPanningHeight;
+        }
+
+        private static void TrySwitchToBestDisplayMode()
+        {
+            try
+            {
+                const uint DM_BITSPERPEL = 0x00040000;
+                const uint DM_PELSWIDTH = 0x00080000;
+                const uint DM_PELSHEIGHT = 0x00100000;
+                const uint CDS_TEST = 0x00000002;
+                const int DISP_CHANGE_SUCCESSFUL = 0;
+
+                int curW = GetSystemMetrics(0);
+                int curH = GetSystemMetrics(1);
+                long curArea = (curW > 0 && curH > 0) ? (long)curW * curH : 0L;
+
+                var best = default(DEVMODEW);
+                long bestArea = curArea;
+                bool bestWide = false;
+
+                int i = 0;
+                while (true)
+                {
+                    var dm = new DEVMODEW { dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODEW)) };
+                    if (!EnumDisplaySettingsW(null, i++, ref dm)) break;
+                    if (dm.dmBitsPerPel != 32 || dm.dmPelsWidth < 800 || dm.dmPelsHeight < 600 ||
+                        dm.dmPelsWidth > 3840 || dm.dmPelsHeight > 2160)
+                    {
+                        continue;
+                    }
+
+                    long area = (long)dm.dmPelsWidth * dm.dmPelsHeight;
+                    bool wide = (dm.dmPelsWidth * 9 == dm.dmPelsHeight * 16) || (dm.dmPelsWidth * 10 == dm.dmPelsHeight * 16);
+                    if (area > bestArea || (area == bestArea && wide && !bestWide))
+                    {
+                        var probe = dm;
+                        probe.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL;
+                        if (ChangeDisplaySettingsW(ref probe, CDS_TEST) == DISP_CHANGE_SUCCESSFUL)
+                        {
+                            best = probe;
+                            bestArea = area;
+                            bestWide = wide;
+                        }
+                    }
+                }
+
+                if (bestArea > curArea && best.dmPelsWidth > 0)
+                {
+                    ChangeDisplaySettingsW(ref best, 0);
+                }
+            }
+            catch { }
+        }
+
         public MainWindow(bool previewMode, int initialStep, string? capturePath = null, int? previewWidth = null, int? previewHeight = null, bool walkthroughMode = false)
         {
             InitializeComponent();
@@ -156,6 +254,7 @@ namespace ZeroBuilder.Setup
             }
             else
             {
+                TrySwitchToBestDisplayMode();
                 WindowState = WindowState.Maximized;
                 Topmost = true;
             }

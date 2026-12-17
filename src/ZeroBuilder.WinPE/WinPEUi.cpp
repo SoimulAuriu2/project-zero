@@ -328,6 +328,49 @@ namespace pz::winpe
             st.BackBufH = 0;
         }
 
+        void TrySwitchToBestDisplayMode()
+        {
+            int curW = GetSystemMetrics(SM_CXSCREEN);
+            int curH = GetSystemMetrics(SM_CYSCREEN);
+            unsigned long long curArea = (curW > 0 && curH > 0)
+                ? static_cast<unsigned long long>(curW) * static_cast<unsigned long long>(curH)
+                : 0ULL;
+
+            DEVMODEW best{};
+            unsigned long long bestArea = curArea;
+            bool bestWide = false;
+
+            DEVMODEW dm{};
+            dm.dmSize = sizeof(dm);
+            for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &dm); ++i)
+            {
+                if (dm.dmBitsPerPel != 32) continue;
+                if (dm.dmPelsWidth < 800 || dm.dmPelsHeight < 600) continue;
+                if (dm.dmPelsWidth > 3840 || dm.dmPelsHeight > 2160) continue;
+
+                unsigned long long area = static_cast<unsigned long long>(dm.dmPelsWidth) * static_cast<unsigned long long>(dm.dmPelsHeight);
+                bool wide = (dm.dmPelsWidth * 9 == dm.dmPelsHeight * 16) || (dm.dmPelsWidth * 10 == dm.dmPelsHeight * 16);
+                if (area > bestArea || (area == bestArea && wide && !bestWide))
+                {
+                    DEVMODEW probe = dm;
+                    probe.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL;
+                    if (ChangeDisplaySettingsW(&probe, CDS_TEST) == DISP_CHANGE_SUCCESSFUL)
+                    {
+                        best = probe;
+                        bestArea = area;
+                        bestWide = wide;
+                    }
+                }
+                ZeroMemory(&dm, sizeof(dm));
+                dm.dmSize = sizeof(dm);
+            }
+
+            if (bestArea > curArea && best.dmPelsWidth > 0)
+            {
+                ChangeDisplaySettingsW(&best, 0);
+            }
+        }
+
         void SyncFullscreenToDisplay(AppState& st)
         {
             if (st.PreviewMode || !st.Hwnd) return;
@@ -1889,7 +1932,11 @@ namespace pz::winpe
                     st->Disks = st->AsyncDisks;
                     RebuildDriveRows(*st, st->AsyncSelectFirstPrimaryOnDisk ? st->AsyncTargetDisk : -1);
                 }
-                if (!st->PreviewMode) SyncFullscreenToDisplay(*st);
+                if (!st->PreviewMode)
+                {
+                    TrySwitchToBestDisplayMode();
+                    SyncFullscreenToDisplay(*st);
+                }
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
             }
@@ -1913,6 +1960,11 @@ namespace pz::winpe
         AppState state;
         state.Instance = hInstance;
         state.PreviewMode = previewMode || !IsRunningInWinPE();
+
+        if (!state.PreviewMode)
+        {
+            TrySwitchToBestDisplayMode();
+        }
 
         HDC screenDc = GetDC(nullptr);
         int dpi = GetDeviceCaps(screenDc, LOGPIXELSX);
