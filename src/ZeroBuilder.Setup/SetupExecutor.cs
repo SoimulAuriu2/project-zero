@@ -19,6 +19,44 @@ namespace ZeroBuilder.Setup
     {
         public const string CompletedMarkerPath = @"C:\Windows\Setup\ProjectZero\.completed";
 
+        [ComVisible(true)]
+        [ClassInterface(ClassInterfaceType.AutoDispatch)]
+        public sealed class WuaCallback
+        {
+            [DispId(0)]
+            public void Invoke(object job, object args) { }
+        }
+
+        public static bool ProbeWuaSearchSupport(out string error)
+        {
+            try
+            {
+                var sessionType = Type.GetTypeFromProgID("Microsoft.Update.Session");
+                if (sessionType == null)
+                {
+                    error = "Microsoft.Update.Session COM ProgID is not registered.";
+                    return false;
+                }
+                object session = Activator.CreateInstance(sessionType)!;
+                object searcher = sessionType.InvokeMember("CreateUpdateSearcher", BindingFlags.InvokeMethod, null, session, null)!;
+                var cb = new WuaCallback();
+                object job = searcher.GetType().InvokeMember(
+                    "BeginSearch",
+                    BindingFlags.InvokeMethod,
+                    null,
+                    searcher,
+                    new object?[] { "IsInstalled=0 and IsHidden=0", cb, null })!;
+                try { job.GetType().InvokeMember("RequestAbort", BindingFlags.InvokeMethod, null, job, null); } catch { }
+                error = string.Empty;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.InnerException?.Message ?? ex.Message;
+                return false;
+            }
+        }
+
         public static bool IsSetupAlreadyCompleted() => File.Exists(CompletedMarkerPath);
 
         public static readonly string[] ProtectedAppx =
@@ -234,6 +272,7 @@ namespace ZeroBuilder.Setup
 
                     object session = Activator.CreateInstance(sessionType)!;
                     object searcher = sessionType.InvokeMember("CreateUpdateSearcher", BindingFlags.InvokeMethod, null, session, null)!;
+                    var wuaCb = new WuaCallback();
 
                     object? searchResult = null;
                     Exception? lastSearchErr = null;
@@ -247,7 +286,7 @@ namespace ZeroBuilder.Setup
                                 BindingFlags.InvokeMethod,
                                 null,
                                 searcher,
-                                new object?[] { "IsInstalled=0 and IsHidden=0 and BrowseOnly=0", null, null })!;
+                                new object?[] { "IsInstalled=0 and IsHidden=0 and BrowseOnly=0", wuaCb, null })!;
 
                             while (!Convert.ToBoolean(searchJob.GetType().InvokeMember("IsCompleted", BindingFlags.GetProperty, null, searchJob, null)))
                             {
@@ -265,10 +304,29 @@ namespace ZeroBuilder.Setup
                         }
                         catch (Exception ex) when (attempt == 0)
                         {
-                            lastSearchErr = ex;
-                            Log($"First WUA search attempt deferred ({ex.Message}); retrying in 4s...");
+                            lastSearchErr = ex.InnerException ?? ex;
+                            Log($"First WUA async search attempt deferred ({lastSearchErr.Message}); retrying...");
                             reportStatus(22, "Warming up Windows Update...", "First scan needed a moment; retrying automatically...", "Checking...");
                             for (int s = 0; s < 12 && !ct.IsCancellationRequested; s++) Thread.Sleep(330);
+                        }
+                        catch (Exception ex)
+                        {
+                            lastSearchErr = ex.InnerException ?? ex;
+                            Log($"Async WUA search failed ({lastSearchErr.Message}); trying synchronous fallback...");
+                            try
+                            {
+                                searchResult = searcher.GetType().InvokeMember(
+                                    "Search",
+                                    BindingFlags.InvokeMethod,
+                                    null,
+                                    searcher,
+                                    new object[] { "IsInstalled=0 and IsHidden=0 and BrowseOnly=0" });
+                                lastSearchErr = null;
+                            }
+                            catch (Exception syncEx)
+                            {
+                                lastSearchErr = syncEx.InnerException ?? syncEx;
+                            }
                         }
                     }
 
@@ -337,7 +395,7 @@ namespace ZeroBuilder.Setup
                     reportStatus(26, $"Downloading {selectedCount} update(s)...", selectedTitles[0], "Downloading...");
                     object downloader = sessionType.InvokeMember("CreateUpdateDownloader", BindingFlags.InvokeMethod, null, session, null)!;
                     downloader.GetType().InvokeMember("Updates", BindingFlags.SetProperty, null, downloader, new object[] { selectedColl });
-                    object downloadJob = downloader.GetType().InvokeMember("BeginDownload", BindingFlags.InvokeMethod, null, downloader, new object?[] { null, null, null })!;
+                    object downloadJob = downloader.GetType().InvokeMember("BeginDownload", BindingFlags.InvokeMethod, null, downloader, new object?[] { wuaCb, wuaCb, null })!;
 
                     while (!Convert.ToBoolean(downloadJob.GetType().InvokeMember("IsCompleted", BindingFlags.GetProperty, null, downloadJob, null)))
                     {
@@ -382,7 +440,7 @@ namespace ZeroBuilder.Setup
                     reportStatus(66, $"Installing {selectedCount} update(s)...", selectedTitles[0], "Installing...");
                     object installer = sessionType.InvokeMember("CreateUpdateInstaller", BindingFlags.InvokeMethod, null, session, null)!;
                     installer.GetType().InvokeMember("Updates", BindingFlags.SetProperty, null, installer, new object[] { selectedColl });
-                    object installJob = installer.GetType().InvokeMember("BeginInstall", BindingFlags.InvokeMethod, null, installer, new object?[] { null, null, null })!;
+                    object installJob = installer.GetType().InvokeMember("BeginInstall", BindingFlags.InvokeMethod, null, installer, new object?[] { wuaCb, wuaCb, null })!;
 
                     while (!Convert.ToBoolean(installJob.GetType().InvokeMember("IsCompleted", BindingFlags.GetProperty, null, installJob, null)))
                     {
@@ -430,8 +488,9 @@ namespace ZeroBuilder.Setup
                 }
                 catch (Exception ex)
                 {
-                    Log("Update step note: " + ex.Message);
-                    reportStatus(22, "Update check hit a temporary snag", "Click Try again or click Skip for now — Windows Update remains ready in Settings.", "Try again");
+                    string reason = (ex.InnerException ?? ex).Message;
+                    Log("Update step note: " + reason);
+                    reportStatus(22, "Update check could not complete", $"{reason} — Click Try again or Skip for now.", "Try again");
                     return false;
                 }
             }, ct).ConfigureAwait(false);

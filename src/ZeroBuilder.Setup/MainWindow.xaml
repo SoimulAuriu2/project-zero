@@ -64,7 +64,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" MinHeight="38" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ContentPresenter x:Name="Cp" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -72,6 +72,7 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#412DB8" />
+                                <Setter TargetName="Cp" Property="Margin" Value="0,1,0,-1" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Background" Value="#D2CDE4" />
@@ -99,7 +100,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" MinHeight="38" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ContentPresenter x:Name="Cp" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -107,6 +108,7 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#E7E2F6" />
+                                <Setter TargetName="Cp" Property="Margin" Value="0,1,0,-1" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -220,15 +222,8 @@
         </Style>
     </Window.Resources>
 
-    <!-- Atmospheric Daylight Mist-Lavender Canvas -->
-    <Grid MouseLeftButtonDown="Backdrop_MouseLeftButtonDown">
-        <Grid.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#ECE8F6" Offset="0.0" />
-                <GradientStop Color="#F5F3FB" Offset="0.52" />
-                <GradientStop Color="#E6E0F5" Offset="1.0" />
-            </LinearGradientBrush>
-        </Grid.Background>
+    <!-- Clean Mist-Lavender Canvas (zero per-pixel gradient overhead in software rendering) -->
+    <Grid Background="#EFEBF7" MouseLeftButtonDown="Backdrop_MouseLeftButtonDown">
 
         <!-- Quiet Preview Close Button -->
         <Button x:Name="BtnPreviewClose"
@@ -286,14 +281,9 @@
                                Stretch="Uniform"
                                CacheMode="BitmapCache"
                                RenderOptions.BitmapScalingMode="Linear"
-                               RenderTransformOrigin="0.5,0.5"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
-                               Margin="0,12,0,0">
-                            <Image.RenderTransform>
-                                <ScaleTransform x:Name="ArtworkScale" ScaleX="1" ScaleY="1" />
-                            </Image.RenderTransform>
-                        </Image>
+                               Margin="0,12,0,0" />
                     </Grid>
                 </Border>
 
@@ -306,9 +296,6 @@
 
                     <!-- Step Content Container -->
                     <Grid x:Name="ContentHost" Grid.Row="0" Margin="42,38,42,16">
-                        <Grid.CacheMode>
-                            <BitmapCache RenderAtScale="2" />
-                        </Grid.CacheMode>
                         <Grid.RenderTransform>
                             <TranslateTransform x:Name="ContentSlide" X="0" />
                         </Grid.RenderTransform>
@@ -448,15 +435,7 @@
                                                 Style="{StaticResource SecondaryActionButton}"
                                                 Content="Install updates now"
                                                 HorizontalAlignment="Left"
-                                                RenderTransformOrigin="0.5,0.5"
-                                                PreviewMouseLeftButtonDown="Button_PressDown"
-                                                PreviewMouseLeftButtonUp="Button_PressUp"
-                                                MouseLeave="Button_PressUp"
-                                                Click="BtnRunUpdates_Click">
-                                            <Button.RenderTransform>
-                                                <ScaleTransform ScaleX="1" ScaleY="1" />
-                                            </Button.RenderTransform>
-                                        </Button>
+                                                Click="BtnRunUpdates_Click" />
                                         <TextBlock x:Name="TxtUpdatePct" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="#5B46D9" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
@@ -555,27 +534,11 @@
                                         Content="Back"
                                         Margin="0,0,10,0"
                                         Visibility="Collapsed"
-                                        RenderTransformOrigin="0.5,0.5"
-                                        PreviewMouseLeftButtonDown="Button_PressDown"
-                                        PreviewMouseLeftButtonUp="Button_PressUp"
-                                        MouseLeave="Button_PressUp"
-                                        Click="BtnBack_Click">
-                                    <Button.RenderTransform>
-                                        <ScaleTransform ScaleX="1" ScaleY="1" />
-                                    </Button.RenderTransform>
-                                </Button>
+                                        Click="BtnBack_Click" />
                                 <Button x:Name="BtnPrimary"
                                         Style="{StaticResource PrimaryActionButton}"
                                         Content="Next"
-                                        RenderTransformOrigin="0.5,0.5"
-                                        PreviewMouseLeftButtonDown="Button_PressDown"
-                                        PreviewMouseLeftButtonUp="Button_PressUp"
-                                        MouseLeave="Button_PressUp"
-                                        Click="BtnPrimary_Click">
-                                    <Button.RenderTransform>
-                                        <ScaleTransform ScaleX="1" ScaleY="1" />
-                                    </Button.RenderTransform>
-                                </Button>
+                                        Click="BtnPrimary_Click" />
                             </StackPanel>
                         </Grid>
                     </Border>

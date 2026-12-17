@@ -181,13 +181,10 @@ namespace ZeroBuilder.Setup
             ContentRendered -= OnContentRenderedWalkthrough;
             try
             {
-                // Exercise press down/up transforms and step transitions 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> finish
+                // Exercise smooth step transitions 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> finish
                 for (int step = 0; step <= 4; step++)
                 {
-                    await System.Threading.Tasks.Task.Delay(120);
-                    Button_PressDown(BtnPrimary, null!);
-                    await System.Threading.Tasks.Task.Delay(60);
-                    Button_PressUp(BtnPrimary, null!);
+                    await System.Threading.Tasks.Task.Delay(140);
                     BtnPrimary_Click(BtnPrimary, new RoutedEventArgs());
                 }
 
@@ -204,9 +201,6 @@ namespace ZeroBuilder.Setup
                     return;
                 }
 
-                Button_PressDown(BtnPrimary, null!);
-                await System.Threading.Tasks.Task.Delay(60);
-                Button_PressUp(BtnPrimary, null!);
                 BtnPrimary_Click(BtnPrimary, new RoutedEventArgs());
             }
             catch
@@ -285,13 +279,20 @@ namespace ZeroBuilder.Setup
                 CardViewbox.MaxWidth = 964;
                 CardViewbox.MaxHeight = 624;
             }
+            else if (w >= 1020 && w <= 1560 && h >= 680 && h <= 960)
+            {
+                // 1:1 unscaled pixels on typical VMs / 768p-900p screens (zero Viewbox resampling overhead)
+                CardViewbox.Margin = new Thickness(28);
+                CardViewbox.MaxWidth = 964;
+                CardViewbox.MaxHeight = 624;
+            }
             else
             {
                 double padX = Math.Max(32, Math.Round(w * 0.09));
                 double padY = Math.Max(28, Math.Round(h * 0.09));
                 CardViewbox.Margin = new Thickness(padX, padY, padX, padY);
-                CardViewbox.MaxWidth = 964 * 1.9;
-                CardViewbox.MaxHeight = 624 * 1.9;
+                CardViewbox.MaxWidth = 964 * 1.85;
+                CardViewbox.MaxHeight = 624 * 1.85;
             }
         }
 
@@ -352,18 +353,18 @@ namespace ZeroBuilder.Setup
                 if (match != null) ListKeyboards.SelectedItem = match;
             }
 
-            UpdateStepDots(nextStep, animate);
+            UpdateStepDots(nextStep);
             UpdateArtwork(nextStep, animate);
 
             if (animate)
             {
                 ContentSlide.BeginAnimation(
                     TranslateTransform.XProperty,
-                    new DoubleAnimation(direction >= 0 ? 18 : -18, 0, TimeSpan.FromMilliseconds(210)) { EasingFunction = StrongEaseOut },
+                    new DoubleAnimation(direction >= 0 ? 10 : -10, 0, TimeSpan.FromMilliseconds(130)) { EasingFunction = StrongEaseOut },
                     HandoffBehavior.SnapshotAndReplace);
                 ContentHost.BeginAnimation(
                     UIElement.OpacityProperty,
-                    new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(170)) { EasingFunction = StrongEaseOut },
+                    new DoubleAnimation(0.35, 1.0, TimeSpan.FromMilliseconds(100)) { EasingFunction = StrongEaseOut },
                     HandoffBehavior.SnapshotAndReplace);
             }
             else
@@ -385,26 +386,14 @@ namespace ZeroBuilder.Setup
             return br;
         }
 
-        private void UpdateStepDots(int step, bool animate)
+        private void UpdateStepDots(int step)
         {
             Border[] dots = { Dot0, Dot1, Dot2, Dot3, Dot4, Dot5 };
             for (int i = 0; i < dots.Length; i++)
             {
                 bool active = i == step;
-                double targetW = active ? 18.0 : 6.0;
+                dots[i].Width = active ? 18.0 : 6.0;
                 dots[i].Background = active ? DotActiveBrush : DotIdleBrush;
-                if (animate)
-                {
-                    dots[i].BeginAnimation(
-                        FrameworkElement.WidthProperty,
-                        new DoubleAnimation(targetW, TimeSpan.FromMilliseconds(200)) { EasingFunction = StrongEaseOut },
-                        HandoffBehavior.SnapshotAndReplace);
-                }
-                else
-                {
-                    dots[i].BeginAnimation(FrameworkElement.WidthProperty, null);
-                    dots[i].Width = targetW;
-                }
             }
         }
 
@@ -454,30 +443,6 @@ namespace ZeroBuilder.Setup
             if (_artworkCache.TryGetValue(targetFile, out var cached))
             {
                 StageArtwork.Source = cached;
-                if (animate)
-                {
-                    StageArtwork.BeginAnimation(
-                        UIElement.OpacityProperty,
-                        new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = StrongEaseOut },
-                        HandoffBehavior.SnapshotAndReplace);
-                    ArtworkScale.BeginAnimation(
-                        ScaleTransform.ScaleXProperty,
-                        new DoubleAnimation(0.96, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = StrongEaseOut },
-                        HandoffBehavior.SnapshotAndReplace);
-                    ArtworkScale.BeginAnimation(
-                        ScaleTransform.ScaleYProperty,
-                        new DoubleAnimation(0.96, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = StrongEaseOut },
-                        HandoffBehavior.SnapshotAndReplace);
-                }
-                else
-                {
-                    StageArtwork.BeginAnimation(UIElement.OpacityProperty, null);
-                    StageArtwork.Opacity = 1.0;
-                    ArtworkScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-                    ArtworkScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-                    ArtworkScale.ScaleX = 1.0;
-                    ArtworkScale.ScaleY = 1.0;
-                }
             }
         }
 
@@ -691,37 +656,6 @@ namespace ZeroBuilder.Setup
             BtnPrimary.Content = _needsRebootAfterSetup ? "Restart & enter desktop" : "Start using Windows";
             BtnPrimary.MinWidth = 196;
             BtnPrimary.Visibility = Visibility.Visible;
-        }
-
-        private static ScaleTransform EnsureMutableScale(Button btn)
-        {
-            btn.RenderTransformOrigin = new Point(0.5, 0.5);
-            if (btn.RenderTransform is ScaleTransform existing && !existing.IsFrozen) return existing;
-            var fresh = new ScaleTransform(1.0, 1.0);
-            btn.RenderTransform = fresh;
-            return fresh;
-        }
-
-        private void Button_PressDown(object sender, MouseButtonEventArgs e)
-        {
-            if (sender is Button btn)
-            {
-                var st = EnsureMutableScale(btn);
-                var dur = TimeSpan.FromMilliseconds(90);
-                st.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, dur) { EasingFunction = StrongEaseOut }, HandoffBehavior.SnapshotAndReplace);
-                st.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, dur) { EasingFunction = StrongEaseOut }, HandoffBehavior.SnapshotAndReplace);
-            }
-        }
-
-        private void Button_PressUp(object sender, MouseEventArgs e)
-        {
-            if (sender is Button btn)
-            {
-                var st = EnsureMutableScale(btn);
-                var dur = TimeSpan.FromMilliseconds(140);
-                st.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.0, dur) { EasingFunction = StrongEaseOut }, HandoffBehavior.SnapshotAndReplace);
-                st.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, dur) { EasingFunction = StrongEaseOut }, HandoffBehavior.SnapshotAndReplace);
-            }
         }
 
         private void Backdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

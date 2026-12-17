@@ -18,6 +18,7 @@ namespace ZeroBuilder.Setup
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
             bool finishFirstLogon = false;
+            bool probeWua = false;
             bool preview = false;
             bool walkthrough = false;
             int initialStep = 0;
@@ -30,6 +31,10 @@ namespace ZeroBuilder.Setup
                 if (raw.Equals("--finish-first-logon", StringComparison.OrdinalIgnoreCase))
                 {
                     finishFirstLogon = true;
+                }
+                else if (raw.Equals("--probe-wua", StringComparison.OrdinalIgnoreCase))
+                {
+                    probeWua = true;
                 }
                 else if (raw.Equals("--preview", StringComparison.OrdinalIgnoreCase) ||
                     raw.Equals("-preview", StringComparison.OrdinalIgnoreCase))
@@ -56,6 +61,14 @@ namespace ZeroBuilder.Setup
                 {
                     if (int.TryParse(raw.Substring(4), out int h) && h >= 480) previewHeight = h;
                 }
+            }
+
+            if (probeWua)
+            {
+                bool ok = SetupExecutor.ProbeWuaSearchSupport(out var err);
+                Console.WriteLine(ok ? "WUA_PROBE_OK" : "WUA_PROBE_ERR=" + err);
+                Shutdown(ok ? 0 : 2);
+                return;
             }
 
             if (finishFirstLogon)

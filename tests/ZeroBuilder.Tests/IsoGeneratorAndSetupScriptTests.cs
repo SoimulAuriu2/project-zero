@@ -314,6 +314,8 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("locale-choice.txt", src);
         Assert.Contains("RunWindowsAndDriverUpdatesAsync", src);
         Assert.Contains("Microsoft.Update.Session", src);
+        Assert.Contains("WuaCallback", src);
+        Assert.Contains("DispId(0)", src);
         Assert.Contains("BeginDownload", src);
         Assert.Contains("RequestAbort", src);
         Assert.Contains("MpCmdRun.exe", src);
