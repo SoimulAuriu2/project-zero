@@ -176,6 +176,15 @@ namespace ZeroBuilder.Setup
             ChkClassicMenu.IsChecked = _plan.UseClassicContextMenu;
         }
 
+        private static readonly IEasingFunction StrongEaseOut = CreateStrongEaseOut();
+
+        private static ExponentialEase CreateStrongEaseOut()
+        {
+            var ease = new ExponentialEase { Exponent = 4.5, EasingMode = EasingMode.EaseOut };
+            ease.Freeze();
+            return ease;
+        }
+
         private void NavigateTo(int nextStep, int direction, bool animate)
         {
             _currentStep = nextStep;
@@ -197,22 +206,33 @@ namespace ZeroBuilder.Setup
                         ? "Start using Windows"
                         : "Next";
 
-            UpdateStepDots(nextStep);
+            if (nextStep == 1 && ListRegions.SelectedItem is RegionOption reg)
+            {
+                // Auto-select matching default keyboard cleanly alongside the transition
+                var match = SetupCatalog.Keyboards.FirstOrDefault(k => k.InputTip == reg.DefaultKeyboardInputTip);
+                if (match != null) ListKeyboards.SelectedItem = match;
+            }
+
+            UpdateStepDots(nextStep, animate);
             UpdateArtwork(nextStep, animate);
 
             if (animate)
             {
-                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-                var dur = TimeSpan.FromMilliseconds(130);
-                ContentSlide.BeginAnimation(TranslateTransform.XProperty,
-                    new DoubleAnimation(direction >= 0 ? 14 : -14, 0, dur) { EasingFunction = ease });
+                ContentSlide.BeginAnimation(
+                    TranslateTransform.XProperty,
+                    new DoubleAnimation(direction >= 0 ? 18 : -18, 0, TimeSpan.FromMilliseconds(210)) { EasingFunction = StrongEaseOut },
+                    HandoffBehavior.SnapshotAndReplace);
+                ContentHost.BeginAnimation(
+                    UIElement.OpacityProperty,
+                    new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(170)) { EasingFunction = StrongEaseOut },
+                    HandoffBehavior.SnapshotAndReplace);
             }
-
-            if (nextStep == 1 && ListRegions.SelectedItem is RegionOption reg)
+            else
             {
-                // Auto-select matching default keyboard when user hasn't picked another yet
-                var match = SetupCatalog.Keyboards.FirstOrDefault(k => k.InputTip == reg.DefaultKeyboardInputTip);
-                if (match != null) ListKeyboards.SelectedItem = match;
+                ContentSlide.BeginAnimation(TranslateTransform.XProperty, null);
+                ContentSlide.X = 0;
+                ContentHost.BeginAnimation(UIElement.OpacityProperty, null);
+                ContentHost.Opacity = 1.0;
             }
         }
 
@@ -226,14 +246,26 @@ namespace ZeroBuilder.Setup
             return br;
         }
 
-        private void UpdateStepDots(int step)
+        private void UpdateStepDots(int step, bool animate)
         {
             Border[] dots = { Dot0, Dot1, Dot2, Dot3, Dot4, Dot5 };
             for (int i = 0; i < dots.Length; i++)
             {
                 bool active = i == step;
-                dots[i].Width = active ? 18 : 6;
+                double targetW = active ? 18.0 : 6.0;
                 dots[i].Background = active ? DotActiveBrush : DotIdleBrush;
+                if (animate)
+                {
+                    dots[i].BeginAnimation(
+                        FrameworkElement.WidthProperty,
+                        new DoubleAnimation(targetW, TimeSpan.FromMilliseconds(200)) { EasingFunction = StrongEaseOut },
+                        HandoffBehavior.SnapshotAndReplace);
+                }
+                else
+                {
+                    dots[i].BeginAnimation(FrameworkElement.WidthProperty, null);
+                    dots[i].Width = targetW;
+                }
             }
         }
 
@@ -283,6 +315,30 @@ namespace ZeroBuilder.Setup
             if (_artworkCache.TryGetValue(targetFile, out var cached))
             {
                 StageArtwork.Source = cached;
+                if (animate)
+                {
+                    StageArtwork.BeginAnimation(
+                        UIElement.OpacityProperty,
+                        new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = StrongEaseOut },
+                        HandoffBehavior.SnapshotAndReplace);
+                    ArtworkScale.BeginAnimation(
+                        ScaleTransform.ScaleXProperty,
+                        new DoubleAnimation(0.96, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = StrongEaseOut },
+                        HandoffBehavior.SnapshotAndReplace);
+                    ArtworkScale.BeginAnimation(
+                        ScaleTransform.ScaleYProperty,
+                        new DoubleAnimation(0.96, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = StrongEaseOut },
+                        HandoffBehavior.SnapshotAndReplace);
+                }
+                else
+                {
+                    StageArtwork.BeginAnimation(UIElement.OpacityProperty, null);
+                    StageArtwork.Opacity = 1.0;
+                    ArtworkScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                    ArtworkScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    ArtworkScale.ScaleX = 1.0;
+                    ArtworkScale.ScaleY = 1.0;
+                }
             }
         }
 
@@ -325,7 +381,10 @@ namespace ZeroBuilder.Setup
                 string klid = colon >= 0 ? kb.InputTip.Substring(colon + 1).Trim() : kb.InputTip.Trim();
                 if (klid.Length == 8)
                 {
-                    try { LoadKeyboardLayout(klid, 1); } catch { }
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try { LoadKeyboardLayout(klid, 1); } catch { }
+                    }), DispatcherPriority.Background);
                 }
             }
         }
@@ -497,9 +556,9 @@ namespace ZeroBuilder.Setup
 
         private static ScaleTransform EnsureMutableScale(Button btn)
         {
+            btn.RenderTransformOrigin = new Point(0.5, 0.5);
             if (btn.RenderTransform is ScaleTransform existing && !existing.IsFrozen) return existing;
             var fresh = new ScaleTransform(1.0, 1.0);
-            btn.RenderTransformOrigin = new Point(0.5, 0.5);
             btn.RenderTransform = fresh;
             return fresh;
         }
@@ -509,10 +568,9 @@ namespace ZeroBuilder.Setup
             if (sender is Button btn)
             {
                 var st = EnsureMutableScale(btn);
-                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-                var dur = TimeSpan.FromMilliseconds(100);
-                st.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, dur) { EasingFunction = ease });
-                st.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, dur) { EasingFunction = ease });
+                var dur = TimeSpan.FromMilliseconds(90);
+                st.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, dur) { EasingFunction = StrongEaseOut }, HandoffBehavior.SnapshotAndReplace);
+                st.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, dur) { EasingFunction = StrongEaseOut }, HandoffBehavior.SnapshotAndReplace);
             }
         }
 
@@ -521,10 +579,9 @@ namespace ZeroBuilder.Setup
             if (sender is Button btn)
             {
                 var st = EnsureMutableScale(btn);
-                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
                 var dur = TimeSpan.FromMilliseconds(140);
-                st.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.0, dur) { EasingFunction = ease });
-                st.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, dur) { EasingFunction = ease });
+                st.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.0, dur) { EasingFunction = StrongEaseOut }, HandoffBehavior.SnapshotAndReplace);
+                st.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.0, dur) { EasingFunction = StrongEaseOut }, HandoffBehavior.SnapshotAndReplace);
             }
         }
 

@@ -286,9 +286,14 @@
                                Stretch="Uniform"
                                CacheMode="BitmapCache"
                                RenderOptions.BitmapScalingMode="Linear"
+                               RenderTransformOrigin="0.5,0.5"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
-                               Margin="0,12,0,0" />
+                               Margin="0,12,0,0">
+                            <Image.RenderTransform>
+                                <ScaleTransform x:Name="ArtworkScale" ScaleX="1" ScaleY="1" />
+                            </Image.RenderTransform>
+                        </Image>
                     </Grid>
                 </Border>
 
@@ -301,6 +306,9 @@
 
                     <!-- Step Content Container -->
                     <Grid x:Name="ContentHost" Grid.Row="0" Margin="42,38,42,16">
+                        <Grid.CacheMode>
+                            <BitmapCache RenderAtScale="2" />
+                        </Grid.CacheMode>
                         <Grid.RenderTransform>
                             <TranslateTransform x:Name="ContentSlide" X="0" />
                         </Grid.RenderTransform>
@@ -440,6 +448,7 @@
                                                 Style="{StaticResource SecondaryActionButton}"
                                                 Content="Install updates now"
                                                 HorizontalAlignment="Left"
+                                                RenderTransformOrigin="0.5,0.5"
                                                 PreviewMouseLeftButtonDown="Button_PressDown"
                                                 PreviewMouseLeftButtonUp="Button_PressUp"
                                                 MouseLeave="Button_PressUp"
@@ -546,6 +555,7 @@
                                         Content="Back"
                                         Margin="0,0,10,0"
                                         Visibility="Collapsed"
+                                        RenderTransformOrigin="0.5,0.5"
                                         PreviewMouseLeftButtonDown="Button_PressDown"
                                         PreviewMouseLeftButtonUp="Button_PressUp"
                                         MouseLeave="Button_PressUp"
@@ -557,6 +567,7 @@
                                 <Button x:Name="BtnPrimary"
                                         Style="{StaticResource PrimaryActionButton}"
                                         Content="Next"
+                                        RenderTransformOrigin="0.5,0.5"
                                         PreviewMouseLeftButtonDown="Button_PressDown"
                                         PreviewMouseLeftButtonUp="Button_PressUp"
                                         MouseLeave="Button_PressUp"
