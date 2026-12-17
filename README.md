@@ -13,14 +13,17 @@ A desktop app that builds a cleaner, bootable Windows 11 ISO from official Micro
   <img src="https://img.shields.io/badge/Stack-.NET_10_%C2%B7_C%2B%2B20-5B46D9?style=flat-square&labelColor=111116" alt=".NET 10 and C++20" />
   <img src="https://img.shields.io/badge/Protected-Defender_%C2%B7_Update_%C2%B7_Store-1F6F50?style=flat-square&labelColor=111116" alt="Defender, Update, Store Protected" />
   <img src="https://img.shields.io/badge/License-GPL--3.0-2B2B36?style=flat-square&labelColor=111116" alt="GPL-3.0 License" />
-  <a href="https://ko-fi.com/soimulauriu"><img src="https://img.shields.io/badge/Support-Ko--fi-4C3889?style=flat-square&labelColor=111116" alt="Support on Ko-fi" /></a>
+</p>
+
+<p>
+  <a href="https://ko-fi.com/soimulauriu"><img src="docs/assets/kofi-button.png" alt="Support me on Ko-fi" height="36" /></a>
 </p>
 
 <p>
   <a href="#how-to-install-and-use">How to use</a> &nbsp;&middot;&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;&middot;&nbsp;
   <a href="#what-stays-safe-and-what-you-can-change">What changes</a> &nbsp;&middot;&nbsp;
-  <a href="#undoing-changes-with-restore-defaultsps1">Undo changes</a> &nbsp;&middot;&nbsp;
+  <a href="#undoing-changes-with-restore-defaults">Undo changes</a> &nbsp;&middot;&nbsp;
   <a href="#building-from-source">Build from source</a> &nbsp;&middot;&nbsp;
   <a href="#credits-and-legal-notice">Credits and legal</a>
 </p>
