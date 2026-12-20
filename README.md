@@ -59,6 +59,10 @@ You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of fr
 ## Screenshots
 
 <p align="center">
+  <img src="docs/assets/demo.gif" alt="Project Zero walkthrough from Zero Builder to WinPE and first-boot setup" width="880" />
+</p>
+
+<p align="center">
   <img src="docs/screenshots/zerobuilder-review.png" alt="Zero Builder Review and Build" width="880" />
 </p>
 
@@ -216,7 +220,7 @@ Project Zero/
 - This repository contains source code, JSON definitions, original wallpapers, and original icons only. It does not distribute Windows ISOs, `boot.wim`, `install.wim`, Windows ADK binaries (`oscdimg.exe`, `imagex.exe`), or activation/licensing bypasses.
 - Passing tests inside VirtualBox or Hyper-V does not guarantee compatibility with every laptop storage controller, firmware setup, or third-party kernel anti-cheat driver. Test generated ISOs in a virtual machine before wiping your main PC.
 - Windows 11 Pro always retains baseline servicing and security telemetry (`DiagnosticData = Required`). Project Zero makes optional diagnostic settings transparent rather than claiming zero telemetry.
-- "Project Zero" is also the name of Google's security research team ([googleprojectzero.blogspot.com](https://googleprojectzero.blogspot.com/)). Always include the subtitle "Project Zero: Windows 11 ISO Customizer" so people can tell them apart.
+- This project is not affiliated with Google's security research team ([googleprojectzero.blogspot.com](https://googleprojectzero.blogspot.com/)).
 
 ---
 
