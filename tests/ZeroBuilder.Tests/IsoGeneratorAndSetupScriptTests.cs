@@ -9,6 +9,11 @@ namespace ZeroBuilder.Tests;
 
 public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
 {
+    private sealed class SyncProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
+
     private readonly string _tempDir;
 
     public IsoGeneratorAndSetupScriptTests()
@@ -46,17 +51,21 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         using var logger = new StructuredLogger(Path.Combine(_tempDir, "logs"));
         var isoGen = new IsoGeneratorService(logger);
         var reportedPct = new List<double>();
-        var progress = new Progress<double>(p => { lock (reportedPct) { reportedPct.Add(p); } });
+        var progress = new SyncProgress<double>(p => { lock (reportedPct) { reportedPct.Add(p); } });
 
         var res = await isoGen.BuildBootableIsoWithOverlayAsync(
             baseDir, overlayDir, outIso, "PROJECT_ZERO", null, null, CancellationToken.None, progress);
 
-        await Task.Delay(50);
         Assert.True(res.Succeeded, res.Detail);
         Assert.Contains("IMAPI2", res.EngineUsed, StringComparison.OrdinalIgnoreCase);
         Assert.True(File.Exists(outIso));
         Assert.True(new FileInfo(outIso).Length > 100_000);
-        Assert.Contains(reportedPct, p => p >= 0 && p <= 100);
+        double[] pctSnapshot;
+        lock (reportedPct)
+        {
+            pctSnapshot = [.. reportedPct];
+        }
+        Assert.Contains(pctSnapshot, p => p >= 0 && p <= 100);
 
         // Verify IMAPI2 helper never depends on System.Diagnostics.Stopwatch or runs with CWD inside self-contained ZeroBuilder/System.dll
         var resolver = new PortablePathResolver();
