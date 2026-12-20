@@ -63,10 +63,8 @@ public static class SetupScriptGenerator
         sb.AppendLine(@"Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Control\BitLocker' 'PreventDeviceEncryption' 1");
         sb.AppendLine("# Defer console-flashing tzsync / rgnupdt scheduled tasks until first-boot setup finishes");
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\Microsoft\Windows\Time Zone\SynchronizeTimeZone' 'Enabled' 0");
-        sb.AppendLine("try {");
-        sb.AppendLine("    Disable-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Time Zone\\' -TaskName 'SynchronizeTimeZone' -ErrorAction SilentlyContinue | Out-Null");
-        sb.AppendLine("    Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*rgnupdt*' -or $_.Actions.Execute -like '*tzsync*' -or $_.Actions.Execute -like '*rgnupdt*' } | Disable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null");
-        sb.AppendLine("} catch {}");
+        sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /change /tn '\\Microsoft\\Windows\\Time Zone\\SynchronizeTimeZone' /disable 2>&1 | Out-Null");
+        sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /change /tn '\\Microsoft\\Windows\\International\\Synchronize Language Settings' /disable 2>&1 | Out-Null");
 
         var approved = evaluated
             .Where(e => e.IsApproved && !e.IsLocked && !ProtectedComponentGuard.IsLocked(e.Definition))

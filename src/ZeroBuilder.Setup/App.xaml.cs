@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -10,6 +11,7 @@ namespace ZeroBuilder.Setup
     public partial class App : Application
     {
         private bool _previewMode;
+        private Mutex? _wingetInstanceMutex;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -86,6 +88,19 @@ namespace ZeroBuilder.Setup
 
             if (installApps)
             {
+                if (!preview)
+                {
+                    bool createdNew;
+                    _wingetInstanceMutex = new Mutex(true, @"Local\ProjectZero_WingetInstall", out createdNew);
+                    if (!createdNew)
+                    {
+                        _wingetInstanceMutex.Dispose();
+                        _wingetInstanceMutex = null;
+                        Shutdown(0);
+                        return;
+                    }
+                }
+
                 _previewMode = true;
                 var appIds = preview
                     ? new System.Collections.Generic.List<string> { "Brave.Brave", "7zip.7zip" }
@@ -130,6 +145,9 @@ namespace ZeroBuilder.Setup
 
         protected override void OnExit(ExitEventArgs e)
         {
+            try { _wingetInstanceMutex?.ReleaseMutex(); } catch { }
+            try { _wingetInstanceMutex?.Dispose(); } catch { }
+            _wingetInstanceMutex = null;
             if (!_previewMode)
             {
                 SetupExecutor.EnsureExplorerShellRestored();

@@ -1037,7 +1037,6 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             sb.AppendLine("    Disable-LocalUser -Name $temp -ErrorAction SilentlyContinue");
             sb.AppendLine("    Remove-LocalUser -Name $temp -ErrorAction SilentlyContinue");
             sb.AppendLine("    & C:\\Windows\\System32\\net.exe user $temp /delete 2>&1 | Out-Null");
-            sb.AppendLine("    Get-CimInstance -ClassName Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.LocalPath -and ($_.LocalPath.TrimEnd('\\') -like \"*\\$temp\") } | Remove-CimInstance -ErrorAction SilentlyContinue");
             sb.AppendLine("    $profRoot = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList'");
             sb.AppendLine("    Get-ChildItem -Path $profRoot -ErrorAction SilentlyContinue | ForEach-Object {");
             sb.AppendLine("        $p = (Get-ItemProperty -LiteralPath $_.PSPath -Name ProfileImagePath -ErrorAction SilentlyContinue).ProfileImagePath");
@@ -1047,16 +1046,22 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             sb.AppendLine("    }");
             sb.AppendLine("    if (Test-Path $userDir) {");
             sb.AppendLine("        Remove-Item -LiteralPath $userDir -Recurse -Force -ErrorAction SilentlyContinue");
-            sb.AppendLine("        if (Test-Path $userDir) { & C:\\Windows\\System32\\cmd.exe /c \"rd /s /q `\"$userDir`\"\" 2>&1 | Out-Null }");
+            sb.AppendLine("        if (Test-Path $userDir) {");
+            sb.AppendLine("            & C:\\Windows\\System32\\cmd.exe /c \"rd /s /q `\"$userDir`\"\" 2>&1 | Out-Null");
+            sb.AppendLine("            if (Test-Path $userDir) {");
+            sb.AppendLine("                Get-CimInstance -ClassName Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.LocalPath -and ($_.LocalPath.TrimEnd('\\') -like \"*\\$temp\") } | Remove-CimInstance -ErrorAction SilentlyContinue");
+            sb.AppendLine("            }");
+            sb.AppendLine("        }");
             sb.AppendLine("    }");
             sb.AppendLine("    $stillUser = Get-LocalUser -Name $temp -ErrorAction SilentlyContinue");
             sb.AppendLine("    if (-not $stillUser -and -not (Test-Path $userDir)) { break }");
             sb.AppendLine("    Start-Sleep -Seconds 2");
             sb.AppendLine("}");
             sb.AppendLine("try {");
+            sb.AppendLine("    # Re-enable deferred tzsync / rgnupdt scheduled tasks directly without WMI task scan");
             sb.AppendLine("    [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tree\\Microsoft\\Windows\\Time Zone\\SynchronizeTimeZone', 'Enabled', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
-            sb.AppendLine("    Enable-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Time Zone\\' -TaskName 'SynchronizeTimeZone' -ErrorAction SilentlyContinue | Out-Null");
-            sb.AppendLine("    Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*rgnupdt*' -or $_.Actions.Execute -like '*tzsync*' -or $_.Actions.Execute -like '*rgnupdt*' } | Enable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null");
+            sb.AppendLine("    & C:\\Windows\\System32\\schtasks.exe /change /tn '\\Microsoft\\Windows\\Time Zone\\SynchronizeTimeZone' /enable 2>&1 | Out-Null");
+            sb.AppendLine("    & C:\\Windows\\System32\\schtasks.exe /change /tn '\\Microsoft\\Windows\\International\\Synchronize Language Settings' /enable 2>&1 | Out-Null");
             sb.AppendLine("} catch {}");
             sb.AppendLine("Unregister-ScheduledTask -TaskName 'ProjectZeroCleanup' -Confirm:$false -ErrorAction SilentlyContinue");
             sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /delete /tn 'ProjectZeroCleanup' /f 2>&1 | Out-Null");
@@ -1366,6 +1371,8 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     catch { }
                 }
 
+                try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
+
                 reportProgress(4, "Checking internet connection...", "Verifying network reachability before starting Winget installs...");
                 bool online = false;
                 for (int attempt = 0; attempt < 2 && !online && !ct.IsCancellationRequested; attempt++)
@@ -1445,6 +1452,15 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     double sliceStart = 12.0 + (86.0 * i / cleanIds.Count);
                     double sliceEnd = 12.0 + (86.0 * (i + 1) / cleanIds.Count);
                     int basePct = (int)Math.Round(sliceStart);
+
+                    if (IsWingetPackageAlreadyInstalled(wingetExe!, id, ct))
+                    {
+                        Log($"{id} already installed; skipped duplicate install.");
+                        installedOk++;
+                        reportProgress((int)Math.Round(sliceEnd), $"{name} already installed", $"Skipped duplicate install ({id}).");
+                        continue;
+                    }
+
                     reportProgress(basePct, $"Installing {name} ({i + 1}/{cleanIds.Count})...", $"Starting Winget silent install ({id})...");
 
                     try
@@ -1554,6 +1570,48 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     reportProgress(100, "Starter apps ready", $"Completed {installedOk} of {cleanIds.Count} app(s) via Microsoft Winget.");
                 }
             }, ct).ConfigureAwait(false);
+        }
+
+        private static bool IsWingetPackageAlreadyInstalled(string wingetExe, string packageId, CancellationToken ct)
+        {
+            try
+            {
+                using (var p = new Process())
+                {
+                    p.StartInfo = new ProcessStartInfo
+                    {
+                        FileName = wingetExe,
+                        Arguments = $"list --id \"{packageId}\" --exact --accept-source-agreements --disable-interactivity",
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        StandardOutputEncoding = Encoding.UTF8,
+                        CreateNoWindow = true,
+                        WindowStyle = ProcessWindowStyle.Hidden
+                    };
+                    p.Start();
+                    var outTask = p.StandardOutput.ReadToEndAsync();
+                    _ = p.StandardError.ReadToEndAsync();
+
+                    var deadline = DateTime.UtcNow.AddSeconds(15);
+                    while (!p.WaitForExit(150))
+                    {
+                        if (ct.IsCancellationRequested || DateTime.UtcNow > deadline)
+                        {
+                            KillProcessTree(p);
+                            return false;
+                        }
+                    }
+
+                    if (!p.HasExited || p.ExitCode != 0) return false;
+                    string output = outTask.Result ?? string.Empty;
+                    return output.IndexOf(packageId, StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void RunWingetSourceUpdate(string wingetExe, Action<string> log, CancellationToken ct)

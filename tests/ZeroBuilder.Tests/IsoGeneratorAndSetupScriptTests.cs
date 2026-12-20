@@ -471,5 +471,10 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("--source winget", setupExecSrc);
         Assert.Contains("taskkill.exe", setupExecSrc);
         Assert.Contains("/T /F", setupExecSrc);
+        Assert.Contains("IsWingetPackageAlreadyInstalled", setupExecSrc);
+        Assert.Contains("list --id", setupExecSrc);
+
+        var setupAppSrc = File.ReadAllText(Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Setup", "App.xaml.cs"));
+        Assert.Contains("ProjectZero_WingetInstall", setupAppSrc);
     }
 }
