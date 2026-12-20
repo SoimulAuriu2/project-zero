@@ -131,9 +131,24 @@ public sealed class IsoMounter
         try
         {
             var escaped = fullPath.Replace("'", "''");
-            var script = $"Dismount-DiskImage -ImagePath '{escaped}' -ErrorAction SilentlyContinue | Out-Null";
-            await RunPowerShellAsync(script, CancellationToken.None).ConfigureAwait(false);
-            _logger.Info("ISO", $"Dismounted ISO: {fullPath}");
+            var script =
+                $"$p = '{escaped}'; " +
+                $"for ($i = 0; $i -lt 5; $i++) {{ " +
+                $"Dismount-DiskImage -ImagePath $p -ErrorAction SilentlyContinue | Out-Null; " +
+                $"Get-DiskImage -ImagePath $p -ErrorAction SilentlyContinue | Where-Object {{ $_.Attached }} | Dismount-DiskImage -ErrorAction SilentlyContinue | Out-Null; " +
+                $"$img = Get-DiskImage -ImagePath $p -ErrorAction SilentlyContinue; " +
+                $"if (-not $img -or -not $img.Attached) {{ Write-Output 'DISMOUNT_OK'; break }}; " +
+                $"Start-Sleep -Milliseconds 450 " +
+                $"}}";
+            var (exitCode, stdout, stderr) = await RunPowerShellAsync(script, CancellationToken.None).ConfigureAwait(false);
+            if (stdout.Contains("DISMOUNT_OK", StringComparison.Ordinal))
+            {
+                _logger.Info("ISO", $"Dismounted ISO: {fullPath}");
+            }
+            else
+            {
+                _logger.Warning("ISO", $"ISO '{fullPath}' may still remain attached in Windows (exit {exitCode}): {stderr}".Trim());
+            }
         }
         catch (Exception ex)
         {

@@ -1088,6 +1088,130 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- Optional Hardware Driver Injection Card -->
+                            <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock Text="Hardware drivers (optional)" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,4" />
+                                    <TextBlock Text="{Binding DriverSummaryText}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0"
+                                                 Text="{Binding DriverFolderPath, Mode=OneWay}"
+                                                 IsReadOnly="True"
+                                                 Tag="No driver folder selected..."
+                                                 Margin="0,0,8,0" />
+                                        <Button Grid.Column="1"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Content="Choose folder..."
+                                                Command="{Binding BrowseDriverFolderCommand}"
+                                                Margin="0,0,6,0" />
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource GhostButtonStyle}"
+                                                Content="Export this PC's drivers"
+                                                Command="{Binding ExportHostDriversCommand}"
+                                                ToolTip="Exports third-party .inf drivers currently installed on this Windows PC into your work folder."
+                                                Margin="0,0,4,0" />
+                                        <Button Grid.Column="3"
+                                                Style="{StaticResource GhostButtonStyle}"
+                                                Content="Clear"
+                                                Command="{Binding ClearDriverFolderCommand}"
+                                                Visibility="{Binding HasDriverFolder, Converter={StaticResource BoolToVis}}" />
+                                    </Grid>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                            <TextBlock Text="Also inject into WinPE boot installer" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                            <TextBlock Text="Helps the installer detect NVMe / Intel VMD / USB drives during partition selection."
+                                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding InjectDriversToWinPe}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Optional Winget Starter Apps Card -->
+                            <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <StackPanel Margin="0,0,76,0">
+                                            <TextBlock Text="Starter apps via Winget (optional)" Style="{StaticResource SectionTitleStyle}" />
+                                            <TextBlock Text="{Binding StarterAppsSummaryText}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                        <Button Style="{StaticResource GhostButtonStyle}"
+                                                Content="Clear"
+                                                Command="{Binding ClearStarterAppsCommand}"
+                                                Visibility="{Binding HasSelectedStarterApps, Converter={StaticResource BoolToVis}}"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Top" />
+                                    </Grid>
+
+                                    <ItemsControl ItemsSource="{Binding StarterApps}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="3" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          Margin="0,0,8,8"
+                                                          Cursor="Hand"
+                                                          FocusVisualStyle="{x:Null}">
+                                                    <CheckBox.Template>
+                                                        <ControlTemplate TargetType="CheckBox">
+                                                            <Border x:Name="Bd"
+                                                                    Background="{StaticResource InputBrush}"
+                                                                    BorderBrush="{StaticResource BorderHairlineBrush}"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="8"
+                                                                    Padding="11,9">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                                                        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                                                                    </StackPanel>
+                                                                    <Grid Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center">
+                                                                        <Ellipse x:Name="Circle" Width="16" Height="16" Stroke="{StaticResource BorderStrongBrush}" StrokeThickness="1.4" Fill="Transparent" />
+                                                                        <Path x:Name="Check" Data="M 4,8.2 L 7,11 L 12,5.5" Stroke="#FFFFFF" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                                                                    </Grid>
+                                                                </Grid>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource ElevatedBrush}" />
+                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsChecked" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource SapphireTintBrush}" />
+                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource SapphireBrush}" />
+                                                                    <Setter TargetName="Circle" Property="Fill" Value="{StaticResource SapphireBrush}" />
+                                                                    <Setter TargetName="Circle" Property="Stroke" Value="{StaticResource SapphireBrush}" />
+                                                                    <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </CheckBox.Template>
+                                                </CheckBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
                             <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock Text="Build method" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />

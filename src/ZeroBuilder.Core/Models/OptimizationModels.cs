@@ -84,7 +84,10 @@ public sealed record StyleAndOobeSettings(
     bool TrimOtherEditions = false,
     string IconTintHex = "Default",
     bool EnableCompactOs = true,
-    bool DisableReservedStorage = true);
+    bool DisableReservedStorage = true,
+    string? DriverFolderPath = null,
+    bool InjectDriversToWinPe = true,
+    IReadOnlyList<string>? PreselectedWingetApps = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum DependencyIssueSeverity

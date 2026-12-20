@@ -88,6 +88,7 @@ public static class FirstBootSetupGenerator
             EnableStorageSenseDaily = effectiveStyle.EnableStorageSenseDaily,
             UseClassicContextMenu = effectiveStyle.UseClassicContextMenu,
             RemoveOneDrive = removeOneDrive,
+            PreselectedWingetApps = WingetAppCatalog.SanitizeIds(effectiveStyle.PreselectedWingetApps).ToList(),
             AppxPatterns = appxPatterns,
             CapabilityPatterns = capPatterns,
             FeatureNames = featPatterns

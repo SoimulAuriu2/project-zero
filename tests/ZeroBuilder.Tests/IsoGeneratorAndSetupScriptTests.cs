@@ -434,4 +434,42 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("WriteStreamToFile", cleaned);
         Assert.Contains("The process cannot access the file.", cleaned);
     }
+
+    [Fact]
+    public void WingetCatalogAndDriverInjection_SanitizeIdsAndWireOfflineDism()
+    {
+        Assert.Equal(12, WingetAppCatalog.All.Count);
+        var sanitized = WingetAppCatalog.SanitizeIds(["brave.brave", "foo & calc.exe", "7zip.7zip", "BRAVE.BRAVE", ""]);
+        Assert.Equal(["Brave.Brave", "7zip.7zip"], sanitized);
+
+        var resolver = new PortablePathResolver();
+        var catalog = new JsonCatalogLoader().LoadModifications(resolver.CatalogDirectory);
+        var evaluated = new ModificationMatcher().Evaluate(catalog, null);
+        var style = new StyleAndOobeSettings(
+            DriverFolderPath: @"C:\Drivers\Test",
+            PreselectedWingetApps: ["discord.discord", "malicious;whoami", "voidtools.everything"]);
+
+        var planJson = FirstBootSetupGenerator.GenerateSetupPlanJson(
+            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", style, hasCustomIcons: true);
+        Assert.Contains("Discord.Discord", planJson);
+        Assert.Contains("voidtools.Everything", planJson);
+        Assert.DoesNotContain("malicious", planJson);
+
+        var winPeSrc = File.ReadAllText(Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.WinPE", "WinPEBackend.cpp"));
+        Assert.Contains(@"Setup\\ProjectZero\\Drivers", winPeSrc);
+        Assert.Contains("/Add-Driver /Driver:", winPeSrc);
+
+        var dismSrc = File.ReadAllText(Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Infrastructure", "Servicing", "DismRunner.cs"));
+        Assert.Contains("AddDriversAsync", dismSrc);
+        Assert.Contains("ExportOnlineDriversAsync", dismSrc);
+
+        var isoMounterSrc = File.ReadAllText(Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Infrastructure", "Servicing", "IsoMounter.cs"));
+        Assert.Contains(".Attached", isoMounterSrc);
+        Assert.Contains("DISMOUNT_OK", isoMounterSrc);
+
+        var setupExecSrc = File.ReadAllText(Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Setup", "SetupExecutor.cs"));
+        Assert.Contains("--source winget", setupExecSrc);
+        Assert.Contains("taskkill.exe", setupExecSrc);
+        Assert.Contains("/T /F", setupExecSrc);
+    }
 }

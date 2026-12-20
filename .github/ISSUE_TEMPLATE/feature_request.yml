@@ -1,0 +1,35 @@
+name: Feature request
+description: Suggest an improvement, safe tweak, starter app, or UI polish
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like added?
+      description: Describe the feature or improvement clearly. Note that Microsoft Defender, Windows Update, and Microsoft Store stay enabled by design.
+    validations:
+      required: true
+  - type: textarea
+    id: benefit
+    attributes:
+      label: Why is this useful?
+      description: How does it improve compatibility, usability, speed, or installation safety?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Zero Builder app
+        - WinPE USB installer
+        - First-boot Setup
+        - Privacy & performance policy
+        - Starter app (Winget)
+        - Icons & visuals
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Optional - links to Microsoft documentation or examples.

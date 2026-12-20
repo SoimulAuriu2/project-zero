@@ -485,6 +485,25 @@ public sealed class OfflineOptimizationEngine
                     styleSw.ElapsedMilliseconds));
             }
 
+            if (!string.IsNullOrWhiteSpace(styleSettings?.DriverFolderPath) &&
+                Directory.Exists(styleSettings.DriverFolderPath) &&
+                Directory.EnumerateFiles(styleSettings.DriverFolderPath, "*.inf", SearchOption.AllDirectories).Any())
+            {
+                status?.Report("Injecting hardware drivers into Windows image...");
+                var drvSw = Stopwatch.StartNew();
+                var drvRes = await _dismRunner.AddDriversAsync(mountDir, styleSettings.DriverFolderPath, ct).ConfigureAwait(false);
+                drvSw.Stop();
+                executionItems.Add(new ModificationExecutionItem(
+                    "driver-injection",
+                    "Hardware Driver Injection",
+                    ModificationTargetType.OptionalFeature,
+                    drvRes.Succeeded ? ModificationExecutionStatus.AppliedAndVerified : ModificationExecutionStatus.Failed,
+                    drvRes.Succeeded
+                        ? $"Injected drivers recursively from '{styleSettings.DriverFolderPath}'."
+                        : $"DISM /Add-Driver returned exit {drvRes.ExitCode}: {drvRes.StdErr}".Trim(),
+                    drvSw.ElapsedMilliseconds));
+            }
+
             status?.Report("Verifying protected Windows Store & Defender integrity...");
             progress?.Report(85);
             var appxAfterRes = await _dismRunner.GetProvisionedAppxPackagesAsync(mountDir, ct).ConfigureAwait(false);
@@ -590,7 +609,8 @@ public sealed class OfflineOptimizationEngine
                     ct).ConfigureAwait(false);
 
                 var stageBootWim = Path.Combine(stageSources, "boot.wim");
-                await TryInjectBootWimAsync(stageBootWim, stageBootWim, workDirectory, warnings, status, ct).ConfigureAwait(false);
+                var winPeDriverDir = effectiveStyle.InjectDriversToWinPe ? effectiveStyle.DriverFolderPath : null;
+                await TryInjectBootWimAsync(stageBootWim, stageBootWim, workDirectory, warnings, status, ct, winPeDriverDir).ConfigureAwait(false);
 
                 await File.WriteAllTextAsync(
                     Path.Combine(stageDir, "autounattend.xml"),
@@ -776,6 +796,22 @@ public sealed class OfflineOptimizationEngine
             StageFirstBootSetupAssets(
                 oemWindowsDir, evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons, winPePreferredIdx);
 
+            if (!string.IsNullOrWhiteSpace(effectiveStyle.DriverFolderPath) &&
+                Directory.Exists(effectiveStyle.DriverFolderPath) &&
+                Directory.EnumerateFiles(effectiveStyle.DriverFolderPath, "*.inf", SearchOption.AllDirectories).Any())
+            {
+                var destDriversDir = Path.Combine(oemWindowsDir, "Setup", "ProjectZero", "Drivers");
+                status?.Report("Staging hardware drivers for offline WinPE injection...");
+                var stagedDriverCount = CopyDirectoryRecursive(effectiveStyle.DriverFolderPath, destDriversDir);
+                executionItems.Add(new ModificationExecutionItem(
+                    "driver-injection",
+                    "Hardware Driver Injection (WinPE Offline DISM)",
+                    ModificationTargetType.OptionalFeature,
+                    ModificationExecutionStatus.AppliedAndVerified,
+                    $"Staged {stagedDriverCount} file(s) from '{effectiveStyle.DriverFolderPath}' for WinPE /Add-Driver.",
+                    0));
+            }
+
             var overlaySourcesDir = Path.Combine(overlayDir, "sources");
             Directory.CreateDirectory(overlaySourcesDir);
             await File.WriteAllTextAsync(Path.Combine(overlaySourcesDir, "pz-edition.txt"), winPePreferredIdx.ToString(), Encoding.ASCII, ct).ConfigureAwait(false);
@@ -834,7 +870,8 @@ public sealed class OfflineOptimizationEngine
                 var sourceBootWim = Path.Combine(lease.RootPath, "sources", "boot.wim");
                 var overlayBootWim = Path.Combine(overlayDir, "sources", "boot.wim");
                 progress?.Report(36);
-                await TryInjectBootWimAsync(sourceBootWim, overlayBootWim, workDirectory, warnings, status, ct).ConfigureAwait(false);
+                var winPeDriverDir = effectiveStyle.InjectDriversToWinPe ? effectiveStyle.DriverFolderPath : null;
+                await TryInjectBootWimAsync(sourceBootWim, overlayBootWim, workDirectory, warnings, status, ct, winPeDriverDir).ConfigureAwait(false);
 
                 status?.Report("Writing bootable UEFI ISO directly via IMAPI2...");
                 progress?.Report(45);
@@ -1109,7 +1146,8 @@ public sealed class OfflineOptimizationEngine
         string workDirectory,
         List<string> warnings,
         IProgress<string>? status,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? driverFolderPath = null)
     {
         var assetsSetupDir = BootWimServicer.ResolveAssetsSetupDirectory(_paths.AppRoot);
         if (string.IsNullOrWhiteSpace(assetsSetupDir))
@@ -1124,7 +1162,7 @@ public sealed class OfflineOptimizationEngine
 
         var bootServicer = new BootWimServicer(_dismRunner, _logger);
         var res = await bootServicer.PrepareServicedBootWimAsync(
-            sourceBootWimPath, assetsSetupDir, tempCopy, workDirectory, status, ct).ConfigureAwait(false);
+            sourceBootWimPath, assetsSetupDir, tempCopy, workDirectory, status, ct, driverFolderPath).ConfigureAwait(false);
 
         if (res.Succeeded)
         {
@@ -1139,6 +1177,26 @@ public sealed class OfflineOptimizationEngine
             warnings.Add($"WinPE boot.wim customization skipped ({res.Detail}); source Windows Setup remains active.");
             _logger.Warning("BootWim", res.Detail);
         }
+    }
+
+    private static int CopyDirectoryRecursive(string sourceDir, string destDir)
+    {
+        int copied = 0;
+        Directory.CreateDirectory(destDir);
+        foreach (var dir in Directory.EnumerateDirectories(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, dir)));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            var dest = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+            File.Copy(file, dest, overwrite: true);
+            File.SetAttributes(dest, FileAttributes.Normal);
+            copied++;
+        }
+
+        return copied;
     }
 
     private static bool MatchesPattern(string candidate, string matchPattern)

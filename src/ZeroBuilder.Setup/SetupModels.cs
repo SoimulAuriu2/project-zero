@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Runtime.Serialization;
 
 namespace ZeroBuilder.Setup
@@ -27,6 +28,7 @@ namespace ZeroBuilder.Setup
         [DataMember] public bool EnableStorageSenseDaily { get; set; } = true;
         [DataMember] public bool UseClassicContextMenu { get; set; }
         [DataMember] public bool RemoveOneDrive { get; set; } = true;
+        [DataMember] public List<string> PreselectedWingetApps { get; set; } = new List<string>();
         [DataMember] public List<string> AppxPatterns { get; set; } = new List<string>();
         [DataMember] public List<string> CapabilityPatterns { get; set; } = new List<string>();
         [DataMember] public List<string> FeatureNames { get; set; } = new List<string>();
@@ -65,6 +67,37 @@ namespace ZeroBuilder.Setup
         public string InputTip { get; }
         public string LanguageTag { get; }
         public string LayoutHint { get; }
+    }
+
+    public sealed class StarterAppOption : INotifyPropertyChanged
+    {
+        private bool _isSelected;
+
+        public StarterAppOption(string id, string name, string summary, string category)
+        {
+            Id = id;
+            Name = name;
+            Summary = summary;
+            Category = category;
+        }
+
+        public string Id { get; }
+        public string Name { get; }
+        public string Summary { get; }
+        public string Category { get; }
+
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set
+            {
+                if (_isSelected == value) return;
+                _isSelected = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     public static class SetupCatalog
@@ -115,6 +148,22 @@ namespace ZeroBuilder.Setup
             new KeyboardOption("Portuguese (Brazil ABNT2)", "0416:00010416", "pt-BR", "Standard Brazilian layout"),
             new KeyboardOption("Swedish", "041D:0000041D", "sv-SE", "Nordic ISO layout"),
             new KeyboardOption("Dutch", "0413:00000413", "nl-NL", "Standard Dutch ISO layout")
+        };
+
+        public static List<StarterAppOption> CreateStarterApps() => new List<StarterAppOption>
+        {
+            new StarterAppOption("Brave.Brave", "Brave", "Privacy browser", "Browsers"),
+            new StarterAppOption("Mozilla.Firefox", "Firefox", "Open-source browser", "Browsers"),
+            new StarterAppOption("7zip.7zip", "7-Zip", "Fast archive tool", "Utilities"),
+            new StarterAppOption("VideoLAN.VLC", "VLC", "Universal media player", "Media"),
+            new StarterAppOption("Valve.Steam", "Steam", "PC game launcher", "Gaming"),
+            new StarterAppOption("Discord.Discord", "Discord", "Voice & chat", "Gaming"),
+            new StarterAppOption("Notepad++.Notepad++", "Notepad++", "Lightweight editor", "Tools"),
+            new StarterAppOption("Microsoft.PowerToys", "PowerToys", "Windows utilities", "Utilities"),
+            new StarterAppOption("voidtools.Everything", "Everything", "Instant file search", "Utilities"),
+            new StarterAppOption("Microsoft.VisualStudioCode", "VS Code", "Code editor", "Tools"),
+            new StarterAppOption("ShareX.ShareX", "ShareX", "Screenshots & capture", "Utilities"),
+            new StarterAppOption("Obsidian.Obsidian", "Obsidian", "Local markdown notes", "Tools")
         };
     }
 }

@@ -1050,6 +1050,17 @@ namespace pz::winpe
         CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$$", winRoot + L"\\Windows");
         CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$1", winRoot);
 
+        std::wstring stagedDriversDir = winRoot + L"\\Windows\\Setup\\ProjectZero\\Drivers";
+        DWORD drvAttrs = GetFileAttributesW(stagedDriversDir.c_str());
+        if (drvAttrs != INVALID_FILE_ATTRIBUTES && (drvAttrs & FILE_ATTRIBUTE_DIRECTORY) != 0)
+        {
+            if (onProgress) onProgress(93, L"Injecting hardware drivers...");
+            std::wstring addDrvCmd = L"dism.exe /English /Image:" + winRoot + L"\\ /Add-Driver /Driver:\"" + stagedDriversDir + L"\" /Recurse";
+            AppendLog(L"Running: " + addDrvCmd);
+            auto drvRes = RunProcessCapture(addDrvCmd);
+            AppendLog(L"DISM /Add-Driver exit=" + std::to_wstring(drvRes.ExitCode));
+        }
+
         std::wstring unattendSrc = mediaRoot + L"autounattend.xml";
         if (GetFileAttributesW(unattendSrc.c_str()) != INVALID_FILE_ATTRIBUTES)
         {

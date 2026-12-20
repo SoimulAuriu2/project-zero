@@ -71,6 +71,12 @@ public sealed class DismRunner
     public Task<DismResult> DisableFeatureAsync(string mountDir, string featureName, CancellationToken ct) =>
         RunAsync($"/English /Image:\"{SafeArg(mountDir)}\" /Disable-Feature /FeatureName:\"{SafeArg(featureName)}\" /NoRestart", ct);
 
+    public Task<DismResult> AddDriversAsync(string mountDir, string driverFolderPath, CancellationToken ct) =>
+        RunAsync($"/English /Image:\"{SafeArg(mountDir)}\" /Add-Driver /Driver:\"{SafeArg(driverFolderPath)}\" /Recurse", ct);
+
+    public Task<DismResult> ExportOnlineDriversAsync(string destinationFolder, CancellationToken ct) =>
+        RunAsync($"/English /Online /Export-Driver /Destination:\"{SafeArg(destinationFolder)}\"", ct);
+
     public Task<DismResult> GetProvisionedAppxPackagesAsync(string mountDir, CancellationToken ct) =>
         RunAsync($"/English /Image:\"{SafeArg(mountDir)}\" /Get-ProvisionedAppxPackages", ct);
 

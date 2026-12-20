@@ -47,10 +47,10 @@ You do not need any coding tools or scripts to build your own ISO.
 3. Right-click `ZeroBuilder.exe` and choose "Run as administrator" (Windows requires administrator permissions to inspect WIM images and mount ISOs).
 4. Pick your Windows 11 ISO. Once Zero Builder loads its editions and components, choose Windows 11 Pro (or another edition).
 5. Pick a preset or toggle individual apps, privacy rules, wallpapers, taskbar layout, and the 46-icon Titanium-Slate pack.
-6. Open the Review and build tab. Choose whether to enable CompactOS compression, disable Reserved Storage, keep only your selected edition in the ISO, or bypass Windows 11 hardware checks (for virtual machines or older hardware without TPM 2.0 or Secure Boot).
+6. Open the Review and build tab. Optionally point Zero Builder at a `.inf` hardware driver folder (or export this PC's drivers), preselect Winget starter apps, and toggle CompactOS, Reserved Storage, single-edition ISO trimming, or `LabConfig` hardware bypasses.
 7. Click Build custom ISO. When it finishes, write the new ISO file to a USB drive with Rufus (or mount it in VirtualBox or Hyper-V) and boot from it to install Windows.
 
-During installation, the built-in Project Zero installer automatically detects UEFI (GPT) or Legacy BIOS (MBR) firmware to partition and set up your drive. On first boot, Stage 2 lets you pick your region, keyboard layout, local account name, and PC name without a Microsoft account, and optionally install Defender, hardware driver, and Windows updates before entering the desktop.
+During installation, the built-in Project Zero installer automatically detects UEFI (GPT) or Legacy BIOS (MBR) firmware, partitions your drive, and injects any staged `.inf` drivers offline. On first boot, Stage 2 lets you pick your region, keyboard layout, local account name, PC name without a Microsoft account, optional Defender/driver/Windows updates, and optional starter apps installed via Microsoft Winget after sign-in.
 
 You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of free disk space for the output ISO (or more if you choose Full Offline WIM mode with all editions kept).
 
@@ -94,9 +94,21 @@ You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of fr
       <sub>Stage 2 optional Defender, hardware driver, and Windows Update installer before reaching the desktop.</sub>
     </td>
     <td width="50%">
+      <img src="docs/screenshots/setup-apps.png" alt="Project Zero First-Boot Starter Apps via Winget" />
+      <br />
+      <sub>Stage 2 optional Winget starter apps picker (0 selected by default; installs quietly after desktop sign-in).</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
       <img src="docs/screenshots/icons-titanium-slate.png" alt="46 Custom Titanium-Slate System Icons" />
       <br />
       <sub>The 46 Titanium-Slate icons covering File Explorer, Microsoft Edge shortcuts, Home, Gallery, Control Panel, drives, and common file types at 16 to 256 px.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/zerobuilder-style.png" alt="Zero Builder Live Icon Spectrum and Wallpapers" />
+      <br />
+      <sub>Live icon spectrum tinting and 4K wallpaper customization without leaving Zero Builder.</sub>
     </td>
   </tr>
 </table>
@@ -113,6 +125,7 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 | Consumer apps | Promotional and optional inbox apps such as Clipchamp, News, Solitaire, consumer Teams, Outlook web app, Copilot, and OneDrive | Removed only when checked or selected by a preset. Each lists what it does and how to get it back. |
 | Privacy and background options | Required diagnostic level, Advertising ID, Edge background and startup boost off, Game DVR capture, Consumer Features, Widgets, and Chat | Optional policies and Edge defaults. Everything remains reversible in Windows or with the restore script. |
 | Appearance and setup defaults | Dark mode, bundled 4K wallpapers plus an opt-in online wallpaper browser, 46-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, CompactOS and Reserved Storage toggles, single-edition ISO trimming, silent BitLocker auto-encryption opt-out, and `LabConfig` hardware bypass | Applied during install or on first sign-in without touching your original ISO. |
+| Drivers and starter apps | Optional `.inf` hardware driver folder injection (including WinPE boot media and host driver export) plus 12 curated Microsoft Winget starter apps (0 selected by default) | Drivers apply offline via `dism /Add-Driver /Recurse`; chosen Winget apps install silently inside your real desktop session. |
 
 ---
 

@@ -220,6 +220,49 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Tactile Starter App Selection Tile (SoftwareOnly-safe, zero heavy animations) -->
+        <Style x:Key="AppTileToggle" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Tile" Background="#FAF9FD" BorderBrush="#E7E2F3" BorderThickness="1" CornerRadius="9" Padding="12,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="#171422" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Summary}" FontSize="11.5" Foreground="#5C5670" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <Grid Grid.Column="1" Width="18" Height="18" VerticalAlignment="Center">
+                                    <Ellipse x:Name="Circle" Width="18" Height="18" Stroke="#D2CBE6" StrokeThickness="1.5" Fill="#FFFFFF" />
+                                    <Path x:Name="Check" Data="M 4.5,9.3 L 7.8,12.4 L 13.5,6.2" Stroke="#FFFFFF" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="#F4F1FB" />
+                                <Setter TargetName="Tile" Property="BorderBrush" Value="#CFC5E8" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="#F2EFFB" />
+                                <Setter TargetName="Tile" Property="BorderBrush" Value="#5B46D9" />
+                                <Setter TargetName="Tile" Property="BorderThickness" Value="1.5" />
+                                <Setter TargetName="Circle" Property="Fill" Value="#5B46D9" />
+                                <Setter TargetName="Circle" Property="Stroke" Value="#5B46D9" />
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <!-- Clean Mist-Lavender Canvas (zero per-pixel gradient overhead in software rendering) -->
@@ -454,7 +497,74 @@
                                        Margin="2,12,0,0" />
                         </StackPanel>
 
-                        <!-- STEP 4: EVERYDAY DEFAULTS -->
+                        <!-- STEP 4: STARTER APPS VIA WINGET -->
+                        <Grid x:Name="StepApps" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0">
+                                <TextBlock Text="Starter apps" FontSize="26" FontWeight="SemiBold" Foreground="#171422" />
+                                <TextBlock Text="Pick optional apps to install quietly via Microsoft Winget after you sign in. Nothing is selected unless you choose it." FontSize="13.5" Foreground="#5C5670" Margin="0,6,0,14" TextWrapping="Wrap" LineHeight="19" />
+                            </StackPanel>
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-4,0">
+                                <ScrollViewer.Resources>
+                                    <Style TargetType="ScrollBar" BasedOn="{StaticResource SubtleScrollBar}" />
+                                </ScrollViewer.Resources>
+                                <ItemsControl x:Name="ListStarterApps" Margin="0,0,4,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="2" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Style="{StaticResource AppTileToggle}"
+                                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                      Checked="StarterApp_Toggled"
+                                                      Unchecked="StarterApp_Toggled" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <Grid Grid.Row="2" Margin="2,10,0,0">
+                                <TextBlock x:Name="TxtAppsSummary"
+                                           Text="0 selected · Click Skip for now to continue"
+                                           FontSize="12"
+                                           Foreground="#867FA0"
+                                           VerticalAlignment="Center" />
+                                <Button x:Name="BtnClearApps"
+                                        Content="Clear"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Padding="10,4"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="#5B46D9"
+                                        Cursor="Hand"
+                                        Visibility="Collapsed"
+                                        Click="BtnClearApps_Click">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#F2EFFB" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </Grid>
+                        </Grid>
+
+                        <!-- STEP 5: EVERYDAY DEFAULTS -->
                         <StackPanel x:Name="StepDefaults" Visibility="Collapsed">
                             <TextBlock Text="Everyday defaults" FontSize="26" FontWeight="SemiBold" Foreground="#171422" />
                             <TextBlock Text="Thoughtful system preferences ready on first sign-in. You can change any of these later in Settings." FontSize="13.5" Foreground="#5C5670" Margin="0,6,0,22" TextWrapping="Wrap" LineHeight="20" />
@@ -495,7 +605,7 @@
                                        Margin="2,18,0,0" />
                         </StackPanel>
 
-                        <!-- STEP 4: APPLYING & READY -->
+                        <!-- STEP 6: APPLYING & READY -->
                         <StackPanel x:Name="StepApplying" Visibility="Collapsed" VerticalAlignment="Center">
                             <TextBlock x:Name="TxtApplyHeading" Text="Finishing your setup" FontSize="26" FontWeight="SemiBold" Foreground="#171422" />
                             <TextBlock x:Name="TxtApplyDetail" Text="Applying your preferences..." FontSize="13.5" Foreground="#5C5670" Margin="0,8,0,22" TextWrapping="Wrap" />
@@ -517,7 +627,8 @@
                                 <Border x:Name="Dot2" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" Margin="0,0,6,0" />
                                 <Border x:Name="Dot3" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" Margin="0,0,6,0" />
                                 <Border x:Name="Dot4" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" Margin="0,0,6,0" />
-                                <Border x:Name="Dot5" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" />
+                                <Border x:Name="Dot5" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" Margin="0,0,6,0" />
+                                <Border x:Name="Dot6" Height="6" Width="6" CornerRadius="3" Background="#DFD9EE" />
                             </StackPanel>
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">

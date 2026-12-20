@@ -29,6 +29,7 @@ namespace ZeroBuilder.Setup
         private System.Threading.CancellationTokenSource? _updateCts;
         private bool _needsRebootAfterSetup;
         private string _currentArtFile = string.Empty;
+        private List<StarterAppOption> _starterApps = new List<StarterAppOption>();
         private readonly Dictionary<string, BitmapImage> _artworkCache = new Dictionary<string, BitmapImage>(StringComparer.OrdinalIgnoreCase);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -150,7 +151,7 @@ namespace ZeroBuilder.Setup
             PopulateInitialState();
             UpdateResponsiveCardBounds();
 
-            int start = Math.Max(0, Math.Min(5, initialStep));
+            int start = Math.Max(0, Math.Min(6, initialStep));
             NavigateTo(start, direction: 1, animate: false);
             if (start == 3 && !string.IsNullOrWhiteSpace(_capturePath) && _previewMode)
             {
@@ -161,7 +162,7 @@ namespace ZeroBuilder.Setup
                 BtnRunUpdates.IsEnabled = false;
                 BtnRunUpdates.Content = "Installing...";
             }
-            if (start == 5)
+            if (start == 6)
             {
                 _ = BeginApplyAsync();
             }
@@ -181,14 +182,14 @@ namespace ZeroBuilder.Setup
             ContentRendered -= OnContentRenderedWalkthrough;
             try
             {
-                // Exercise smooth step transitions 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> finish
-                for (int step = 0; step <= 4; step++)
+                // Exercise smooth step transitions 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> finish
+                for (int step = 0; step <= 5; step++)
                 {
                     await System.Threading.Tasks.Task.Delay(140);
                     BtnPrimary_Click(BtnPrimary, new RoutedEventArgs());
                 }
 
-                // Wait for simulated setup (step 4) to reach _setupFinished
+                // Wait for simulated setup (step 6) to reach _setupFinished
                 var deadline = DateTime.UtcNow.AddSeconds(10);
                 while (!_setupFinished && DateTime.UtcNow < deadline)
                 {
@@ -314,6 +315,18 @@ namespace ZeroBuilder.Setup
             ChkClipboard.IsChecked = _plan.EnableClipboardHistory;
             ChkStorageSense.IsChecked = _plan.EnableStorageSenseDaily;
             ChkClassicMenu.IsChecked = _plan.UseClassicContextMenu;
+
+            _starterApps = SetupCatalog.CreateStarterApps();
+            if (_plan.PreselectedWingetApps != null && _plan.PreselectedWingetApps.Count > 0)
+            {
+                var pre = new HashSet<string>(_plan.PreselectedWingetApps, StringComparer.OrdinalIgnoreCase);
+                foreach (var app in _starterApps)
+                {
+                    if (pre.Contains(app.Id)) app.IsSelected = true;
+                }
+            }
+            ListStarterApps.ItemsSource = _starterApps;
+            UpdateAppsSummary();
         }
 
         private static readonly IEasingFunction StrongEaseOut = CreateStrongEaseOut();
@@ -333,18 +346,13 @@ namespace ZeroBuilder.Setup
             StepKeyboard.Visibility = nextStep == 1 ? Visibility.Visible : Visibility.Collapsed;
             StepAccount.Visibility = nextStep == 2 ? Visibility.Visible : Visibility.Collapsed;
             StepUpdates.Visibility = nextStep == 3 ? Visibility.Visible : Visibility.Collapsed;
-            StepDefaults.Visibility = nextStep == 4 ? Visibility.Visible : Visibility.Collapsed;
-            StepApplying.Visibility = nextStep == 5 ? Visibility.Visible : Visibility.Collapsed;
+            StepApps.Visibility = nextStep == 4 ? Visibility.Visible : Visibility.Collapsed;
+            StepDefaults.Visibility = nextStep == 5 ? Visibility.Visible : Visibility.Collapsed;
+            StepApplying.Visibility = nextStep == 6 ? Visibility.Visible : Visibility.Collapsed;
 
-            BtnBack.Visibility = nextStep > 0 && nextStep < 5 ? Visibility.Visible : Visibility.Collapsed;
-            BtnPrimary.Visibility = nextStep < 5 || _setupFinished ? Visibility.Visible : Visibility.Collapsed;
-            BtnPrimary.Content = nextStep == 3
-                ? (_updatesCompleted ? "Next" : "Skip for now")
-                : nextStep == 4
-                    ? "Finish"
-                    : nextStep == 5
-                        ? "Start using Windows"
-                        : "Next";
+            BtnBack.Visibility = nextStep > 0 && nextStep < 6 ? Visibility.Visible : Visibility.Collapsed;
+            BtnPrimary.Visibility = nextStep < 6 || _setupFinished ? Visibility.Visible : Visibility.Collapsed;
+            UpdatePrimaryButtonLabel(nextStep);
 
             if (nextStep == 1 && ListRegions.SelectedItem is RegionOption reg)
             {
@@ -386,9 +394,52 @@ namespace ZeroBuilder.Setup
             return br;
         }
 
+        private void UpdatePrimaryButtonLabel(int step)
+        {
+            if (step == 3)
+            {
+                BtnPrimary.Content = _updatesCompleted ? "Next" : "Skip for now";
+            }
+            else if (step == 4)
+            {
+                int selectedCount = _starterApps.Count(a => a.IsSelected);
+                BtnPrimary.Content = selectedCount > 0 ? "Next" : "Skip for now";
+            }
+            else if (step == 5)
+            {
+                BtnPrimary.Content = "Finish";
+            }
+            else if (step == 6)
+            {
+                BtnPrimary.Content = _needsRebootAfterSetup ? "Restart & enter desktop" : "Start using Windows";
+            }
+            else
+            {
+                BtnPrimary.Content = "Next";
+            }
+        }
+
+        private void UpdateAppsSummary()
+        {
+            int selectedCount = _starterApps.Count(a => a.IsSelected);
+            TxtAppsSummary.Text = selectedCount == 0
+                ? "0 selected · Click Skip for now to continue"
+                : $"{selectedCount} selected · Installs quietly after sign-in via Microsoft Winget";
+            BtnClearApps.Visibility = selectedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_currentStep == 4) UpdatePrimaryButtonLabel(4);
+        }
+
+        private void StarterApp_Toggled(object sender, RoutedEventArgs e) => UpdateAppsSummary();
+
+        private void BtnClearApps_Click(object sender, RoutedEventArgs e)
+        {
+            foreach (var app in _starterApps) app.IsSelected = false;
+            UpdateAppsSummary();
+        }
+
         private void UpdateStepDots(int step)
         {
-            Border[] dots = { Dot0, Dot1, Dot2, Dot3, Dot4, Dot5 };
+            Border[] dots = { Dot0, Dot1, Dot2, Dot3, Dot4, Dot5, Dot6 };
             for (int i = 0; i < dots.Length; i++)
             {
                 bool active = i == step;
@@ -399,7 +450,7 @@ namespace ZeroBuilder.Setup
 
         private void PreloadArtworks()
         {
-            string[] files = { "art-globe.png", "art-keyboard.png", "art-account.png", "art-updates.png", "art-drive.png" };
+            string[] files = { "art-globe.png", "art-keyboard.png", "art-account.png", "art-updates.png", "art-apps.png", "art-drive.png" };
             foreach (var f in files)
             {
                 string[] candidates =
@@ -433,7 +484,8 @@ namespace ZeroBuilder.Setup
                 1 => "art-keyboard.png",
                 2 => "art-account.png",
                 3 => "art-updates.png",
-                4 => "art-account.png",
+                4 => "art-apps.png",
+                5 => "art-account.png",
                 _ => _setupFinished ? "art-account.png" : "art-drive.png"
             };
 
@@ -565,7 +617,7 @@ namespace ZeroBuilder.Setup
 
         private void BtnBack_Click(object sender, RoutedEventArgs e)
         {
-            if (_currentStep > 0 && _currentStep < 5)
+            if (_currentStep > 0 && _currentStep < 6)
             {
                 if (_currentStep == 3) CancelPendingUpdates();
                 NavigateTo(_currentStep - 1, direction: -1, animate: true);
@@ -594,10 +646,15 @@ namespace ZeroBuilder.Setup
             if (_currentStep == 4)
             {
                 NavigateTo(5, direction: 1, animate: true);
+                return;
+            }
+            if (_currentStep == 5)
+            {
+                NavigateTo(6, direction: 1, animate: true);
                 await BeginApplyAsync();
                 return;
             }
-            if (_currentStep == 5 && _setupFinished)
+            if (_currentStep == 6 && _setupFinished)
             {
                 if (!_previewMode)
                 {
@@ -629,9 +686,10 @@ namespace ZeroBuilder.Setup
             bool clip = ChkClipboard.IsChecked == true;
             bool sense = ChkStorageSense.IsChecked == true;
             bool classic = ChkClassicMenu.IsChecked == true;
+            var selectedApps = _starterApps.Where(a => a.IsSelected).Select(a => a.Id).ToList();
 
             _needsRebootAfterSetup = await SetupExecutor.ExecuteAsync(
-                _plan, region, keyboard, acc, pc, pwd, clip, sense, classic, _previewMode,
+                _plan, region, keyboard, acc, pc, pwd, clip, sense, classic, selectedApps, _previewMode,
                 (pct, msg) => Dispatcher.Invoke(() =>
                 {
                     TxtApplyDetail.Text = msg;
@@ -642,9 +700,11 @@ namespace ZeroBuilder.Setup
             _setupFinished = true;
             TxtApplyHeading.Text = "Your PC is ready";
             TxtApplyDetail.Text = _needsRebootAfterSetup
-                ? "Your account, region, theme, and icons are saved. Restart once to sign directly into your new desktop."
+                ? (selectedApps.Count > 0
+                    ? $"Your account, region, theme, and icons are saved. Restart once to enter your desktop and install {selectedApps.Count} starter app(s)."
+                    : "Your account, region, theme, and icons are saved. Restart once to sign directly into your new desktop.")
                 : "Microsoft Defender, Windows Update, and Microsoft Store remain active alongside your preferences.";
-            UpdateArtwork(5, animate: true);
+            UpdateArtwork(6, animate: true);
             BtnPrimary.Content = _needsRebootAfterSetup ? "Restart & enter desktop" : "Start using Windows";
             BtnPrimary.MinWidth = 196;
             BtnPrimary.Visibility = Visibility.Visible;

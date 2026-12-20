@@ -18,6 +18,7 @@ namespace ZeroBuilder.Setup
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
             bool finishFirstLogon = false;
+            bool installApps = false;
             bool probeWua = false;
             bool preview = false;
             bool walkthrough = false;
@@ -31,6 +32,10 @@ namespace ZeroBuilder.Setup
                 if (raw.Equals("--finish-first-logon", StringComparison.OrdinalIgnoreCase))
                 {
                     finishFirstLogon = true;
+                }
+                else if (raw.Equals("--install-apps", StringComparison.OrdinalIgnoreCase))
+                {
+                    installApps = true;
                 }
                 else if (raw.Equals("--probe-wua", StringComparison.OrdinalIgnoreCase))
                 {
@@ -76,6 +81,26 @@ namespace ZeroBuilder.Setup
                 _previewMode = true;
                 SetupExecutor.RunFinishFirstLogon();
                 Shutdown(0);
+                return;
+            }
+
+            if (installApps)
+            {
+                _previewMode = true;
+                var appIds = preview
+                    ? new System.Collections.Generic.List<string> { "Brave.Brave", "7zip.7zip" }
+                    : SetupExecutor.LoadQueuedWingetApps();
+                if (appIds.Count == 0)
+                {
+                    Shutdown(0);
+                    return;
+                }
+
+                DispatcherUnhandledException += OnDispatcherUnhandledException;
+                base.OnStartup(e);
+                var appsWin = new WingetInstallWindow(preview, appIds);
+                MainWindow = appsWin;
+                appsWin.Show();
                 return;
             }
 

@@ -18,6 +18,7 @@ namespace ZeroBuilder.Setup
     public static class SetupExecutor
     {
         public const string CompletedMarkerPath = @"C:\Windows\Setup\ProjectZero\.completed";
+        public const string WingetQueuePath = @"C:\Windows\Setup\ProjectZero\winget-queue.txt";
 
         [ComVisible(true)]
         [ClassInterface(ClassInterfaceType.AutoDispatch)]
@@ -506,6 +507,7 @@ namespace ZeroBuilder.Setup
             bool enableClipboard,
             bool enableStorageSense,
             bool useClassicMenu,
+            IReadOnlyList<string>? selectedWingetApps,
             bool previewMode,
             Action<int, string> reportProgress)
         {
@@ -554,6 +556,7 @@ namespace ZeroBuilder.Setup
                 ApplyWallpaperIconsAndDefaults(plan, enableClipboard, enableStorageSense, useClassicMenu, Log);
 
                 reportProgress(86, "Creating your local account and setting PC name...");
+                StageWingetQueue(selectedWingetApps, Log);
                 bool needsReboot = ApplyAccountAndPcName(plan, accountName, pcName, password, useClassicMenu, Log);
 
                 EnsureExplorerShellRestored();
@@ -1191,11 +1194,513 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 }
 
                 Log("Silent first-logon shell & icon refresh completed.");
+
+                var queuedApps = LoadQueuedWingetApps();
+                if (queuedApps.Count > 0)
+                {
+                    try
+                    {
+                        string selfExe = Assembly.GetExecutingAssembly().Location;
+                        if (File.Exists(selfExe))
+                        {
+                            Process.Start(new ProcessStartInfo
+                            {
+                                FileName = selfExe,
+                                Arguments = "--install-apps",
+                                UseShellExecute = false
+                            });
+                            Log($"Launched user-session Winget installer for {queuedApps.Count} starter app(s).");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("Winget runner launch warn: " + ex.Message);
+                    }
+                }
             }
             catch (Exception ex)
             {
                 Log("FinishFirstLogon warn: " + ex.Message);
             }
+        }
+
+        public static List<string> LoadQueuedWingetApps()
+        {
+            var result = new List<string>();
+            if (!File.Exists(WingetQueuePath)) return result;
+
+            var allowed = SetupCatalog.CreateStarterApps().ToDictionary(a => a.Id, a => a.Id, StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var line in File.ReadAllLines(WingetQueuePath, Encoding.UTF8))
+                {
+                    var trimmed = (line ?? string.Empty).Trim();
+                    if (allowed.TryGetValue(trimmed, out var canonical) && seen.Add(canonical))
+                    {
+                        result.Add(canonical);
+                    }
+                }
+            }
+            catch { }
+
+            return result;
+        }
+
+        private static void StageWingetQueue(IReadOnlyList<string>? selectedIds, Action<string> log)
+        {
+            try
+            {
+                var allowed = SetupCatalog.CreateStarterApps().ToDictionary(a => a.Id, a => a.Id, StringComparer.OrdinalIgnoreCase);
+                var clean = new List<string>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (selectedIds != null)
+                {
+                    foreach (var raw in selectedIds)
+                    {
+                        var trimmed = (raw ?? string.Empty).Trim();
+                        if (allowed.TryGetValue(trimmed, out var canonical) && seen.Add(canonical))
+                        {
+                            clean.Add(canonical);
+                        }
+                    }
+                }
+
+                if (clean.Count > 0)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(WingetQueuePath)!);
+                    File.WriteAllLines(WingetQueuePath, clean, new UTF8Encoding(false));
+                    log($"Queued {clean.Count} Winget starter app(s) for first user desktop session.");
+                }
+                else if (File.Exists(WingetQueuePath))
+                {
+                    File.Delete(WingetQueuePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                log("Winget queue stage warn: " + ex.Message);
+            }
+        }
+
+        private static string? ResolveWingetPath()
+        {
+            string localAlias = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                @"Microsoft\WindowsApps\winget.exe");
+            if (File.Exists(localAlias)) return localAlias;
+
+            var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            foreach (var dir in pathEnv.Split(';'))
+            {
+                var d = dir.Trim();
+                if (string.IsNullOrEmpty(d)) continue;
+                var candidate = Path.Combine(d, "winget.exe");
+                if (File.Exists(candidate)) return candidate;
+            }
+
+            try
+            {
+                string winApps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
+                if (Directory.Exists(winApps))
+                {
+                    foreach (var dir in Directory.GetDirectories(winApps, "Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe"))
+                    {
+                        var candidate = Path.Combine(dir, "winget.exe");
+                        if (File.Exists(candidate)) return candidate;
+                    }
+                }
+            }
+            catch { }
+
+            return null;
+        }
+
+        public static async Task RunWingetInstallQueueAsync(
+            bool previewMode,
+            IReadOnlyList<string> appIds,
+            Action<int, string, string> reportProgress,
+            CancellationToken ct)
+        {
+            var catalog = SetupCatalog.CreateStarterApps().ToDictionary(a => a.Id, a => a.Name, StringComparer.OrdinalIgnoreCase);
+            var cleanIds = appIds
+                .Where(id => !string.IsNullOrWhiteSpace(id) && catalog.ContainsKey(id.Trim()))
+                .Select(id => id.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (cleanIds.Count == 0)
+            {
+                reportProgress(100, "No starter apps queued", "All set.");
+                return;
+            }
+
+            if (previewMode)
+            {
+                for (int i = 0; i < cleanIds.Count; i++)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    string id = cleanIds[i];
+                    string name = catalog[id];
+                    int pct = (int)Math.Round(((i + 0.5) / cleanIds.Count) * 100.0);
+                    reportProgress(pct, $"Installing {name} ({i + 1}/{cleanIds.Count})...", $"Preview mode: winget install --id {id} --exact --silent");
+                    try { await Task.Delay(520, ct).ConfigureAwait(false); } catch { break; }
+                }
+                if (!ct.IsCancellationRequested)
+                {
+                    reportProgress(100, "Starter apps ready", $"Installed {cleanIds.Count} app(s) quietly in preview mode.");
+                }
+                return;
+            }
+
+            await Task.Run(() =>
+            {
+                string logPath = @"C:\Windows\Setup\Scripts\ProjectZero-Apply.log";
+                void Log(string m)
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+                        File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] [Winget] {m}{Environment.NewLine}", Encoding.UTF8);
+                    }
+                    catch { }
+                }
+
+                reportProgress(4, "Checking internet connection...", "Verifying network reachability before starting Winget installs...");
+                bool online = false;
+                for (int attempt = 0; attempt < 2 && !online && !ct.IsCancellationRequested; attempt++)
+                {
+                    if (NetworkInterface.GetIsNetworkAvailable())
+                    {
+                        try
+                        {
+                            using (var tcp = new TcpClient())
+                            {
+                                var t = tcp.ConnectAsync("www.msftconnecttest.com", 80);
+                                online = t.Wait(3500, ct) && tcp.Connected;
+                            }
+                        }
+                        catch { online = false; }
+                    }
+                    if (!online && attempt == 0) Thread.Sleep(2000);
+                }
+
+                if (!online)
+                {
+                    try
+                    {
+                        string cmdPath = @"C:\Windows\Setup\ProjectZero\Install-StarterApps.cmd";
+                        Directory.CreateDirectory(Path.GetDirectoryName(cmdPath)!);
+                        var lines = new List<string> { "@echo off" };
+                        foreach (var id in cleanIds)
+                        {
+                            lines.Add($"winget.exe install --id \"{id}\" --exact --silent --accept-package-agreements --accept-source-agreements");
+                        }
+                        lines.Add("pause");
+                        File.WriteAllLines(cmdPath, lines, Encoding.ASCII);
+                    }
+                    catch { }
+
+                    Log("Skipped Winget installs (offline); wrote Install-StarterApps.cmd.");
+                    reportProgress(0, "No internet connection", @"Offline right now — run C:\Windows\Setup\ProjectZero\Install-StarterApps.cmd anytime online.");
+                    return;
+                }
+
+                string? wingetExe = ResolveWingetPath();
+                if (string.IsNullOrEmpty(wingetExe))
+                {
+                    RunPowerShellFile(
+                        "Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe -ErrorAction SilentlyContinue",
+                        Log,
+                        20000);
+                    wingetExe = ResolveWingetPath();
+                }
+
+                if (string.IsNullOrEmpty(wingetExe))
+                {
+                    Log("winget.exe unavailable in current session.");
+                    reportProgress(100, "Winget not ready yet", "You can install apps anytime from Terminal using winget install.");
+                    return;
+                }
+
+                reportProgress(8, "Updating Winget catalog...", "Syncing Microsoft Winget package index...");
+                RunWingetSourceUpdate(wingetExe!, Log, ct);
+                if (ct.IsCancellationRequested)
+                {
+                    try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
+                    return;
+                }
+
+                int installedOk = 0;
+                for (int i = 0; i < cleanIds.Count; i++)
+                {
+                    if (ct.IsCancellationRequested)
+                    {
+                        Log("Starter app queue cancelled by user.");
+                        break;
+                    }
+
+                    string id = cleanIds[i];
+                    string name = catalog[id];
+                    double sliceStart = 12.0 + (86.0 * i / cleanIds.Count);
+                    double sliceEnd = 12.0 + (86.0 * (i + 1) / cleanIds.Count);
+                    int basePct = (int)Math.Round(sliceStart);
+                    reportProgress(basePct, $"Installing {name} ({i + 1}/{cleanIds.Count})...", $"Starting Winget silent install ({id})...");
+
+                    try
+                    {
+                        using (var p = new Process())
+                        {
+                            p.StartInfo = new ProcessStartInfo
+                            {
+                                FileName = wingetExe!,
+                                Arguments = $"install --id \"{id}\" --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity",
+                                UseShellExecute = false,
+                                RedirectStandardOutput = true,
+                                RedirectStandardError = true,
+                                StandardOutputEncoding = Encoding.UTF8,
+                                StandardErrorEncoding = Encoding.UTF8,
+                                CreateNoWindow = true,
+                                WindowStyle = ProcessWindowStyle.Hidden
+                            };
+                            p.Start();
+
+                            double curSliceFrac = 0.05;
+                            string lastPhase = $"Downloading {name} package manifest...";
+                            var outReaderTask = Task.Run(() =>
+                            {
+                                try
+                                {
+                                    var buf = new char[256];
+                                    var line = new StringBuilder();
+                                    int n;
+                                    while ((n = p.StandardOutput.Read(buf, 0, buf.Length)) > 0)
+                                    {
+                                        for (int k = 0; k < n; k++)
+                                        {
+                                            char ch = buf[k];
+                                            if (ch == '\r' || ch == '\n')
+                                            {
+                                                if (line.Length > 0)
+                                                {
+                                                    string segment = line.ToString().Trim();
+                                                    line.Clear();
+                                                    UpdateWingetProgressFromLine(
+                                                        segment,
+                                                        name,
+                                                        ref curSliceFrac,
+                                                        ref lastPhase,
+                                                        sliceStart,
+                                                        sliceEnd,
+                                                        i + 1,
+                                                        cleanIds.Count,
+                                                        reportProgress);
+                                                }
+                                            }
+                                            else
+                                            {
+                                                line.Append(ch);
+                                            }
+                                        }
+                                    }
+                                }
+                                catch { }
+                            });
+                            var errTask = p.StandardError.ReadToEndAsync();
+
+                            var deadline = DateTime.UtcNow.AddMinutes(8);
+                            var lastBump = DateTime.UtcNow;
+                            while (!p.WaitForExit(300))
+                            {
+                                if (ct.IsCancellationRequested || DateTime.UtcNow > deadline)
+                                {
+                                    KillProcessTree(p);
+                                    break;
+                                }
+
+                                if ((DateTime.UtcNow - lastBump).TotalSeconds >= 3.5 && curSliceFrac < 0.78)
+                                {
+                                    lastBump = DateTime.UtcNow;
+                                    curSliceFrac = Math.Min(0.78, curSliceFrac + 0.06);
+                                    int pctTick = (int)Math.Round(sliceStart + (sliceEnd - sliceStart) * curSliceFrac);
+                                    reportProgress(pctTick, $"Installing {name} ({i + 1}/{cleanIds.Count})...", lastPhase);
+                                }
+                            }
+
+                            try { outReaderTask.Wait(1000); } catch { }
+                            try { errTask.Wait(500); } catch { }
+
+                            if (!ct.IsCancellationRequested && p.HasExited)
+                            {
+                                Log($"{id} exit={p.ExitCode}");
+                                // 0 = installed cleanly; -1978335189 (0x8A15002B) = already up to date / no newer version
+                                if (p.ExitCode == 0 || p.ExitCode == unchecked((int)0x8A15002B))
+                                {
+                                    installedOk++;
+                                    reportProgress((int)Math.Round(sliceEnd), $"Installed {name}", $"{name} is ready.");
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"{id} error: {ex.Message}");
+                    }
+                }
+
+                try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
+                if (!ct.IsCancellationRequested)
+                {
+                    reportProgress(100, "Starter apps ready", $"Completed {installedOk} of {cleanIds.Count} app(s) via Microsoft Winget.");
+                }
+            }, ct).ConfigureAwait(false);
+        }
+
+        private static void RunWingetSourceUpdate(string wingetExe, Action<string> log, CancellationToken ct)
+        {
+            try
+            {
+                using (var p = new Process())
+                {
+                    p.StartInfo = new ProcessStartInfo
+                    {
+                        FileName = wingetExe,
+                        Arguments = "source update --name winget --accept-source-agreements --disable-interactivity",
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true,
+                        WindowStyle = ProcessWindowStyle.Hidden
+                    };
+                    p.Start();
+                    _ = p.StandardOutput.ReadToEndAsync();
+                    _ = p.StandardError.ReadToEndAsync();
+
+                    var deadline = DateTime.UtcNow.AddSeconds(90);
+                    while (!p.WaitForExit(300))
+                    {
+                        if (ct.IsCancellationRequested || DateTime.UtcNow > deadline)
+                        {
+                            KillProcessTree(p);
+                            break;
+                        }
+                    }
+
+                    if (!ct.IsCancellationRequested && p.HasExited)
+                    {
+                        log($"winget source update exit={p.ExitCode}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                log("winget source update warn: " + ex.Message);
+            }
+        }
+
+        private static void UpdateWingetProgressFromLine(
+            string line,
+            string appName,
+            ref double curSliceFrac,
+            ref string lastPhase,
+            double sliceStart,
+            double sliceEnd,
+            int indexOneBased,
+            int totalApps,
+            Action<int, string, string> reportProgress)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return;
+            string low = line.ToLowerInvariant();
+            double nextFrac = curSliceFrac;
+
+            if (low.Contains("found ") && curSliceFrac < 0.20)
+            {
+                nextFrac = 0.20;
+                lastPhase = $"Preparing {appName} installer...";
+            }
+            else if (low.Contains("downloading") || low.Contains("mb /") || low.Contains("kb /"))
+            {
+                if (TryExtractPercent(line, out int subPct))
+                {
+                    nextFrac = Math.Max(curSliceFrac, 0.22 + 0.43 * (subPct / 100.0));
+                    lastPhase = $"Downloading {appName} ({subPct}%)...";
+                }
+                else
+                {
+                    nextFrac = Math.Max(curSliceFrac, Math.Min(0.60, curSliceFrac + 0.08));
+                    lastPhase = $"Downloading {appName}...";
+                }
+            }
+            else if (low.Contains("verified installer hash"))
+            {
+                nextFrac = Math.Max(curSliceFrac, 0.72);
+                lastPhase = $"Verified installer hash for {appName}...";
+            }
+            else if (low.Contains("starting package install"))
+            {
+                nextFrac = Math.Max(curSliceFrac, 0.82);
+                lastPhase = $"Installing {appName} silently...";
+            }
+            else if (low.Contains("successfully installed") || low.Contains("no available upgrade"))
+            {
+                nextFrac = 0.98;
+                lastPhase = $"{appName} installed.";
+            }
+            else
+            {
+                return;
+            }
+
+            curSliceFrac = nextFrac;
+            int pct = (int)Math.Round(sliceStart + (sliceEnd - sliceStart) * curSliceFrac);
+            reportProgress(pct, $"Installing {appName} ({indexOneBased}/{totalApps})...", lastPhase);
+        }
+
+        private static bool TryExtractPercent(string text, out int pct)
+        {
+            pct = 0;
+            int idx = text.IndexOf('%');
+            if (idx <= 0) return false;
+            int start = idx - 1;
+            while (start >= 0 && char.IsDigit(text[start])) start--;
+            start++;
+            if (start >= idx) return false;
+            if (int.TryParse(text.Substring(start, idx - start), out int val))
+            {
+                pct = Math.Max(0, Math.Min(100, val));
+                return true;
+            }
+            return false;
+        }
+
+        private static void KillProcessTree(Process process)
+        {
+            try
+            {
+                int pid = process.Id;
+                string tk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\taskkill.exe");
+                if (!File.Exists(tk)) tk = "taskkill.exe";
+                using (var killer = new Process())
+                {
+                    killer.StartInfo = new ProcessStartInfo
+                    {
+                        FileName = tk,
+                        Arguments = $"/PID {pid} /T /F",
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        WindowStyle = ProcessWindowStyle.Hidden
+                    };
+                    killer.Start();
+                    killer.WaitForExit(4000);
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (!process.HasExited) process.Kill();
+            }
+            catch { }
         }
 
         private static void ApplyShortcutIcons(string ir)

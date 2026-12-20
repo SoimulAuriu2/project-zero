@@ -1,0 +1,37 @@
+name: Compatibility / hardware report
+description: Share how Project Zero installed and ran on your PC, laptop, or VM
+title: "[Hardware]: "
+labels: ["compatibility"]
+body:
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware or VM specs
+      description: CPU, RAM, storage, and PC/laptop model (or VM software).
+      placeholder: e.g. Lenovo ThinkPad T14, Ryzen 5, 16 GB RAM, 512 GB NVMe
+    validations:
+      required: true
+  - type: dropdown
+    id: firmware
+    attributes:
+      label: Firmware & partition layout
+      options:
+        - UEFI (GPT)
+        - Legacy BIOS (MBR)
+        - VirtualBox / VMware / Hyper-V
+    validations:
+      required: true
+  - type: input
+    id: build_used
+    attributes:
+      label: Zero Builder version, ISO & preset
+      placeholder: v1.4.0, Win11 24H2 Pro, Gaming preset, Custom Icons
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Results & notes
+      description: Mention boot time, idle RAM/CPU, drivers, Winget installs, or anything noteworthy.
+    validations:
+      required: true

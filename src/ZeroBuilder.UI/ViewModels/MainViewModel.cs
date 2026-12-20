@@ -24,6 +24,27 @@ public sealed class IconPreviewItem(ImageSource image, string label) : Observabl
     public string Label { get; } = label;
 }
 
+public sealed class StarterAppItemViewModel(WingetAppDefinition def, Action onChanged) : ObservableObject
+{
+    private bool _isSelected;
+    public string Id => def.Id;
+    public string Name => def.Name;
+    public string Summary => def.Summary;
+    public string Category => def.Category;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (SetProperty(ref _isSelected, value))
+            {
+                onChanged();
+            }
+        }
+    }
+}
+
 public sealed class WallpaperGalleryItem(
     string filePath,
     string displayName,
@@ -116,6 +137,8 @@ public sealed class MainViewModel : ObservableObject
     private bool _trimOtherEditions;
     private bool _enableCompactOs = true;
     private bool _disableReservedStorage = true;
+    private string _driverFolderPath = string.Empty;
+    private bool _injectDriversToWinPe = true;
     private ServicingExecutionReport? _lastServicingReport;
     private string _lastServicingSummary = string.Empty;
     private DependencyCheckResult _dependencyCheck = new(true, []);
@@ -217,6 +240,15 @@ public sealed class MainViewModel : ObservableObject
         LoadOnlineWallpapersCommand = new AsyncRelayCommand(ct => LoadOnlineWallpapersInternalAsync(forceRefresh: false, ct), () => !IsBusy && !IsLoadingOnlineWallpapers);
         LoadConfigCommand = new AsyncRelayCommand(LoadConfigInternalAsync, () => !IsBusy);
         CheckOrphanedMountsCommand = new AsyncRelayCommand(CheckOrphanedMountsInternalAsync, () => !IsBusy);
+        BrowseDriverFolderCommand = new RelayCommand(BrowseDriverFolder, () => !IsBusy);
+        ClearDriverFolderCommand = new RelayCommand(() => DriverFolderPath = string.Empty, () => !IsBusy && HasDriverFolder);
+        ExportHostDriversCommand = new AsyncRelayCommand(ExportHostDriversInternalAsync, () => !IsBusy);
+        ClearStarterAppsCommand = new RelayCommand(ClearStarterApps, () => !IsBusy && HasSelectedStarterApps);
+
+        foreach (var app in WingetAppCatalog.All)
+        {
+            StarterApps.Add(new StarterAppItemViewModel(app, NotifyStarterAppsChanged));
+        }
 
         RebuildEvaluatedModifications(null);
         RefreshFilteredLogs();
@@ -1192,6 +1224,66 @@ public sealed class MainViewModel : ObservableObject
         set => SetProperty(ref _disableReservedStorage, value);
     }
 
+    public ObservableCollection<StarterAppItemViewModel> StarterApps { get; } = [];
+
+    public bool HasSelectedStarterApps => StarterApps.Any(a => a.IsSelected);
+
+    public string StarterAppsSummaryText
+    {
+        get
+        {
+            int count = StarterApps.Count(a => a.IsSelected);
+            return count == 0
+                ? "0 selected — nothing installs automatically unless chosen here or during first-boot setup."
+                : $"{count} selected — installs quietly via Microsoft Winget after first sign-in.";
+        }
+    }
+
+    public string DriverFolderPath
+    {
+        get => _driverFolderPath;
+        set
+        {
+            if (SetProperty(ref _driverFolderPath, value))
+            {
+                OnPropertyChanged(nameof(HasDriverFolder));
+                OnPropertyChanged(nameof(DriverSummaryText));
+                ClearDriverFolderCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasDriverFolder => !string.IsNullOrWhiteSpace(DriverFolderPath) && Directory.Exists(DriverFolderPath);
+
+    public string DriverSummaryText
+    {
+        get
+        {
+            if (!HasDriverFolder)
+            {
+                return "Optional — pick a folder of extracted .inf drivers (Wi-Fi, Intel VMD/RST, Chipset) or export drivers from this PC.";
+            }
+
+            try
+            {
+                int infCount = Directory.EnumerateFiles(DriverFolderPath, "*.inf", SearchOption.AllDirectories).Count();
+                return infCount == 0
+                    ? "Selected folder contains no .inf driver files."
+                    : $"{infCount} driver .inf package(s) ready for DISM /Add-Driver.";
+            }
+            catch
+            {
+                return "Driver folder ready.";
+            }
+        }
+    }
+
+    public bool InjectDriversToWinPe
+    {
+        get => _injectDriversToWinPe;
+        set => SetProperty(ref _injectDriversToWinPe, value);
+    }
+
     public string LocalAccountUsername
     {
         get => _localAccountUsername;
@@ -1256,7 +1348,10 @@ public sealed class MainViewModel : ObservableObject
         TrimOtherEditions: TrimOtherEditions,
         IconTintHex: IconTintHex,
         EnableCompactOs: EnableCompactOs,
-        DisableReservedStorage: DisableReservedStorage);
+        DisableReservedStorage: DisableReservedStorage,
+        DriverFolderPath: HasDriverFolder ? DriverFolderPath.Trim() : null,
+        InjectDriversToWinPe: InjectDriversToWinPe,
+        PreselectedWingetApps: StarterApps.Where(a => a.IsSelected).Select(a => a.Id).ToList());
 
     public DependencyCheckResult DependencyCheck
     {
@@ -1411,6 +1506,10 @@ public sealed class MainViewModel : ObservableObject
     public AsyncRelayCommand LoadOnlineWallpapersCommand { get; }
     public AsyncRelayCommand LoadConfigCommand { get; }
     public AsyncRelayCommand CheckOrphanedMountsCommand { get; }
+    public RelayCommand BrowseDriverFolderCommand { get; }
+    public RelayCommand ClearDriverFolderCommand { get; }
+    public AsyncRelayCommand ExportHostDriversCommand { get; }
+    public RelayCommand ClearStarterAppsCommand { get; }
 
     public void SetIsoFromDrop(string path)
     {
@@ -1541,6 +1640,65 @@ public sealed class MainViewModel : ObservableObject
             WorkDirectory = dlg.FolderName;
             _ = RunPreflightInternalAsync(CancellationToken.None);
         }
+    }
+
+    private void BrowseDriverFolder()
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = "Select Hardware Drivers Folder (.inf packages)",
+            InitialDirectory = HasDriverFolder ? DriverFolderPath : _paths.AppRoot
+        };
+        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
+        {
+            DriverFolderPath = dlg.FolderName;
+            _logger.Info("Drivers", $"Selected driver folder: {dlg.FolderName}");
+        }
+    }
+
+    private async Task ExportHostDriversInternalAsync(CancellationToken ct)
+    {
+        await RunBusyAsync(ExportHostDriversCommand, ct, async token =>
+        {
+            if (!IsElevated)
+            {
+                StatusMessage = "Exporting this PC's drivers requires Administrator privileges (click Run as Administrator).";
+                return;
+            }
+
+            var exportDir = Path.Combine(WorkDirectory, "exported-drivers");
+            Directory.CreateDirectory(exportDir);
+            StatusMessage = "Exporting third-party hardware drivers from this PC...";
+            ProgressValue = 35;
+
+            var res = await _dismRunner.ExportOnlineDriversAsync(exportDir, token);
+            ProgressValue = 100;
+            if (!res.Succeeded)
+            {
+                StatusMessage = $"Driver export returned exit {res.ExitCode}: {res.StdErr}".Trim();
+                _logger.Warning("Drivers", StatusMessage);
+                return;
+            }
+
+            DriverFolderPath = exportDir;
+            StatusMessage = DriverSummaryText;
+            _logger.Info("Drivers", $"Exported host drivers to '{exportDir}': {DriverSummaryText}");
+        });
+    }
+
+    private void ClearStarterApps()
+    {
+        foreach (var app in StarterApps)
+        {
+            app.IsSelected = false;
+        }
+    }
+
+    private void NotifyStarterAppsChanged()
+    {
+        OnPropertyChanged(nameof(HasSelectedStarterApps));
+        OnPropertyChanged(nameof(StarterAppsSummaryText));
+        ClearStarterAppsCommand.RaiseCanExecuteChanged();
     }
 
     private void RestartAsAdministrator()
@@ -1956,6 +2114,13 @@ public sealed class MainViewModel : ObservableObject
                 TrimOtherEditions = s.TrimOtherEditions;
                 EnableCompactOs = s.EnableCompactOs;
                 DisableReservedStorage = s.DisableReservedStorage;
+                DriverFolderPath = s.DriverFolderPath ?? string.Empty;
+                InjectDriversToWinPe = s.InjectDriversToWinPe;
+                var loadedApps = new HashSet<string>(s.PreselectedWingetApps ?? [], StringComparer.OrdinalIgnoreCase);
+                foreach (var app in StarterApps)
+                {
+                    app.IsSelected = loadedApps.Contains(app.Id);
+                }
                 IsProjectZeroFirstBoot = s.AccountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
                 IsOnlineAccount = s.AccountMode == AccountSetupMode.OnlineMicrosoftAccount;
                 IsLocalAccount = s.AccountMode == AccountSetupMode.PreconfiguredLocalAccount;
@@ -2771,5 +2936,9 @@ public sealed class MainViewModel : ObservableObject
         CleanWorkCacheCommand.RaiseCanExecuteChanged();
         LoadConfigCommand.RaiseCanExecuteChanged();
         CheckOrphanedMountsCommand.RaiseCanExecuteChanged();
+        BrowseDriverFolderCommand.RaiseCanExecuteChanged();
+        ClearDriverFolderCommand.RaiseCanExecuteChanged();
+        ExportHostDriversCommand.RaiseCanExecuteChanged();
+        ClearStarterAppsCommand.RaiseCanExecuteChanged();
     }
 }

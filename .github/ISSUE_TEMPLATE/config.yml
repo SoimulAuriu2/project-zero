@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation & Quick Start
+    url: https://github.com/SoimulAuriu2/project-zero#how-to-install-and-use
+    about: How to build an ISO, inject drivers, and verify checksums.
+  - name: Undo changes (Restore-Defaults)
+    url: https://github.com/SoimulAuriu2/project-zero#undoing-changes-with-restore-defaults
+    about: Revert custom icons and optional policies back to stock Windows 11.
+  - name: Support Project Zero on Ko-fi
+    url: https://ko-fi.com/soimulauriu
+    about: Support ongoing development and real-hardware testing.

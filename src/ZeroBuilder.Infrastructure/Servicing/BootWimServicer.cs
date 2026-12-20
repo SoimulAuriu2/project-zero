@@ -39,7 +39,8 @@ public sealed class BootWimServicer
         string destinationBootWimPath,
         string tempWorkRoot,
         IProgress<string>? status,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? driverFolderPath = null)
     {
         if (!File.Exists(sourceBootWimPath))
         {
@@ -117,6 +118,22 @@ public sealed class BootWimServicer
                 catch
                 {
                     // TrustedInstaller ACL may protect winpe.jpg on some builds; ProjectZeroWinPE covers screen immediately anyway.
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(driverFolderPath) &&
+                Directory.Exists(driverFolderPath) &&
+                Directory.EnumerateFiles(driverFolderPath, "*.inf", SearchOption.AllDirectories).Any())
+            {
+                status?.Report("Injecting hardware drivers into WinPE boot.wim...");
+                var drvRes = await _dismRunner.AddDriversAsync(mountDir, driverFolderPath, ct).ConfigureAwait(false);
+                if (!drvRes.Succeeded)
+                {
+                    _logger.Warning("BootWim", $"Optional WinPE driver injection returned exit {drvRes.ExitCode}; continuing boot.wim build.");
+                }
+                else
+                {
+                    _logger.Info("BootWim", $"Injected hardware drivers from '{driverFolderPath}' into boot.wim index {targetIndex}.");
                 }
             }
 

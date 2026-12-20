@@ -1,0 +1,58 @@
+name: Bug report
+description: Something is broken in Zero Builder, WinPE install, or first-boot setup
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: Clear description of what broke and when (building the ISO, booting USB, first-boot setup, or desktop).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps that trigger the issue starting from opening Zero Builder or booting the ISO.
+      placeholder: |
+        1. Opened Zero Builder and loaded ...
+        2. Selected preset / option ...
+        3. Clicked ...
+    validations:
+      required: true
+  - type: input
+    id: version_iso
+    attributes:
+      label: Zero Builder version & Windows 11 ISO
+      description: Release tag (e.g. v1.4.0) and exact ISO build/edition used.
+      placeholder: Zero Builder v1.4.0, Win11 24H2 Pro x64 (en-US)
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where did it happen?
+      options:
+        - Zero Builder app (ISO inspection / build)
+        - WinPE installer (USB boot / partitioning / DISM apply)
+        - First-boot Project Zero Setup (Region / Account / Updates / Winget)
+        - Desktop / Explorer / Icons after setup
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: System & firmware
+      description: Optional - physical PC or VM, CPU/RAM, and UEFI (GPT) vs Legacy BIOS (MBR).
+      placeholder: e.g. VirtualBox 4 GB RAM UEFI, or Mini PC Celeron J1900 Legacy BIOS MBR
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or video
+      description: Drag and drop screenshots or a short recording if something visual broke.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs & anything else
+      description: Paste relevant lines from ZeroBuilder session logs or C:\Windows\Setup\Scripts\ProjectZero-Apply.log.
