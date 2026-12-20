@@ -1855,6 +1855,11 @@ namespace pz::winpe
                         GoToStep(*st, ScreenStep::Drive);
                         return 0;
                     }
+                    else if (st->Step == ScreenStep::Done && !st->PreviewMode)
+                    {
+                        RebootNow();
+                        return 0;
+                    }
                 }
                 break;
             }

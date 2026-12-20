@@ -81,6 +81,9 @@ namespace ZeroBuilder.Setup
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern int SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
+
         [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern IntPtr SendMessageTimeout(
             IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
@@ -760,7 +763,8 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     const string advKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
                     Registry.SetValue(advKey, "TaskbarAl", plan.TaskbarLeft ? 0 : 1, RegistryValueKind.DWord);
                     Registry.SetValue(advKey, "ShowTaskViewButton", plan.HideTaskViewButton ? 0 : 1, RegistryValueKind.DWord);
-                    Registry.SetValue(advKey, "TaskbarDa", plan.HideWidgetsButton ? 0 : 1, RegistryValueKind.DWord);
+                    try { Registry.SetValue(advKey, "TaskbarDa", plan.HideWidgetsButton ? 0 : 1, RegistryValueKind.DWord); }
+                    catch (Exception ex) { log("TaskbarDa warn (OS-protected): " + ex.Message); }
                     Registry.SetValue(advKey, "TaskbarMn", plan.HideChatButton ? 0 : 1, RegistryValueKind.DWord);
                     Registry.SetValue(advKey, "HideFileExt", plan.ShowFileExtensions ? 0 : 1, RegistryValueKind.DWord);
                     Registry.SetValue(advKey, "Hidden", plan.ShowHiddenFiles ? 1 : 2, RegistryValueKind.DWord);
@@ -788,79 +792,84 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
         private static void ApplyUserPrivacySettingsToCurrentUser(SetupPlan plan, Action<string> log)
         {
             if (plan.PrivacyPolicyIds == null || plan.PrivacyPolicyIds.Count == 0) return;
-            try
-            {
-                var ids = new HashSet<string>(plan.PrivacyPolicyIds, StringComparer.OrdinalIgnoreCase);
 
-                if (ids.Contains("cat-b-privacy-diag-required"))
+            void TrySet(string key, string name, object value, RegistryValueKind kind)
+            {
+                try { Registry.SetValue(key, name, value, kind); }
+                catch (Exception ex) { log($"Privacy key warn ({key}\\{name}): {ex.Message}"); }
+            }
+
+            var ids = new HashSet<string>(plan.PrivacyPolicyIds, StringComparer.OrdinalIgnoreCase);
+
+            if (ids.Contains("cat-b-privacy-diag-required"))
+            {
+                TrySet(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1, RegistryValueKind.DWord);
+                TrySet(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "MaxTelemetryAllowed", 1, RegistryValueKind.DWord);
+                TrySet(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "AllowTelemetry", 1, RegistryValueKind.DWord);
+                TrySet(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "MaxTelemetryAllowed", 1, RegistryValueKind.DWord);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, RegistryValueKind.DWord);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Diagnostics\DiagTrack", "ShowedToastAtLevel", 1, RegistryValueKind.DWord);
+            }
+            if (ids.Contains("cat-b-privacy-advertising-id"))
+            {
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0, RegistryValueKind.DWord);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, RegistryValueKind.DWord);
+            }
+            if (ids.Contains("cat-b-privacy-consumer-features"))
+            {
+                const string cdm = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+                foreach (var v in new[] { "SilentInstalledAppsEnabled", "ContentDeliveryAllowed", "OemPreInstalledAppsEnabled", "PreInstalledAppsEnabled", "PreInstalledAppsEverEnabled", "SoftLandingEnabled", "SystemPaneSuggestionsEnabled", "SubscribedContentEnabled", "SubscribedContent-338387Enabled", "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled" })
                 {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Diagnostics\DiagTrack", "ShowedToastAtLevel", 1, RegistryValueKind.DWord);
-                }
-                if (ids.Contains("cat-b-privacy-advertising-id"))
-                {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, RegistryValueKind.DWord);
-                }
-                if (ids.Contains("cat-b-privacy-consumer-features"))
-                {
-                    const string cdm = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
-                    foreach (var v in new[] { "SilentInstalledAppsEnabled", "ContentDeliveryAllowed", "OemPreInstalledAppsEnabled", "PreInstalledAppsEnabled", "PreInstalledAppsEverEnabled", "SoftLandingEnabled", "SystemPaneSuggestionsEnabled", "SubscribedContentEnabled", "SubscribedContent-338387Enabled", "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled" })
-                    {
-                        Registry.SetValue(cdm, v, 0, RegistryValueKind.DWord);
-                    }
-                }
-                if (ids.Contains("cat-b-privacy-lockscreen-tips"))
-                {
-                    const string cdm = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
-                    Registry.SetValue(cdm, "RotatingLockScreenEnabled", 0, RegistryValueKind.DWord);
-                    Registry.SetValue(cdm, "RotatingLockScreenOverlayEnabled", 0, RegistryValueKind.DWord);
-                    Registry.SetValue(cdm, "SubscribedContent-338387Enabled", 0, RegistryValueKind.DWord);
-                }
-                if (ids.Contains("cat-b-privacy-start-websearch"))
-                {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", 0, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", 0, RegistryValueKind.DWord);
-                }
-                if (ids.Contains("cat-b-gaming-disable-gamedvr"))
-                {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\System\GameConfigStore", "GameDVR_Enabled", 0, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, RegistryValueKind.DWord);
-                }
-                if (ids.Contains("cat-b-privacy-widgets-policy"))
-                {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", 0, RegistryValueKind.DWord);
-                }
-                if (ids.Contains("cat-b-privacy-copilot-policy"))
-                {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowCopilotButton", 0, RegistryValueKind.DWord);
-                }
-                if (ids.Contains("cat-b-privacy-bg-apps"))
-                {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 1, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "BackgroundAppGlobalToggle", 0, RegistryValueKind.DWord);
-                }
-                if (ids.Contains("cat-b-perm-location"))
-                {
-                    Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Deny", RegistryValueKind.String);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Deny", RegistryValueKind.String);
-                }
-                if (ids.Contains("cat-b-perm-camera"))
-                {
-                    Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam", "Value", "Deny", RegistryValueKind.String);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam", "Value", "Deny", RegistryValueKind.String);
-                }
-                if (ids.Contains("cat-b-perm-microphone"))
-                {
-                    Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone", "Value", "Deny", RegistryValueKind.String);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone", "Value", "Deny", RegistryValueKind.String);
+                    TrySet(cdm, v, 0, RegistryValueKind.DWord);
                 }
             }
-            catch (Exception ex)
+            if (ids.Contains("cat-b-privacy-lockscreen-tips"))
             {
-                log("Live privacy apply warn: " + ex.Message);
+                const string cdm = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+                TrySet(cdm, "RotatingLockScreenEnabled", 0, RegistryValueKind.DWord);
+                TrySet(cdm, "RotatingLockScreenOverlayEnabled", 0, RegistryValueKind.DWord);
+                TrySet(cdm, "SubscribedContent-338387Enabled", 0, RegistryValueKind.DWord);
+            }
+            if (ids.Contains("cat-b-privacy-start-websearch"))
+            {
+                TrySet(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, RegistryValueKind.DWord);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", 0, RegistryValueKind.DWord);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", 0, RegistryValueKind.DWord);
+            }
+            if (ids.Contains("cat-b-gaming-disable-gamedvr"))
+            {
+                TrySet(@"HKEY_CURRENT_USER\System\GameConfigStore", "GameDVR_Enabled", 0, RegistryValueKind.DWord);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, RegistryValueKind.DWord);
+            }
+            if (ids.Contains("cat-b-privacy-widgets-policy"))
+            {
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", 0, RegistryValueKind.DWord);
+            }
+            if (ids.Contains("cat-b-privacy-copilot-policy"))
+            {
+                TrySet(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, RegistryValueKind.DWord);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowCopilotButton", 0, RegistryValueKind.DWord);
+            }
+            if (ids.Contains("cat-b-privacy-bg-apps"))
+            {
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 1, RegistryValueKind.DWord);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "BackgroundAppGlobalToggle", 0, RegistryValueKind.DWord);
+            }
+            if (ids.Contains("cat-b-perm-location"))
+            {
+                TrySet(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableLocation", 1, RegistryValueKind.DWord);
+                TrySet(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Deny", RegistryValueKind.String);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Deny", RegistryValueKind.String);
+            }
+            if (ids.Contains("cat-b-perm-camera"))
+            {
+                TrySet(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam", "Value", "Deny", RegistryValueKind.String);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam", "Value", "Deny", RegistryValueKind.String);
+            }
+            if (ids.Contains("cat-b-perm-microphone"))
+            {
+                TrySet(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone", "Value", "Deny", RegistryValueKind.String);
+                TrySet(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone", "Value", "Deny", RegistryValueKind.String);
             }
         }
 
@@ -1247,6 +1256,12 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 bool useClassic = plan.UseClassicContextMenu || File.Exists(classicFlag);
                 try { if (File.Exists(classicFlag)) File.Delete(classicFlag); } catch { }
 
+                for (int w = 0; w < 30 && FindWindow("Shell_TrayWnd", null) == IntPtr.Zero; w++)
+                {
+                    Thread.Sleep(500);
+                }
+                Thread.Sleep(1500);
+
                 ApplyLiveCurrentUserThemeWallpaperAndIcons(plan, useClassic, Log, waitForExplorerTaskbar: true);
                 ApplyUserPrivacySettingsToCurrentUser(plan, Log);
 
@@ -1304,8 +1319,20 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
                     ApplyAccentColorToHiveRoot("HKEY_CURRENT_USER", plan.AccentColorHex);
 
+                    try { Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", plan.HideWidgetsButton ? 0 : 1, RegistryValueKind.DWord); } catch { }
+                    try { Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarMn", plan.HideChatButton ? 0 : 1, RegistryValueKind.DWord); } catch { }
+
                     if (!string.IsNullOrWhiteSpace(plan.WallpaperPath) && File.Exists(plan.WallpaperPath))
                     {
+                        try
+                        {
+                            string transcoded = Path.Combine(
+                                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                                @"Microsoft\Windows\Themes\TranscodedWallpaper");
+                            if (File.Exists(transcoded)) File.Delete(transcoded);
+                        }
+                        catch { }
+
                         Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallpaperStyle", "10", RegistryValueKind.String);
                         Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "TileWallpaper", "0", RegistryValueKind.String);
                         Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", plan.WallpaperPath, RegistryValueKind.String);

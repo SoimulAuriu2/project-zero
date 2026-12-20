@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.4] - 2026-12-20
+
+### Fixed
+- Fixed the post-WinPE black screen with frozen arrow cursor by waiting synchronously on `wpeutil.exe reboot` (`WaitForSingleObject`) and adding an `SE_SHUTDOWN_NAME` + `ExitWindowsEx(EWX_REBOOT | EWX_FORCE)` fallback before exiting `ProjectZeroWinPE.exe`. Also wired `Enter` on the final WinPE completion screen.
+- Fixed a live Windows 11 26H2 privacy bug caught during `Pro OOBE` VM testing: `TaskbarDa` throws `UnauthorizedAccessException` under OS protection, which previously aborted subsequent writes in `ApplyUserPreferences` and `ApplyUserPrivacySettingsToCurrentUser` (skipping `GlobalUserDisabled`, `ShowCopilotButton`, and `ConsentStore` overrides). Isolated every write with per-key error handling and added `CurrentVersion\Policies\DataCollection` + `LocationAndSensors\DisableLocation` enforcement.
+- Hardened Online OOBE first-logon shell handoff by waiting for `Shell_TrayWnd` and clearing stale `%APPDATA%\Microsoft\Windows\Themes\TranscodedWallpaper` before refreshing theme, wallpaper, and privacy settings.
+
 ## [1.4.3] - 2026-12-20
 
 ### Added and Fixed

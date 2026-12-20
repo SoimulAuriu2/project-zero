@@ -413,6 +413,16 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("LocaleChoicePath", finishMethod);
         Assert.Contains("LaunchFinishFirstLogonDetached", finishMethod);
         Assert.Contains("waitForExplorerTaskbar", finishMethod);
+        Assert.Contains("CurrentVersion\\Policies\\DataCollection", src);
+        Assert.Contains("FindWindow(\"Shell_TrayWnd\"", finishMethod);
+        Assert.Contains("TranscodedWallpaper", finishMethod);
+        Assert.Contains("TrySet(", src);
+        Assert.Contains("LocationAndSensors", src);
+
+        var winPeBackendPath = Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.WinPE", "WinPEBackend.cpp");
+        var winPeSrc = File.ReadAllText(winPeBackendPath);
+        Assert.Contains("WaitForSingleObject(pi.hProcess, 8000)", winPeSrc);
+        Assert.Contains("ExitWindowsEx(EWX_REBOOT | EWX_FORCE", winPeSrc);
 
         Assert.Contains("Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true", src);
         Assert.Contains("locale-choice.txt", src);

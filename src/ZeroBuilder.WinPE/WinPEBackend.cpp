@@ -1147,8 +1147,24 @@ namespace pz::winpe
             if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
             {
                 CloseHandle(pi.hThread);
+                WaitForSingleObject(pi.hProcess, 8000);
                 CloseHandle(pi.hProcess);
             }
+
+            HANDLE hToken = nullptr;
+            if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &hToken))
+            {
+                TOKEN_PRIVILEGES tp{};
+                tp.PrivilegeCount = 1;
+                if (LookupPrivilegeValueW(nullptr, SE_SHUTDOWN_NAME, &tp.Privileges[0].Luid))
+                {
+                    tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+                    AdjustTokenPrivileges(hToken, FALSE, &tp, 0, nullptr, nullptr);
+                }
+                CloseHandle(hToken);
+            }
+            ExitWindowsEx(EWX_REBOOT | EWX_FORCE, SHTDN_REASON_MAJOR_OPERATINGSYSTEM | SHTDN_REASON_MINOR_INSTALLATION);
+            Sleep(1500);
         }
         PostQuitMessage(0);
     }
