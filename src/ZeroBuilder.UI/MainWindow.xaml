@@ -1067,7 +1067,7 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" Margin="0,0,16,0">
                                             <TextBlock Text="Enable CompactOS system compression" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
-                                            <TextBlock Text="Compresses Windows system binaries during install to save 2-3 GB of disk space with minimal impact on NVMe or SATA SSDs."
+                                            <TextBlock Text="Compresses Windows system binaries during install to save 2-3 GB of disk space. Best on modern CPUs; turn off on older low-power CPUs (e.g. Celeron/Atom) to avoid decompression CPU spikes."
                                                        Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding EnableCompactOs}" VerticalAlignment="Center" />

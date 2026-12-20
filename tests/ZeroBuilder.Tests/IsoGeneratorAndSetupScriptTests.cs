@@ -93,6 +93,12 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
 
         new ProfilePresetService().ApplyProfile(ConfigurationProfileKind.GamingClean, evaluated, hasInventory: false);
         Assert.True(evaluated.Single(e => e.Definition.Id == "cat-b-gaming-disable-gamedvr").IsApproved);
+        Assert.True(evaluated.Single(e => e.Definition.Id == "cat-b-perf-sysmain-off").IsApproved);
+        Assert.False(evaluated.Single(e => e.Definition.Id == "cat-b-perf-hibernation-off").IsApproved);
+
+        new ProfilePresetService().ApplyProfile(ConfigurationProfileKind.MaximumClean, evaluated, hasInventory: false);
+        Assert.True(evaluated.Single(e => e.Definition.Id == "cat-b-perf-hibernation-off").IsApproved);
+        Assert.True(evaluated.Single(e => e.Definition.Id == "cat-b-perf-transparency-off").IsApproved);
 
         var style = new StyleAndOobeSettings(
             ApplyCustomStyle: true,
@@ -137,7 +143,7 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("control-panel.ico,0", script);
         Assert.Contains("file-generic.ico,0", script);
         Assert.Contains("file-archive.ico,0", script);
-        Assert.Contains("app-default.ico,0", script);
+        Assert.DoesNotContain("app-default.ico,0", script);
         Assert.Contains("file-iso.ico,0", script);
         Assert.Contains("file-dll.ico,0", script);
         Assert.Contains("file-msi.ico,0", script);
@@ -172,6 +178,10 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains(@"Schedule\TaskCache\Tree\Microsoft\Windows\Time Zone\SynchronizeTimeZone", script);
         Assert.Contains("SynchronizeTimeZone", script);
         Assert.Contains("rgnupdt", script);
+        Assert.Contains("HibernateEnabled", script);
+        Assert.Contains("SysMain", script);
+        Assert.Contains("EnableTransparency", script);
+        Assert.Contains("edgeupdate", script);
 
         // Verify the generated script has zero PowerShell syntax errors
         var scriptPath = Path.Combine(_tempDir, "ProjectZero-Specialize.ps1");
@@ -360,6 +370,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains(@"C:\Users\Default", restore);
         Assert.Contains("IconsOnly", restore);
         Assert.Contains("ie4uinit.exe", restore);
+        Assert.Contains("HibernateEnabled", restore);
+        Assert.Contains("SysMain", restore);
+        Assert.Contains("EnableTransparency", restore);
         Assert.DoesNotContain("Remove-Appx", restore);
 
         var psPath = Path.Combine(_tempDir, "Restore-Defaults.ps1");

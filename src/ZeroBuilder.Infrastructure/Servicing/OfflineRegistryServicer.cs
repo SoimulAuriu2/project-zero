@@ -15,6 +15,7 @@ public sealed class OfflineRegistryServicer
 {
     private const string RegExe = @"C:\Windows\System32\reg.exe";
     private const string SoftwareMountKey = @"HKLM\PZ_OFFLINE_SOFTWARE";
+    private const string SystemMountKey = @"HKLM\PZ_OFFLINE_SYSTEM";
     private const string DefaultUserMountKey = @"HKLM\PZ_OFFLINE_DEFAULT";
 
     private readonly StructuredLogger _logger;
@@ -41,6 +42,9 @@ public sealed class OfflineRegistryServicer
             or "cat-b-privacy-delivery-opt"
             or "cat-b-privacy-remote-assist"
             or "cat-b-edge-background-off"
+            or "cat-b-perf-hibernation-off"
+            or "cat-b-perf-sysmain-off"
+            or "cat-b-perf-transparency-off"
             or "cat-b-visual-dark-wallpaper";
 
     public async Task<(bool Succeeded, string Detail)> ApplyPoliciesAsync(
@@ -56,9 +60,18 @@ public sealed class OfflineRegistryServicer
             return (true, "No offline registry or visual asset changes requested.");
         }
 
-        var needsSoftwareHive = ids.Any(id => !id.Equals("cat-b-visual-dark-wallpaper", StringComparison.OrdinalIgnoreCase));
+        var needsSoftwareHive = ids.Any(id =>
+            !id.Equals("cat-b-visual-dark-wallpaper", StringComparison.OrdinalIgnoreCase) &&
+            !id.Equals("cat-b-perf-transparency-off", StringComparison.OrdinalIgnoreCase) &&
+            !id.Equals("cat-b-perf-hibernation-off", StringComparison.OrdinalIgnoreCase) &&
+            !id.Equals("cat-b-perf-sysmain-off", StringComparison.OrdinalIgnoreCase));
+        var needsSystemHive = ids.Any(id =>
+            id.Equals("cat-b-perf-hibernation-off", StringComparison.OrdinalIgnoreCase) ||
+            id.Equals("cat-b-perf-sysmain-off", StringComparison.OrdinalIgnoreCase) ||
+            id.Equals("cat-b-edge-background-off", StringComparison.OrdinalIgnoreCase));
         var needsDefaultUserHive = ids.Contains("cat-b-visual-dark-wallpaper", StringComparer.OrdinalIgnoreCase)
-            || ids.Contains("cat-b-gaming-disable-gamedvr", StringComparer.OrdinalIgnoreCase);
+            || ids.Contains("cat-b-gaming-disable-gamedvr", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-perf-transparency-off", StringComparer.OrdinalIgnoreCase);
 
         var appliedDetails = new List<string>();
 
@@ -186,6 +199,38 @@ public sealed class OfflineRegistryServicer
                 {
                     await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\System\GameConfigStore", "GameDVR_Enabled", 0, ct).ConfigureAwait(false);
                     appliedDetails.Add("GameDVR_Enabled=0");
+                }
+
+                if (ids.Contains("cat-b-perf-transparency-off", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 0, ct).ConfigureAwait(false);
+                    appliedDetails.Add("EnableTransparency=0");
+                }
+            }).ConfigureAwait(false);
+        }
+
+        if (needsSystemHive)
+        {
+            var systemHive = Path.Combine(mountDir, "Windows", "System32", "config", "SYSTEM");
+            await WithLoadedHiveAsync(SystemMountKey, systemHive, async () =>
+            {
+                if (ids.Contains("cat-b-perf-hibernation-off", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Control\Power", "HibernateEnabled", 0, ct).ConfigureAwait(false);
+                    appliedDetails.Add("HibernateEnabled=0");
+                }
+
+                if (ids.Contains("cat-b-perf-sysmain-off", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Services\SysMain", "Start", 4, ct).ConfigureAwait(false);
+                    appliedDetails.Add("SysMain=Disabled");
+                }
+
+                if (ids.Contains("cat-b-edge-background-off", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Services\edgeupdate", "Start", 3, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Services\edgeupdatem", "Start", 3, ct).ConfigureAwait(false);
+                    appliedDetails.Add("EdgeUpdaters=Manual");
                 }
             }).ConfigureAwait(false);
         }
@@ -370,7 +415,6 @@ public sealed class OfflineRegistryServicer
                     const string winIconsRoot = @"C:\Windows\Web\ProjectZero\Icons";
                     await SetStringAndVerifyAsync(shellIcons, "0", $@"{winIconsRoot}\file-generic.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "1", $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync(shellIcons, "2", $@"{winIconsRoot}\app-default.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "3", $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "4", $@"{winIconsRoot}\folder-open.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "7", $@"{winIconsRoot}\drive-usb.ico,0", ct).ConfigureAwait(false);

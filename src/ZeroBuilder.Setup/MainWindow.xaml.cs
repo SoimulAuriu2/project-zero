@@ -157,7 +157,7 @@ namespace ZeroBuilder.Setup
                 TxtUpdateHeadline.Text = "Installing 2 updates (64%)...";
                 TxtUpdateDetail.Text = "Defender Security Intelligence, Hardware Display Driver, small security patch";
                 TxtUpdatePct.Text = "64%";
-                UpdateProgressScale.ScaleX = 0.64;
+                Loaded += (_, _) => SetPillProgress(UpdateProgressTrack, UpdateProgressFill, 0.64, animate: false);
                 BtnRunUpdates.IsEnabled = false;
                 BtnRunUpdates.Content = "Installing...";
             }
@@ -517,7 +517,7 @@ namespace ZeroBuilder.Setup
             ChkIncludeCumulativeUpdates.IsEnabled = false;
             BtnRunUpdates.Content = "Checking...";
             TxtUpdatePct.Text = "5%";
-            UpdateProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.05, TimeSpan.FromMilliseconds(150)));
+            SetPillProgress(UpdateProgressTrack, UpdateProgressFill, 0.05, animate: true);
 
             try
             {
@@ -534,11 +534,7 @@ namespace ZeroBuilder.Setup
                         {
                             BtnRunUpdates.Content = btnLabel;
                         }
-                        double frac = Math.Max(0.02, Math.Min(1.0, pct / 100.0));
-                        UpdateProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(frac, TimeSpan.FromMilliseconds(180))
-                        {
-                            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-                        });
+                        SetPillProgress(UpdateProgressTrack, UpdateProgressFill, Math.Min(1.0, pct / 100.0), animate: true);
                     }),
                     token);
 
@@ -640,11 +636,7 @@ namespace ZeroBuilder.Setup
                 {
                     TxtApplyDetail.Text = msg;
                     TxtApplyPct.Text = pct + "%";
-                    double frac = Math.Max(0.04, Math.Min(1.0, pct / 100.0));
-                    ProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(frac, TimeSpan.FromMilliseconds(180))
-                    {
-                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-                    });
+                    SetPillProgress(ProgressTrack, ProgressFill, Math.Max(0.02, Math.Min(1.0, pct / 100.0)), animate: true);
                 }));
 
             _setupFinished = true;
@@ -656,6 +648,24 @@ namespace ZeroBuilder.Setup
             BtnPrimary.Content = _needsRebootAfterSetup ? "Restart & enter desktop" : "Start using Windows";
             BtnPrimary.MinWidth = 196;
             BtnPrimary.Visibility = Visibility.Visible;
+        }
+
+        private static void SetPillProgress(Border track, Border fill, double fraction, bool animate)
+        {
+            double trackW = track.ActualWidth > 0 ? track.ActualWidth : 420.0;
+            double targetW = fraction <= 0.001 ? 0.0 : Math.Max(8.0, Math.Min(trackW, Math.Round(trackW * fraction)));
+            if (animate)
+            {
+                fill.BeginAnimation(
+                    FrameworkElement.WidthProperty,
+                    new DoubleAnimation(targetW, TimeSpan.FromMilliseconds(150)) { EasingFunction = StrongEaseOut },
+                    HandoffBehavior.SnapshotAndReplace);
+            }
+            else
+            {
+                fill.BeginAnimation(FrameworkElement.WidthProperty, null);
+                fill.Width = targetW;
+            }
         }
 
         private void Backdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

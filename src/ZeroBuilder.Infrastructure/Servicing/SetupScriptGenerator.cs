@@ -130,6 +130,17 @@ public static class SetupScriptGenerator
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'BackgroundModeEnabled' 0");
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'HubsSidebarEnabled' 0");
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'EdgeShoppingAssistantEnabled' 0");
+                sb.AppendLine(@"if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\edgeupdate') { Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Services\edgeupdate' 'Start' 3 }");
+                sb.AppendLine(@"if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\edgeupdatem') { Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Services\edgeupdatem' 'Start' 3 }");
+            }
+            if (policyIds.Contains("cat-b-perf-hibernation-off"))
+            {
+                sb.AppendLine(@"Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Control\Power' 'HibernateEnabled' 0");
+                sb.AppendLine("& C:\\Windows\\System32\\powercfg.exe /hibernate off 2>&1 | Out-Null");
+            }
+            if (policyIds.Contains("cat-b-perf-sysmain-off"))
+            {
+                sb.AppendLine(@"if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\SysMain') { Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Services\SysMain' 'Start' 4 }");
             }
             sb.AppendLine();
         }
@@ -164,7 +175,6 @@ public static class SetupScriptGenerator
             sb.AppendLine("$ir = 'C:\\Windows\\Web\\ProjectZero\\Icons'");
             sb.AppendLine("Set-RegString $si '0' \"$ir\\file-generic.ico,0\"");
             sb.AppendLine("Set-RegString $si '1' \"$ir\\file-text.ico,0\"");
-            sb.AppendLine("Set-RegString $si '2' \"$ir\\app-default.ico,0\"");
             sb.AppendLine("Set-RegString $si '3' \"$ir\\folder.ico,0\"");
             sb.AppendLine("Set-RegString $si '4' \"$ir\\folder-open.ico,0\"");
             sb.AppendLine("Set-RegString $si '7' \"$ir\\drive-usb.ico,0\"");
@@ -239,6 +249,11 @@ public static class SetupScriptGenerator
         if (policyIds.Contains("cat-b-gaming-disable-gamedvr"))
         {
             sb.AppendLine("        Set-RegDword \"$defKey\\System\\GameConfigStore\" 'GameDVR_Enabled' 0");
+        }
+
+        if (policyIds.Contains("cat-b-perf-transparency-off"))
+        {
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\" 'EnableTransparency' 0");
         }
 
         if (effectiveStyle.EnableClipboardHistory)
@@ -494,6 +509,11 @@ public static class SetupScriptGenerator
         sb.AppendLine("        if (Test-Path $pp) { Remove-Item -Path $pp -Recurse -Force -ErrorAction SilentlyContinue }");
         sb.AppendLine("    }");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer' -Name 'DisableSearchBoxSuggestions' -ErrorAction SilentlyContinue");
+        sb.AppendLine("    if (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SysMain') { Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SysMain' -Name 'Start' -Value 2 -Type DWord -ErrorAction SilentlyContinue }");
+        sb.AppendLine("    if (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\edgeupdate') { Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\edgeupdate' -Name 'Start' -Value 3 -Type DWord -ErrorAction SilentlyContinue }");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power' -Name 'HibernateEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    & C:\\Windows\\System32\\powercfg.exe /hibernate on 2>&1 | Out-Null");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize' -Name 'EnableTransparency' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("}");
         sb.AppendLine();
         sb.AppendLine("& C:\\Windows\\System32\\ie4uinit.exe -show | Out-Null");

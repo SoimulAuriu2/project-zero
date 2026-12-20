@@ -73,7 +73,14 @@ public sealed class ProfilePresetService
     private static readonly HashSet<string> GamingExtraIds = new(StringComparer.OrdinalIgnoreCase)
     {
         "cat-b-gaming-disable-gamedvr",
-        "cat-b-privacy-bg-apps"
+        "cat-b-privacy-bg-apps",
+        "cat-b-perf-sysmain-off"
+    };
+
+    private static readonly HashSet<string> LowFootprintExtraIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "cat-b-perf-hibernation-off",
+        "cat-b-perf-transparency-off"
     };
 
     private static readonly HashSet<string> SafeCleanCapabilityAndFeatureIds = new(StringComparer.OrdinalIgnoreCase)
@@ -131,6 +138,7 @@ public sealed class ProfilePresetService
                     isAnySafeCategoryAApp ||
                     BalancedPrivacyPolicyIds.Contains(id) ||
                     GamingExtraIds.Contains(id) ||
+                    LowFootprintExtraIds.Contains(id) ||
                     id.Equals("cat-b-perm-location", StringComparison.OrdinalIgnoreCase) ||
                     SafeCleanCapabilityAndFeatureIds.Contains(id),
 
