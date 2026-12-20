@@ -57,6 +57,16 @@ public static class ProtectedComponentGuard
     {
         ArgumentNullException.ThrowIfNull(definition);
 
+        if (definition.Id.Equals("cat-b-perf-defender-low-cpu", StringComparison.OrdinalIgnoreCase)
+            && definition.Category == ModificationCategory.B_Optional
+            && definition.TargetType == ModificationTargetType.OfflineRegistry
+            && !definition.Locked
+            && definition.RiskLevel != RiskLevel.Protected
+            && definition.MatchPattern.EndsWith(@"\AvgCPULoadFactor", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         return definition.Category == ModificationCategory.C_Protected
             || definition.Locked
             || definition.RiskLevel == RiskLevel.Protected

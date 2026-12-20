@@ -74,12 +74,13 @@ public sealed class ProfilePresetService
     {
         "cat-b-gaming-disable-gamedvr",
         "cat-b-privacy-bg-apps",
-        "cat-b-perf-sysmain-off"
+        "cat-b-perf-sysmain-off",
+        "cat-b-perf-hibernation-off",
+        "cat-b-perf-defender-low-cpu"
     };
 
     private static readonly HashSet<string> LowFootprintExtraIds = new(StringComparer.OrdinalIgnoreCase)
     {
-        "cat-b-perf-hibernation-off",
         "cat-b-perf-transparency-off"
     };
 

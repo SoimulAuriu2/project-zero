@@ -142,6 +142,10 @@ public static class SetupScriptGenerator
             {
                 sb.AppendLine(@"if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\SysMain') { Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Services\SysMain' 'Start' 4 }");
             }
+            if (policyIds.Contains("cat-b-perf-defender-low-cpu"))
+            {
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Scan' 'AvgCPULoadFactor' 25");
+            }
             sb.AppendLine();
         }
 
@@ -186,7 +190,7 @@ public static class SetupScriptGenerator
             sb.AppendLine("Set-RegString $si '16' \"$ir\\printer.ico,0\"");
             sb.AppendLine("Set-RegString $si '17' \"$ir\\this-pc.ico,0\"");
             sb.AppendLine("Set-RegString $si '18' \"$ir\\network.ico,0\"");
-            sb.AppendLine("Set-RegString $si '21' \"$ir\\settings.ico,0\"");
+            sb.AppendLine("Set-RegString $si '21' \"$ir\\control-panel.ico,0\"");
             sb.AppendLine("Set-RegString $si '29' \"$ir\\shortcut-overlay.ico,0\"");
             sb.AppendLine("Set-RegString $si '31' \"$ir\\recycle-empty.ico,0\"");
             sb.AppendLine("Set-RegString $si '32' \"$ir\\recycle-full.ico,0\"");
@@ -233,6 +237,24 @@ public static class SetupScriptGenerator
             sb.AppendLine("Set-RegString \"$cls\\MSEdgePDF\\DefaultIcon\" '' \"$ir\\file-pdf.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\InternetShortcut\\DefaultIcon\" '' \"$ir\\file-web.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\htmlfile\\DefaultIcon\" '' \"$ir\\file-web.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\MSEdgeHTM\\DefaultIcon\" '' \"$ir\\file-web.ico,0\"");
+            sb.AppendLine("try {");
+            sb.AppendLine("    $wsh = New-Object -ComObject WScript.Shell");
+            sb.AppendLine("    $sysLinks = @(");
+            sb.AppendLine("        @{ Path='C:\\Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\System Tools\\Control Panel.lnk'; Ico='control-panel.ico' },");
+            sb.AppendLine("        @{ Path='C:\\Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk'; Ico='explorer.ico' },");
+            sb.AppendLine("        @{ Path='C:\\Users\\Public\\Desktop\\Microsoft Edge.lnk'; Ico='edge.ico' },");
+            sb.AppendLine("        @{ Path='C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk'; Ico='edge.ico' }");
+            sb.AppendLine("    )");
+            sb.AppendLine("    foreach ($sl in $sysLinks) {");
+            sb.AppendLine("        $icoFile = Join-Path $ir $sl.Ico");
+            sb.AppendLine("        if ((Test-Path $sl.Path) -and (Test-Path $icoFile)) {");
+            sb.AppendLine("            $sc = $wsh.CreateShortcut($sl.Path)");
+            sb.AppendLine("            $sc.IconLocation = \"$icoFile,0\"");
+            sb.AppendLine("            $sc.Save()");
+            sb.AppendLine("        }");
+            sb.AppendLine("    }");
+            sb.AppendLine("} catch {}");
             sb.AppendLine();
         }
 
@@ -339,28 +361,35 @@ public static class SetupScriptGenerator
             if (effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal && hasCustomIcons)
             {
                 sb.AppendLine("        $ir = 'C:\\Windows\\Web\\ProjectZero\\Icons'");
-                sb.AppendLine("        $clsid = \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\DefaultIcon\" '' \"$ir\\this-pc.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{59031A47-3F72-44A7-89C5-5595FE6B30EE}\\DefaultIcon\" '' \"$ir\\user-folder.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\\DefaultIcon\" '' \"$ir\\network.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\" '' \"$ir\\recycle-empty.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\" 'empty' \"$ir\\recycle-empty.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{645FF040-5081-101B-9F08-00AA002F954E}\\DefaultIcon\" 'full' \"$ir\\recycle-full.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}\\DefaultIcon\" '' \"$ir\\control-panel.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{26EE0668-A00A-44D7-9371-BEB064C98683}\\DefaultIcon\" '' \"$ir\\settings.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\\DefaultIcon\" '' \"$ir\\folder-desktop.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{d3162b92-9365-467a-956b-92703aca08af}\\DefaultIcon\" '' \"$ir\\folder-documents.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}\\DefaultIcon\" '' \"$ir\\folder-documents.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{088e3905-0323-4b02-9826-5d99428e115f}\\DefaultIcon\" '' \"$ir\\folder-downloads.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{374DE290-123F-4565-9164-39C4925E467B}\\DefaultIcon\" '' \"$ir\\folder-downloads.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{24ad3ad4-a569-4530-98e1-ab02f941dfa4}\\DefaultIcon\" '' \"$ir\\folder-pictures.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}\\DefaultIcon\" '' \"$ir\\folder-pictures.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}\\DefaultIcon\" '' \"$ir\\folder-music.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{1CF1260C-4DD0-4ebb-811F-33C572699FDE}\\DefaultIcon\" '' \"$ir\\folder-music.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}\\DefaultIcon\" '' \"$ir\\folder-videos.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{A0953C92-50DC-43bf-BE83-3742FED03C9C}\\DefaultIcon\" '' \"$ir\\folder-videos.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}\\DefaultIcon\" '' \"$ir\\home.ico,0\"");
-                sb.AppendLine("        Set-RegString \"$clsid\\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}\\DefaultIcon\" '' \"$ir\\gallery.ico,0\"");
+                sb.AppendLine("        $clsidIconMap = @(");
+                sb.AppendLine("            @{ Id='{20D04FE0-3AEA-1069-A2D8-08002B30309D}'; Val='';      Ico='this-pc.ico' },");
+                sb.AppendLine("            @{ Id='{59031A47-3F72-44A7-89C5-5595FE6B30EE}'; Val='';      Ico='user-folder.ico' },");
+                sb.AppendLine("            @{ Id='{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}'; Val='';      Ico='network.ico' },");
+                sb.AppendLine("            @{ Id='{645FF040-5081-101B-9F08-00AA002F954E}'; Val='';      Ico='recycle-empty.ico' },");
+                sb.AppendLine("            @{ Id='{645FF040-5081-101B-9F08-00AA002F954E}'; Val='empty'; Ico='recycle-empty.ico' },");
+                sb.AppendLine("            @{ Id='{645FF040-5081-101B-9F08-00AA002F954E}'; Val='full';  Ico='recycle-full.ico' },");
+                sb.AppendLine("            @{ Id='{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}'; Val='';      Ico='control-panel.ico' },");
+                sb.AppendLine("            @{ Id='{26EE0668-A00A-44D7-9371-BEB064C98683}'; Val='';      Ico='control-panel.ico' },");
+                sb.AppendLine("            @{ Id='{ED7BA470-8E54-465E-825C-99712043E01C}'; Val='';      Ico='control-panel.ico' },");
+                sb.AppendLine("            @{ Id='{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}'; Val='';      Ico='folder-desktop.ico' },");
+                sb.AppendLine("            @{ Id='{d3162b92-9365-467a-956b-92703aca08af}'; Val='';      Ico='folder-documents.ico' },");
+                sb.AppendLine("            @{ Id='{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}'; Val='';      Ico='folder-documents.ico' },");
+                sb.AppendLine("            @{ Id='{088e3905-0323-4b02-9826-5d99428e115f}'; Val='';      Ico='folder-downloads.ico' },");
+                sb.AppendLine("            @{ Id='{374DE290-123F-4565-9164-39C4925E467B}'; Val='';      Ico='folder-downloads.ico' },");
+                sb.AppendLine("            @{ Id='{24ad3ad4-a569-4530-98e1-ab02f941dfa4}'; Val='';      Ico='folder-pictures.ico' },");
+                sb.AppendLine("            @{ Id='{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}'; Val='';      Ico='folder-pictures.ico' },");
+                sb.AppendLine("            @{ Id='{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}'; Val='';      Ico='folder-music.ico' },");
+                sb.AppendLine("            @{ Id='{1CF1260C-4DD0-4ebb-811F-33C572699FDE}'; Val='';      Ico='folder-music.ico' },");
+                sb.AppendLine("            @{ Id='{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}'; Val='';      Ico='folder-videos.ico' },");
+                sb.AppendLine("            @{ Id='{A0953C92-50DC-43bf-BE83-3742FED03C9C}'; Val='';      Ico='folder-videos.ico' },");
+                sb.AppendLine("            @{ Id='{f874310e-b6b7-47dc-bc84-b9e6b38f5903}'; Val='';      Ico='home.ico' },");
+                sb.AppendLine("            @{ Id='{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}'; Val='';      Ico='gallery.ico' }");
+                sb.AppendLine("        )");
+                sb.AppendLine("        foreach ($root in @(\"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID\", \"$defKey\\Software\\Classes\\CLSID\")) {");
+                sb.AppendLine("            foreach ($entry in $clsidIconMap) {");
+                sb.AppendLine("                Set-RegString \"$root\\$($entry.Id)\\DefaultIcon\" $entry.Val \"$ir\\$($entry.Ico),0\"");
+                sb.AppendLine("            }");
+                sb.AppendLine("        }");
                 sb.AppendLine("        $defFolders = @(");
                 sb.AppendLine("            @{ Name='Desktop';   Ico='folder-desktop.ico';   ResId=-21769 },");
                 sb.AppendLine("            @{ Name='Documents'; Ico='folder-documents.ico'; ResId=-21770 },");
@@ -427,7 +456,7 @@ public static class SetupScriptGenerator
         sb.AppendLine("    }");
         sb.AppendLine("}");
         sb.AppendLine();
-        sb.AppendLine("$progIds = @('ms-settings','txtfile','rtffile','inifile','CompressedFolder','CABFolder','batfile','cmdfile','VBSFile','JSFile','WSFFile','jpegfile','pngfile','Paint.Picture','giffile','TIFImage.Document','WMP11.AssocFile.MP3','WMP11.AssocFile.WAV','WMP11.AssocFile.FLAC','SoundRec','WMP11.AssocFile.MP4','WMP11.AssocFile.MKV','WMP11.AssocFile.AVI','WMP11.AssocFile.MOV','Windows.IsoFile','dllfile','sysfile','Msi.Package','regfile','ttffile','otffile','inffile','xmlfile','jsonfile','Microsoft.PowerShellScript.1','MSEdgePDF','InternetShortcut','htmlfile')");
+        sb.AppendLine("$progIds = @('ms-settings','txtfile','rtffile','inifile','CompressedFolder','CABFolder','batfile','cmdfile','VBSFile','JSFile','WSFFile','jpegfile','pngfile','Paint.Picture','giffile','TIFImage.Document','WMP11.AssocFile.MP3','WMP11.AssocFile.WAV','WMP11.AssocFile.FLAC','SoundRec','WMP11.AssocFile.MP4','WMP11.AssocFile.MKV','WMP11.AssocFile.AVI','WMP11.AssocFile.MOV','Windows.IsoFile','dllfile','sysfile','Msi.Package','regfile','ttffile','otffile','inffile','xmlfile','jsonfile','Microsoft.PowerShellScript.1','MSEdgePDF','InternetShortcut','htmlfile','MSEdgeHTM')");
         sb.AppendLine("foreach ($p in $progIds) {");
         sb.AppendLine("    $cur = Get-ItemPropertyValue -Path \"Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\$p\\DefaultIcon\" -Name '(default)' -ErrorAction SilentlyContinue");
         sb.AppendLine("    if ($cur -like '*ProjectZero\\Icons*') {");
@@ -436,8 +465,8 @@ public static class SetupScriptGenerator
         sb.AppendLine("}");
         sb.AppendLine("Remove-Item -Path 'HKCU:\\Software\\Classes\\ms-settings\\DefaultIcon' -Recurse -Force -ErrorAction SilentlyContinue");
         sb.AppendLine();
-        sb.AppendLine("$clsidRoots = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'Registry::HKEY_USERS\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID')");
-        sb.AppendLine("$clsids = @('{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031A47-3F72-44A7-89C5-5595FE6B30EE}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}','{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}','{26EE0668-A00A-44D7-9371-BEB064C98683}','{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}','{d3162b92-9365-467a-956b-92703aca08af}','{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}','{088e3905-0323-4b02-9826-5d99428e115f}','{374DE290-123F-4565-9164-39C4925E467B}','{24ad3ad4-a569-4530-98e1-ab02f941dfa4}','{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}','{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}','{1CF1260C-4DD0-4ebb-811F-33C572699FDE}','{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}','{A0953C92-50DC-43bf-BE83-3742FED03C9C}','{f874310e-b6b7-47dc-bc84-b9e6b38f5903}','{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}')");
+        sb.AppendLine("$clsidRoots = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'HKCU:\\Software\\Classes\\CLSID', 'Registry::HKEY_USERS\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'Registry::HKEY_USERS\\.DEFAULT\\Software\\Classes\\CLSID')");
+        sb.AppendLine("$clsids = @('{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031A47-3F72-44A7-89C5-5595FE6B30EE}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}','{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}','{26EE0668-A00A-44D7-9371-BEB064C98683}','{ED7BA470-8E54-465E-825C-99712043E01C}','{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}','{d3162b92-9365-467a-956b-92703aca08af}','{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}','{088e3905-0323-4b02-9826-5d99428e115f}','{374DE290-123F-4565-9164-39C4925E467B}','{24ad3ad4-a569-4530-98e1-ab02f941dfa4}','{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}','{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}','{1CF1260C-4DD0-4ebb-811F-33C572699FDE}','{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}','{A0953C92-50DC-43bf-BE83-3742FED03C9C}','{f874310e-b6b7-47dc-bc84-b9e6b38f5903}','{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}')");
         sb.AppendLine("foreach ($root in $clsidRoots) {");
         sb.AppendLine("    foreach ($id in $clsids) {");
         sb.AppendLine("        $k = Join-Path $root \"$id\\DefaultIcon\"");
@@ -448,12 +477,25 @@ public static class SetupScriptGenerator
         sb.AppendLine("$wsh = New-Object -ComObject WScript.Shell");
         sb.AppendLine("foreach ($lnk in @(");
         sb.AppendLine("    (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk'),");
-        sb.AppendLine("    (Join-Path $env:APPDATA 'Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\File Explorer.lnk')");
+        sb.AppendLine("    (Join-Path $env:APPDATA 'Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\File Explorer.lnk'),");
+        sb.AppendLine("    'C:\\Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk'");
         sb.AppendLine(")) {");
         sb.AppendLine("    if (Test-Path $lnk) {");
         sb.AppendLine("        $sc = $wsh.CreateShortcut($lnk)");
         sb.AppendLine("        if ($sc.IconLocation -like '*ProjectZero\\Icons*') {");
         sb.AppendLine("            $sc.IconLocation = '%SystemRoot%\\explorer.exe,0'");
+        sb.AppendLine("            $sc.Save()");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        sb.AppendLine("foreach ($lnk in @(");
+        sb.AppendLine("    (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\System Tools\\Control Panel.lnk'),");
+        sb.AppendLine("    'C:\\Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\System Tools\\Control Panel.lnk'");
+        sb.AppendLine(")) {");
+        sb.AppendLine("    if (Test-Path $lnk) {");
+        sb.AppendLine("        $sc = $wsh.CreateShortcut($lnk)");
+        sb.AppendLine("        if ($sc.IconLocation -like '*ProjectZero\\Icons*') {");
+        sb.AppendLine("            $sc.IconLocation = '%SystemRoot%\\System32\\imageres.dll,-27'");
         sb.AppendLine("            $sc.Save()");
         sb.AppendLine("        }");
         sb.AppendLine("    }");
@@ -508,6 +550,7 @@ public static class SetupScriptGenerator
         sb.AppendLine("    foreach ($pp in $policyPaths) {");
         sb.AppendLine("        if (Test-Path $pp) { Remove-Item -Path $pp -Recurse -Force -ErrorAction SilentlyContinue }");
         sb.AppendLine("    }");
+        sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Scan' -Name 'AvgCPULoadFactor' -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer' -Name 'DisableSearchBoxSuggestions' -ErrorAction SilentlyContinue");
         sb.AppendLine("    if (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SysMain') { Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SysMain' -Name 'Start' -Value 2 -Type DWord -ErrorAction SilentlyContinue }");
         sb.AppendLine("    if (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\edgeupdate') { Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\edgeupdate' -Name 'Start' -Value 3 -Type DWord -ErrorAction SilentlyContinue }");

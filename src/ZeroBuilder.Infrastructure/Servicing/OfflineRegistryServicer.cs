@@ -44,6 +44,7 @@ public sealed class OfflineRegistryServicer
             or "cat-b-edge-background-off"
             or "cat-b-perf-hibernation-off"
             or "cat-b-perf-sysmain-off"
+            or "cat-b-perf-defender-low-cpu"
             or "cat-b-perf-transparency-off"
             or "cat-b-visual-dark-wallpaper";
 
@@ -170,6 +171,11 @@ public sealed class OfflineRegistryServicer
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "HubsSidebarEnabled", 0, ct).ConfigureAwait(false);
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "EdgeShoppingAssistantEnabled", 0, ct).ConfigureAwait(false);
                             appliedDetails.Add("EdgeBackgroundMode=Disabled");
+                            break;
+
+                        case "cat-b-perf-defender-low-cpu":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows Defender\Scan", "AvgCPULoadFactor", 25, ct).ConfigureAwait(false);
+                            appliedDetails.Add("DefenderAvgCPULoad=25");
                             break;
                     }
                 }
@@ -332,28 +338,43 @@ public sealed class OfflineRegistryServicer
                 IconPackTintService.StageIconPack(customIconsPackDirectory, iconsDest, style.IconTintHex);
 
                 const string winIconsRoot = @"C:\Windows\Web\ProjectZero\Icons";
-                var clsidRoot = $@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID";
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{20D04FE0-3AEA-1069-A2D8-08002B30309D}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\this-pc.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{59031A47-3F72-44A7-89C5-5595FE6B30EE}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\user-folder.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\network.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\recycle-empty.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "empty", $@"{winIconsRoot}\recycle-empty.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "full", $@"{winIconsRoot}\recycle-full.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\control-panel.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{26EE0668-A00A-44D7-9371-BEB064C98683}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-desktop.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{d3162b92-9365-467a-956b-92703aca08af}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-documents.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-documents.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{088e3905-0323-4b02-9826-5d99428e115f}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-downloads.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{374DE290-123F-4565-9164-39C4925E467B}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-downloads.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{24ad3ad4-a569-4530-98e1-ab02f941dfa4}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-pictures.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-pictures.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-music.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{1CF1260C-4DD0-4ebb-811F-33C572699FDE}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-music.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-videos.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{A0953C92-50DC-43bf-BE83-3742FED03C9C}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder-videos.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{f874310e-b6b7-47dc-bc84-b9e6b38f5903}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\home.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{clsidRoot}\{{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}}\DefaultIcon", string.Empty, $@"{winIconsRoot}\gallery.ico,0", ct).ConfigureAwait(false);
+                (string Clsid, string ValueName, string IcoFile)[] clsidMappings =
+                [
+                    ("{20D04FE0-3AEA-1069-A2D8-08002B30309D}", string.Empty, "this-pc.ico"),
+                    ("{59031A47-3F72-44A7-89C5-5595FE6B30EE}", string.Empty, "user-folder.ico"),
+                    ("{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}", string.Empty, "network.ico"),
+                    ("{645FF040-5081-101B-9F08-00AA002F954E}", string.Empty, "recycle-empty.ico"),
+                    ("{645FF040-5081-101B-9F08-00AA002F954E}", "empty", "recycle-empty.ico"),
+                    ("{645FF040-5081-101B-9F08-00AA002F954E}", "full", "recycle-full.ico"),
+                    ("{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}", string.Empty, "control-panel.ico"),
+                    ("{26EE0668-A00A-44D7-9371-BEB064C98683}", string.Empty, "control-panel.ico"),
+                    ("{ED7BA470-8E54-465E-825C-99712043E01C}", string.Empty, "control-panel.ico"),
+                    ("{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}", string.Empty, "folder-desktop.ico"),
+                    ("{d3162b92-9365-467a-956b-92703aca08af}", string.Empty, "folder-documents.ico"),
+                    ("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", string.Empty, "folder-documents.ico"),
+                    ("{088e3905-0323-4b02-9826-5d99428e115f}", string.Empty, "folder-downloads.ico"),
+                    ("{374DE290-123F-4565-9164-39C4925E467B}", string.Empty, "folder-downloads.ico"),
+                    ("{24ad3ad4-a569-4530-98e1-ab02f941dfa4}", string.Empty, "folder-pictures.ico"),
+                    ("{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}", string.Empty, "folder-pictures.ico"),
+                    ("{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}", string.Empty, "folder-music.ico"),
+                    ("{1CF1260C-4DD0-4ebb-811F-33C572699FDE}", string.Empty, "folder-music.ico"),
+                    ("{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}", string.Empty, "folder-videos.ico"),
+                    ("{A0953C92-50DC-43bf-BE83-3742FED03C9C}", string.Empty, "folder-videos.ico"),
+                    ("{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", string.Empty, "home.ico"),
+                    ("{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}", string.Empty, "gallery.ico")
+                ];
+                string[] clsidRoots =
+                [
+                    $@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID",
+                    $@"{DefaultUserMountKey}\Software\Classes\CLSID"
+                ];
+                foreach (var clsidRoot in clsidRoots)
+                {
+                    foreach (var (clsid, valueName, icoFile) in clsidMappings)
+                    {
+                        await SetStringAndVerifyAsync($@"{clsidRoot}\{clsid}\DefaultIcon", valueName, $@"{winIconsRoot}\{icoFile},0", ct).ConfigureAwait(false);
+                    }
+                }
 
                 (string Folder, string Ico, int ResId)[] defaultFolders =
                 [
@@ -426,7 +447,7 @@ public sealed class OfflineRegistryServicer
                     await SetStringAndVerifyAsync(shellIcons, "16", $@"{winIconsRoot}\printer.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "17", $@"{winIconsRoot}\this-pc.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "18", $@"{winIconsRoot}\network.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync(shellIcons, "21", $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "21", $@"{winIconsRoot}\control-panel.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "29", $@"{winIconsRoot}\shortcut-overlay.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "31", $@"{winIconsRoot}\recycle-empty.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "32", $@"{winIconsRoot}\recycle-full.ico,0", ct).ConfigureAwait(false);
@@ -475,6 +496,7 @@ public sealed class OfflineRegistryServicer
                     await SetStringAndVerifyAsync($@"{classes}\MSEdgePDF\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-pdf.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync($@"{classes}\InternetShortcut\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-web.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync($@"{classes}\htmlfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-web.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\MSEdgeHTM\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-web.ico,0", ct).ConfigureAwait(false);
                 }
             }).ConfigureAwait(false);
         }

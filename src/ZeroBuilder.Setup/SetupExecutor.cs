@@ -750,6 +750,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 {
                     const string ir = @"C:\Windows\Web\ProjectZero\Icons";
                     ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", ir);
+                    ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Classes\CLSID", ir);
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\ms-settings\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
                     ApplyCarbonFolderIniForCurrentUser(ir);
                     ApplyShortcutIcons(ir);
@@ -838,7 +839,8 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "empty", $@"{ir}\recycle-empty.ico,0", RegistryValueKind.String);
             Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "full", $@"{ir}\recycle-full.ico,0", RegistryValueKind.String);
             Registry.SetValue($@"{clsidRoot}\{{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{26EE0668-A00A-44D7-9371-BEB064C98683}}\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{26EE0668-A00A-44D7-9371-BEB064C98683}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{ED7BA470-8E54-465E-825C-99712043E01C}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.String);
             Registry.SetValue($@"{clsidRoot}\{{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}}\DefaultIcon", "", $@"{ir}\folder-desktop.ico,0", RegistryValueKind.String);
             // Primary and secondary KnownFolder CLSIDs for Documents, Downloads, Pictures, Music, Videos
             Registry.SetValue($@"{clsidRoot}\{{d3162b92-9365-467a-956b-92703aca08af}}\DefaultIcon", "", $@"{ir}\folder-documents.ico,0", RegistryValueKind.String);
@@ -920,7 +922,8 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 createdRealAccount = true;
                 string systemCleanupPath = @"C:\Windows\Setup\ProjectZero\RemoveTempSetup.ps1";
                 string classicFlagPath = @"C:\Windows\Setup\ProjectZero\.classic-menu";
-                var systemCleanupPs = BuildSystemCleanupScript(currentUser);
+                bool applyCustomIcons = plan.ApplyCustomStyle && plan.ApplyCarbonIcons;
+                var systemCleanupPs = BuildSystemCleanupScript(currentUser, applyCustomIcons);
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(systemCleanupPath)!);
@@ -1021,7 +1024,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             return createdRealAccount || renamedPc;
         }
 
-        private static string BuildSystemCleanupScript(string tempAccountName)
+        private static string BuildSystemCleanupScript(string tempAccountName, bool applyCustomIcons)
         {
             var sb = new StringBuilder();
             sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue'");
@@ -1054,6 +1057,26 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             sb.AppendLine("} catch {}");
             sb.AppendLine("Unregister-ScheduledTask -TaskName 'ProjectZeroCleanup' -Confirm:$false -ErrorAction SilentlyContinue");
             sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /delete /tn 'ProjectZeroCleanup' /f 2>&1 | Out-Null");
+            if (applyCustomIcons)
+            {
+                sb.AppendLine("try {");
+                sb.AppendLine("    $ir = 'C:\\Windows\\Web\\ProjectZero\\Icons'");
+                sb.AppendLine("    $wsh = New-Object -ComObject WScript.Shell");
+                sb.AppendLine("    foreach ($sl in @(");
+                sb.AppendLine("        @{ Path='C:\\Users\\Public\\Desktop\\Microsoft Edge.lnk'; Ico='edge.ico' },");
+                sb.AppendLine("        @{ Path='C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk'; Ico='edge.ico' },");
+                sb.AppendLine("        @{ Path='C:\\Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\System Tools\\Control Panel.lnk'; Ico='control-panel.ico' },");
+                sb.AppendLine("        @{ Path='C:\\Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk'; Ico='explorer.ico' }");
+                sb.AppendLine("    )) {");
+                sb.AppendLine("        $icoFile = Join-Path $ir $sl.Ico");
+                sb.AppendLine("        if ((Test-Path $sl.Path) -and (Test-Path $icoFile)) {");
+                sb.AppendLine("            $sc = $wsh.CreateShortcut($sl.Path)");
+                sb.AppendLine("            $sc.IconLocation = \"$icoFile,0\"");
+                sb.AppendLine("            $sc.Save()");
+                sb.AppendLine("        }");
+                sb.AppendLine("    }");
+                sb.AppendLine("} catch {}");
+            }
             sb.AppendLine("Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue");
             return sb.ToString();
         }
@@ -1102,8 +1125,21 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     {
                         const string ir = @"C:\Windows\Web\ProjectZero\Icons";
                         ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", ir);
+                        ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Classes\CLSID", ir);
                         Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\ms-settings\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
                         ApplyCarbonFolderIniForCurrentUser(ir);
+
+                        // Wait briefly so Explorer finishes seeding User Pinned\TaskBar shortcuts on first logon
+                        string tbDir = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                            @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+                        string tbEdge = Path.Combine(tbDir, "Microsoft Edge.lnk");
+                        string tbExp = Path.Combine(tbDir, "File Explorer.lnk");
+                        for (int w = 0; w < 10 && (!File.Exists(tbEdge) || !File.Exists(tbExp)); w++)
+                        {
+                            Thread.Sleep(300);
+                        }
+
                         ApplyShortcutIcons(ir);
                     }
                 }
@@ -1183,7 +1219,13 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     (Path.Combine(ir, "explorer.ico"), new[]
                     {
                         Path.Combine(appData, @"Microsoft\Windows\Start Menu\Programs\File Explorer.lnk"),
-                        Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\File Explorer.lnk")
+                        Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\File Explorer.lnk"),
+                        @"C:\Users\Default\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\File Explorer.lnk"
+                    }),
+                    (Path.Combine(ir, "control-panel.ico"), new[]
+                    {
+                        Path.Combine(appData, @"Microsoft\Windows\Start Menu\Programs\System Tools\Control Panel.lnk"),
+                        @"C:\Users\Default\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\System Tools\Control Panel.lnk"
                     }),
                     (Path.Combine(ir, "edge.ico"), new[]
                     {

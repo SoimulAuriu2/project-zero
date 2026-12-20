@@ -103,7 +103,8 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         new ProfilePresetService().ApplyProfile(ConfigurationProfileKind.GamingClean, evaluated, hasInventory: false);
         Assert.True(evaluated.Single(e => e.Definition.Id == "cat-b-gaming-disable-gamedvr").IsApproved);
         Assert.True(evaluated.Single(e => e.Definition.Id == "cat-b-perf-sysmain-off").IsApproved);
-        Assert.False(evaluated.Single(e => e.Definition.Id == "cat-b-perf-hibernation-off").IsApproved);
+        Assert.True(evaluated.Single(e => e.Definition.Id == "cat-b-perf-hibernation-off").IsApproved);
+        Assert.True(evaluated.Single(e => e.Definition.Id == "cat-b-perf-defender-low-cpu").IsApproved);
 
         new ProfilePresetService().ApplyProfile(ConfigurationProfileKind.MaximumClean, evaluated, hasInventory: false);
         Assert.True(evaluated.Single(e => e.Definition.Id == "cat-b-perf-hibernation-off").IsApproved);
@@ -146,7 +147,7 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("'TaskbarEndTask' 1", script);
         Assert.Contains("project-zero-default.png", script);
         Assert.Contains("this-pc.ico,0", script);
-        Assert.Contains("folder-downloads.ico,0", script);
+        Assert.Contains("folder-downloads.ico", script);
         Assert.Contains("drive-os.ico,0", script);
         Assert.Contains("drive-network.ico,0", script);
         Assert.Contains("control-panel.ico,0", script);
@@ -164,8 +165,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("printer.ico,0", script);
         Assert.Contains("shortcut-overlay.ico,0", script);
         Assert.Contains("uac-shield.ico,0", script);
-        Assert.Contains("home.ico,0", script);
-        Assert.Contains("gallery.ico,0", script);
+        Assert.Contains("home.ico", script);
+        Assert.Contains("gallery.ico", script);
+        Assert.Contains(@"$ir\$($entry.Ico),0", script);
         Assert.Contains("file-pdf.ico,0", script);
         Assert.Contains("file-web.ico,0", script);
         Assert.Contains("WMP11.AssocFile.MKV", script);
@@ -191,6 +193,12 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("SysMain", script);
         Assert.Contains("EnableTransparency", script);
         Assert.Contains("edgeupdate", script);
+        Assert.Contains("AvgCPULoadFactor", script);
+        Assert.Contains(@"Software\Classes\CLSID", script);
+        Assert.Contains("{26EE0668-A00A-44D7-9371-BEB064C98683}", script);
+        Assert.Contains("{ED7BA470-8E54-465E-825C-99712043E01C}", script);
+        Assert.Contains("Control Panel.lnk", script);
+        Assert.Contains("MSEdgeHTM", script);
 
         // Verify the generated script has zero PowerShell syntax errors
         var scriptPath = Path.Combine(_tempDir, "ProjectZero-Specialize.ps1");
@@ -382,6 +390,11 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("HibernateEnabled", restore);
         Assert.Contains("SysMain", restore);
         Assert.Contains("EnableTransparency", restore);
+        Assert.Contains("AvgCPULoadFactor", restore);
+        Assert.Contains(@"HKCU:\Software\Classes\CLSID", restore);
+        Assert.Contains("{ED7BA470-8E54-465E-825C-99712043E01C}", restore);
+        Assert.Contains("Control Panel.lnk", restore);
+        Assert.Contains("MSEdgeHTM", restore);
         Assert.DoesNotContain("Remove-Appx", restore);
 
         var psPath = Path.Combine(_tempDir, "Restore-Defaults.ps1");

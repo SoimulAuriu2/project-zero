@@ -578,5 +578,25 @@
     "defaultApproved": false,
     "experimental": false,
     "locked": false
+  },
+  {
+    "id": "cat-b-perf-defender-low-cpu",
+    "name": "Limit Defender Background Scan CPU Usage (25%)",
+    "category": "B_Optional",
+    "targetType": "OfflineRegistry",
+    "executionPhase": "Milestone2_OfflinePolicy",
+    "matchPattern": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Scan\\AvgCPULoadFactor",
+    "currentConfiguration": "Windows Defender background scans may use up to 50% CPU by default.",
+    "proposedConfiguration": "Keep Microsoft Defender 100% active while capping background scan CPU usage to 25% via AvgCPULoadFactor = 25.",
+    "technicalExplanation": "Uses Microsoft's official Defender Group Policy setting to reduce background scheduled and idle scan CPU load from 50% to 25% without weakening real-time protection or definitions.",
+    "expectedBenefit": "Reduces background CPU spikes during idle and gaming, especially on low-core CPUs such as Intel Celeron or laptops.",
+    "compatibilityRisks": "None. Real-time protection, cloud protection, and security intelligence updates remain completely intact.",
+    "reversibility": "Fully reversible via Group Policy or Restore-Defaults.cmd.",
+    "testingRequirements": "Verify Microsoft Defender Security Center shows healthy real-time protection and definition updates.",
+    "microsoftDocsUrl": "https://learn.microsoft.com/en-us/defender-endpoint/configure-scheduled-scans-microsoft-defender-antivirus",
+    "riskLevel": "Low",
+    "defaultApproved": false,
+    "experimental": false,
+    "locked": false
   }
 ]
