@@ -15,7 +15,7 @@ namespace ZeroBuilder.Application.Services;
 public sealed class ReportAndConfigExporter
 {
     public const string CurrentSchemaVersion = "1.0";
-    public const string BuilderVersion = "1.3.1";
+    public const string BuilderVersion = "1.3.3";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
