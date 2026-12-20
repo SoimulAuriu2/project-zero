@@ -128,8 +128,6 @@ public sealed class MainViewModel : ObservableObject
     private CancellationTokenSource? _onlineThumbCts;
     private IsoBuildMode _isoBuildMode = IsoBuildMode.FastLightIso;
     private AccountSetupMode _accountMode = AccountSetupMode.ProjectZeroFirstBootSetup;
-    private string _localAccountUsername = string.Empty;
-    private string _localAccountPassword = string.Empty;
     private string _computerName = "ProjectZero";
     private bool _enableClipboardHistory = true;
     private bool _enableStorageSenseDaily = true;
@@ -1124,7 +1122,6 @@ public sealed class MainViewModel : ObservableObject
                 _accountMode = AccountSetupMode.ProjectZeroFirstBootSetup;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsOnlineAccount));
-                OnPropertyChanged(nameof(IsLocalAccount));
                 OnPropertyChanged(nameof(StyleAndAccountSummaryText));
                 OnPropertyChanged(nameof(AccountSummaryText));
                 RefreshDependencyChecks();
@@ -1142,25 +1139,6 @@ public sealed class MainViewModel : ObservableObject
                 _accountMode = AccountSetupMode.OnlineMicrosoftAccount;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsProjectZeroFirstBoot));
-                OnPropertyChanged(nameof(IsLocalAccount));
-                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
-                OnPropertyChanged(nameof(AccountSummaryText));
-                RefreshDependencyChecks();
-            }
-        }
-    }
-
-    public bool IsLocalAccount
-    {
-        get => _accountMode == AccountSetupMode.PreconfiguredLocalAccount;
-        set
-        {
-            if (value)
-            {
-                _accountMode = AccountSetupMode.PreconfiguredLocalAccount;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(IsProjectZeroFirstBoot));
-                OnPropertyChanged(nameof(IsOnlineAccount));
                 OnPropertyChanged(nameof(StyleAndAccountSummaryText));
                 OnPropertyChanged(nameof(AccountSummaryText));
                 RefreshDependencyChecks();
@@ -1284,25 +1262,6 @@ public sealed class MainViewModel : ObservableObject
         set => SetProperty(ref _injectDriversToWinPe, value);
     }
 
-    public string LocalAccountUsername
-    {
-        get => _localAccountUsername;
-        set
-        {
-            if (SetProperty(ref _localAccountUsername, value))
-            {
-                OnPropertyChanged(nameof(StyleAndAccountSummaryText));
-                RefreshDependencyChecks();
-            }
-        }
-    }
-
-    public string LocalAccountPassword
-    {
-        get => _localAccountPassword;
-        set => SetProperty(ref _localAccountPassword, value);
-    }
-
     public string StyleAndAccountSummaryText
     {
         get
@@ -1310,12 +1269,9 @@ public sealed class MainViewModel : ObservableObject
             var stylePart = ApplyCustomStyle
                 ? $"{_themeMode} theme · {_taskbarAlignment} taskbar · Accent {AccentColorHex} · Wallpaper {WallpaperChoice}"
                 : "Windows default visual style";
-            var acctPart = _accountMode switch
-            {
-                AccountSetupMode.ProjectZeroFirstBootSetup => "Project Zero Setup (auto local, no Microsoft login)",
-                AccountSetupMode.PreconfiguredLocalAccount => $"Pre-configured local account '{(string.IsNullOrWhiteSpace(LocalAccountUsername) ? "(missing name)" : LocalAccountUsername.Trim())}'",
-                _ => "Standard OOBE (online or manual setup during install)"
-            };
+            var acctPart = _accountMode == AccountSetupMode.OnlineMicrosoftAccount
+                ? "Microsoft Online OOBE (updates & starter apps after sign-in)"
+                : "Project Zero Setup (auto local, no Microsoft login)";
             return $"{stylePart}  |  {acctPart}";
         }
     }
@@ -1332,8 +1288,6 @@ public sealed class MainViewModel : ObservableObject
         WallpaperChoice: WallpaperChoice,
         CustomWallpaperPath: string.IsNullOrWhiteSpace(CustomWallpaperPath) ? null : CustomWallpaperPath,
         AccountMode: _accountMode,
-        LocalAccountUsername: LocalAccountUsername,
-        LocalAccountPassword: LocalAccountPassword,
         ShowFileExtensions: ShowFileExtensions,
         OpenExplorerToThisPc: OpenExplorerToThisPc,
         UseCompactExplorerView: UseCompactExplorerView,
@@ -1424,14 +1378,9 @@ public sealed class MainViewModel : ObservableObject
           (EnableClipboardHistory ? ", Clipboard History" : string.Empty) +
           (EnableStorageSenseDaily ? ", Storage Sense (1d)" : string.Empty);
 
-    public string AccountSummaryText => _accountMode switch
-    {
-        AccountSetupMode.ProjectZeroFirstBootSetup => $"Project Zero Setup (no Microsoft login required) · PC name \"{(string.IsNullOrWhiteSpace(ComputerName) ? "ProjectZero" : ComputerName.Trim())}\"",
-        AccountSetupMode.PreconfiguredLocalAccount => string.IsNullOrWhiteSpace(LocalAccountUsername)
-            ? "Local account — username missing"
-            : $"Local account \"{LocalAccountUsername.Trim()}\" · PC name \"{(string.IsNullOrWhiteSpace(ComputerName) ? "ProjectZero" : ComputerName.Trim())}\"",
-        _ => $"Standard OOBE (online account) · PC name \"{(string.IsNullOrWhiteSpace(ComputerName) ? "ProjectZero" : ComputerName.Trim())}\""
-    };
+    public string AccountSummaryText => _accountMode == AccountSetupMode.OnlineMicrosoftAccount
+        ? $"Microsoft Online OOBE · PC name \"{(string.IsNullOrWhiteSpace(ComputerName) ? "ProjectZero" : ComputerName.Trim())}\""
+        : $"Project Zero Setup (no Microsoft login required) · PC name \"{(string.IsNullOrWhiteSpace(ComputerName) ? "ProjectZero" : ComputerName.Trim())}\"";
 
     // Logs View
     public ObservableCollection<LogEntry> AllLogEntries { get; } = [];
@@ -2121,10 +2070,8 @@ public sealed class MainViewModel : ObservableObject
                 {
                     app.IsSelected = loadedApps.Contains(app.Id);
                 }
-                IsProjectZeroFirstBoot = s.AccountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
                 IsOnlineAccount = s.AccountMode == AccountSetupMode.OnlineMicrosoftAccount;
-                IsLocalAccount = s.AccountMode == AccountSetupMode.PreconfiguredLocalAccount;
-                LocalAccountUsername = s.LocalAccountUsername;
+                IsProjectZeroFirstBoot = s.AccountMode != AccountSetupMode.OnlineMicrosoftAccount;
             }
             NotifyApprovalCounters();
             StatusMessage = $"Loaded saved configuration '{Path.GetFileName(dlg.FileName)}'.";

@@ -7,6 +7,7 @@ namespace ZeroBuilder.Setup
     [DataContract]
     public sealed class SetupPlan
     {
+        [DataMember] public bool IsOnlineMicrosoftAccount { get; set; }
         [DataMember] public string DefaultPcName { get; set; } = "ProjectZero";
         [DataMember] public string DefaultAccountName { get; set; } = "User";
         [DataMember] public string WallpaperPath { get; set; } = @"C:\Windows\Web\Wallpaper\ProjectZero\project-zero-default.png";
@@ -28,6 +29,7 @@ namespace ZeroBuilder.Setup
         [DataMember] public bool EnableStorageSenseDaily { get; set; } = true;
         [DataMember] public bool UseClassicContextMenu { get; set; }
         [DataMember] public bool RemoveOneDrive { get; set; } = true;
+        [DataMember] public bool DisableHibernation { get; set; }
         [DataMember] public List<string> PreselectedWingetApps { get; set; } = new List<string>();
         [DataMember] public List<string> AppxPatterns { get; set; } = new List<string>();
         [DataMember] public List<string> CapabilityPatterns { get; set; } = new List<string>();

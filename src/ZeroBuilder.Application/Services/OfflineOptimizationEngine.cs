@@ -549,23 +549,6 @@ public sealed class OfflineOptimizationEngine
         }
 
         string? generatedUnattendPath = null;
-        if (styleSettings?.AccountMode == AccountSetupMode.PreconfiguredLocalAccount)
-        {
-            var baseName = Path.GetFileNameWithoutExtension(iso.IsoFileName);
-            generatedUnattendPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{baseName}_autounattend", ".xml", iso.IsoPath);
-            Directory.CreateDirectory(outputDirectory);
-            var xml = UnattendGenerator.GenerateAutounattendXml(styleSettings);
-            await File.WriteAllTextAsync(generatedUnattendPath, xml, Encoding.UTF8, ct).ConfigureAwait(false);
-            await File.WriteAllTextAsync(Path.Combine(servicedDir, "autounattend.xml"), xml, Encoding.UTF8, ct).ConfigureAwait(false);
-            executionItems.Add(new ModificationExecutionItem(
-                "oobe-local-account",
-                $"Local Account ({styleSettings.LocalAccountUsername.Trim()})",
-                ModificationTargetType.OfflineRegistry,
-                ModificationExecutionStatus.AppliedAndVerified,
-                $"Generated standards-compliant autounattend.xml at '{generatedUnattendPath}'.",
-                0));
-        }
-
         string? outputIsoPath = null;
         string? outputIsoSha256 = null;
         string? manifestPath = null;

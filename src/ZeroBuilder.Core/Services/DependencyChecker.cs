@@ -8,8 +8,6 @@ namespace ZeroBuilder.Core.Services;
 /// </summary>
 public sealed class DependencyChecker
 {
-    private static readonly char[] InvalidUsernameChars = ['\\', '/', '"', '[', ']', ':', '|', '<', '>', '+', '=', ';', ',', '?', '*', '@'];
-
     public DependencyCheckResult Validate(
         IReadOnlyList<EvaluatedModification> evaluated,
         WallpaperChoice wallpaperChoice,
@@ -20,7 +18,7 @@ public sealed class DependencyChecker
         var issues = new List<DependencyIssue>();
         var approved = evaluated.Where(e => e.IsApproved).ToList();
 
-        if (approved.Count == 0 && style?.ApplyCustomStyle != true && style?.AccountMode != AccountSetupMode.PreconfiguredLocalAccount)
+        if (approved.Count == 0 && style?.ApplyCustomStyle != true)
         {
             issues.Add(new DependencyIssue(
                 "general",
@@ -71,25 +69,6 @@ public sealed class DependencyChecker
                 "wallpaper",
                 DependencyIssueSeverity.Warning,
                 "Custom wallpaper is selected, but no image file has been chosen."));
-        }
-
-        if (style?.AccountMode == AccountSetupMode.PreconfiguredLocalAccount)
-        {
-            var user = style.LocalAccountUsername?.Trim() ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(user))
-            {
-                issues.Add(new DependencyIssue(
-                    "oobe-account",
-                    DependencyIssueSeverity.Error,
-                    "Enter a username for the local account, or switch to 'Project Zero Setup'."));
-            }
-            else if (user.Length > 20 || user.IndexOfAny(InvalidUsernameChars) >= 0)
-            {
-                issues.Add(new DependencyIssue(
-                    "oobe-account",
-                    DependencyIssueSeverity.Error,
-                    $"Local username '{user}' must be 1-20 characters and cannot contain \\ / \" [ ] : | < > + = ; , ? * @."));
-            }
         }
 
         if (!string.IsNullOrWhiteSpace(style?.ComputerName))

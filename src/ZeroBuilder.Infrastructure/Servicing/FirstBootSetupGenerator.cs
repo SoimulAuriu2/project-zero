@@ -49,10 +49,7 @@ public static class FirstBootSetupGenerator
             ? "ProjectZero"
             : effectiveStyle.ComputerName.Trim();
 
-        var defaultAccName = effectiveStyle.AccountMode == AccountSetupMode.PreconfiguredLocalAccount
-            && !string.IsNullOrWhiteSpace(effectiveStyle.LocalAccountUsername)
-            ? effectiveStyle.LocalAccountUsername.Trim()
-            : "User";
+        var defaultAccName = "User";
 
         var wallpaperWinPath = !string.IsNullOrWhiteSpace(wallpaperFileName)
             ? $@"C:\Windows\Web\Wallpaper\ProjectZero\{wallpaperFileName}"
@@ -63,10 +60,12 @@ public static class FirstBootSetupGenerator
             && hasCustomIcons;
 
         var removeOneDrive = approved.Any(e => e.Definition.Id.Equals("cat-a-onedrive", StringComparison.OrdinalIgnoreCase));
+        var disableHibernation = approved.Any(e => e.Definition.Id.Equals("cat-b-perf-hibernation-off", StringComparison.OrdinalIgnoreCase));
 
         var payload = new
         {
             PreferredEditionIndex = preferredEditionIndex ?? 0,
+            IsOnlineMicrosoftAccount = effectiveStyle.AccountMode == AccountSetupMode.OnlineMicrosoftAccount,
             DefaultPcName = defaultPcName,
             DefaultAccountName = defaultAccName,
             WallpaperPath = wallpaperWinPath,
@@ -88,6 +87,7 @@ public static class FirstBootSetupGenerator
             EnableStorageSenseDaily = effectiveStyle.EnableStorageSenseDaily,
             UseClassicContextMenu = effectiveStyle.UseClassicContextMenu,
             RemoveOneDrive = removeOneDrive,
+            DisableHibernation = disableHibernation,
             PreselectedWingetApps = WingetAppCatalog.SanitizeIds(effectiveStyle.PreselectedWingetApps).ToList(),
             AppxPatterns = appxPatterns,
             CapabilityPatterns = capPatterns,

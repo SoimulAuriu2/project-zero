@@ -133,8 +133,7 @@ public sealed class OptimizationEngineTests : IDisposable
         var checker = new DependencyChecker();
 
         var invalidStyle = new StyleAndOobeSettings(
-            AccountMode: AccountSetupMode.PreconfiguredLocalAccount,
-            LocalAccountUsername: "Bad/User*Name");
+            ComputerName: "Bad_PC_Name!");
         var invalidRes = checker.Validate([], WallpaperChoice.None, invalidStyle);
         Assert.False(invalidRes.CanProceed);
 
@@ -143,9 +142,7 @@ public sealed class OptimizationEngineTests : IDisposable
             TaskbarAlignment: TaskbarAlignmentChoice.Left,
             AccentColorHex: "#3B82F6",
             WallpaperChoice: WallpaperChoice.Wallpaper1,
-            AccountMode: AccountSetupMode.PreconfiguredLocalAccount,
-            LocalAccountUsername: "Player&One",
-            LocalAccountPassword: "SecretPassword123",
+            AccountMode: AccountSetupMode.ProjectZeroFirstBootSetup,
             ShowFileExtensions: true,
             OpenExplorerToThisPc: true,
             UseClassicContextMenu: true,
@@ -154,7 +151,7 @@ public sealed class OptimizationEngineTests : IDisposable
         Assert.True(validRes.CanProceed);
 
         var xml = UnattendGenerator.GenerateAutounattendXml(validStyle);
-        Assert.Contains("Player&amp;One", xml);
+        Assert.Contains("ProjectZeroSetup", xml);
         Assert.Contains("Administrators", xml);
         Assert.Contains("Microsoft-Windows-Shell-Setup", xml);
 
@@ -168,7 +165,7 @@ public sealed class OptimizationEngineTests : IDisposable
 
         var cfg = exporter.CreateConfig(iso, ed, [], OutputPathMode.SameAsSourceIso, _tempDir, "1.0.0", validStyle);
         Assert.NotNull(cfg.StyleAndOobe);
-        Assert.Equal(string.Empty, cfg.StyleAndOobe!.LocalAccountPassword);
+        Assert.Equal(AccountSetupMode.ProjectZeroFirstBootSetup, cfg.StyleAndOobe!.AccountMode);
         Assert.True(cfg.StyleAndOobe.UseClassicContextMenu);
         Assert.Equal(SystemIconPackChoice.ProjectZeroMinimal, cfg.StyleAndOobe.IconPack);
 

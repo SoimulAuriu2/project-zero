@@ -217,40 +217,53 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
     }
 
     [Fact]
-    public void UnattendGenerator_SupportsSpecializeWithAndWithoutLocalAccount()
+    public void UnattendGenerator_SupportsOnlineOobeAndFirstBootSetupModes()
     {
-        var onlineStyle = new StyleAndOobeSettings(AccountMode: AccountSetupMode.OnlineMicrosoftAccount);
+        var onlineStyle = new StyleAndOobeSettings(AccountMode: AccountSetupMode.OnlineMicrosoftAccount, ComputerName: "ZeroOnlinePC");
         var xmlOnline = UnattendGenerator.GenerateAutounattendXml(onlineStyle, includeSpecializeSetupScript: true);
         Assert.Contains("pass=\"specialize\"", xmlOnline);
+        Assert.Contains("<ComputerName>ZeroOnlinePC</ComputerName>", xmlOnline);
+        Assert.DoesNotContain("<TimeZone>UTC</TimeZone>", xmlOnline);
         Assert.Contains("ProjectZero-Specialize.ps1", xmlOnline);
         Assert.Contains("pass=\"oobeSystem\"", xmlOnline);
+        Assert.Contains("<FirstLogonCommands>", xmlOnline);
         Assert.Contains("ProjectZeroSetup.exe", xmlOnline);
         Assert.DoesNotContain("<LocalAccounts>", xmlOnline);
+        Assert.DoesNotContain("<AutoLogon>", xmlOnline);
+        Assert.DoesNotContain("Microsoft-Windows-International-Core", xmlOnline);
         Assert.DoesNotContain("<HideOnlineAccountScreens>", xmlOnline);
+        Assert.DoesNotContain("<SkipMachineOOBE>", xmlOnline);
+        Assert.DoesNotContain("<SkipUserOOBE>", xmlOnline);
 
         var firstBootStyle = new StyleAndOobeSettings(AccountMode: AccountSetupMode.ProjectZeroFirstBootSetup);
         var xmlFirstBoot = UnattendGenerator.GenerateAutounattendXml(firstBootStyle, includeSpecializeSetupScript: true);
+        Assert.Contains("<TimeZone>UTC</TimeZone>", xmlFirstBoot);
+        Assert.Contains("Microsoft-Windows-International-Core", xmlFirstBoot);
+        Assert.Contains("<SkipMachineOOBE>true</SkipMachineOOBE>", xmlFirstBoot);
+        Assert.Contains("<SkipUserOOBE>true</SkipUserOOBE>", xmlFirstBoot);
+        Assert.Contains("<HideOnlineAccountScreens>true</HideOnlineAccountScreens>", xmlFirstBoot);
         Assert.Contains("ProjectZeroSetup", xmlFirstBoot);
+        Assert.Contains("<AutoLogon>", xmlFirstBoot);
         Assert.Contains("<FirstLogonCommands>", xmlFirstBoot);
+        Assert.Contains("conhost.exe --headless", xmlFirstBoot);
         Assert.DoesNotContain("systray.exe", xmlFirstBoot);
         Assert.DoesNotContain("ZeroUser", xmlFirstBoot);
         Assert.DoesNotContain("ConsentPromptBehaviorAdmin", xmlFirstBoot);
 
-        var localStyle = new StyleAndOobeSettings(
-            AccountMode: AccountSetupMode.PreconfiguredLocalAccount,
-            LocalAccountUsername: "PlayerZero");
-        var xmlLocal = UnattendGenerator.GenerateAutounattendXml(localStyle, includeSpecializeSetupScript: true);
-        Assert.Contains("pass=\"specialize\"", xmlLocal);
-        Assert.Contains("pass=\"oobeSystem\"", xmlLocal);
-        Assert.Contains("Microsoft-Windows-International-Core", xmlLocal);
-        Assert.Contains("<SkipMachineOOBE>true</SkipMachineOOBE>", xmlLocal);
-        Assert.Contains("<SkipUserOOBE>true</SkipUserOOBE>", xmlLocal);
-        Assert.Contains("EnableFirstLogonAnimation", xmlLocal);
-        Assert.Contains("PreventDeviceEncryption", xmlLocal);
-        Assert.Contains("conhost.exe --headless", xmlLocal);
-        Assert.Contains("<HideOnlineAccountScreens>true</HideOnlineAccountScreens>", xmlLocal);
-        Assert.Contains("<FirstLogonCommands>", xmlLocal);
-        Assert.Contains("PlayerZero", xmlLocal);
+        var onlineSpecialize = SetupScriptGenerator.GenerateSpecializeScript(
+            [], WallpaperChoice.Wallpaper1, "project-zero-default.png", onlineStyle, hasCustomIcons: false);
+        Assert.DoesNotContain("SynchronizeTimeZone", onlineSpecialize);
+
+        var firstBootSpecialize = SetupScriptGenerator.GenerateSpecializeScript(
+            [], WallpaperChoice.Wallpaper1, "project-zero-default.png", firstBootStyle, hasCustomIcons: false);
+        Assert.Contains("SynchronizeTimeZone", firstBootSpecialize);
+
+        // Full Offline WIM mode passes includeSpecializeSetupScript: false — must NOT reference unstaged ProjectZero-Specialize.ps1
+        var fullWimOnlineXml = UnattendGenerator.GenerateAutounattendXml(onlineStyle, includeSpecializeSetupScript: false, includeFirstBootSetup: true);
+        Assert.DoesNotContain("ProjectZero-Specialize.ps1", fullWimOnlineXml);
+        Assert.Contains("PreventDeviceEncryption", fullWimOnlineXml);
+        Assert.Contains("<FirstLogonCommands>", fullWimOnlineXml);
+        Assert.Contains("ProjectZeroSetup.exe", fullWimOnlineXml);
     }
 
     [Fact]
@@ -278,10 +291,44 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
             hasCustomIcons: true,
             preferredEditionIndex: 1);
 
+        var onlinePlanJson = FirstBootSetupGenerator.GenerateSetupPlanJson(
+            evaluated,
+            WallpaperChoice.Wallpaper1,
+            "project-zero-default.png",
+            new StyleAndOobeSettings(AccountMode: AccountSetupMode.OnlineMicrosoftAccount),
+            hasCustomIcons: true,
+            preferredEditionIndex: 1);
+
+        Assert.Contains("\"IsOnlineMicrosoftAccount\": true", onlinePlanJson);
         Assert.Contains("\"RemoveOneDrive\": true", json);
+        Assert.Contains("\"DisableHibernation\": false", json);
+        Assert.Contains("\"IsOnlineMicrosoftAccount\": false", json);
         Assert.Contains("\"ApplyCustomStyle\": true", json);
         Assert.Contains("\"IsLightTheme\": false", json);
         Assert.Contains("Microsoft.OneDriveSync", json);
+
+        var hibDef = Assert.Single(mods, m => m.Id == "cat-b-perf-hibernation-off");
+        var evaluatedHib = new List<EvaluatedModification>
+        {
+            new(hibDef, detectedInImage: true, ["powercfg"], isApproved: true, isLocked: false, "Approved")
+        };
+        var hibPlanJson = FirstBootSetupGenerator.GenerateSetupPlanJson(
+            evaluatedHib,
+            WallpaperChoice.Wallpaper1,
+            "project-zero-default.png",
+            new StyleAndOobeSettings(),
+            hasCustomIcons: true,
+            preferredEditionIndex: 1);
+        Assert.Contains("\"DisableHibernation\": true", hibPlanJson);
+
+        var hibSpecialize = SetupScriptGenerator.GenerateSpecializeScript(
+            evaluatedHib, WallpaperChoice.Wallpaper1, "project-zero-default.png", new StyleAndOobeSettings(), hasCustomIcons: false);
+        Assert.Contains("HibernateEnabledDefault", hibSpecialize);
+        Assert.Contains("HiberbootEnabled", hibSpecialize);
+        Assert.Contains("powercfg.exe /hibernate off", hibSpecialize);
+        Assert.Contains("hibernate-timeout-ac 0", hibSpecialize);
+        Assert.Contains("hibernate-timeout-dc 0", hibSpecialize);
+        Assert.Contains("HIBERNATEIDLE", hibSpecialize);
     }
 
     [Fact]
@@ -336,6 +383,8 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("SendMessageTimeout", finishMethod);
         Assert.Contains("ie4uinit.exe", finishMethod);
         Assert.Contains("LocaleChoicePath", finishMethod);
+        Assert.Contains("LaunchFinishFirstLogonDetached", finishMethod);
+        Assert.Contains("waitForExplorerTaskbar", finishMethod);
 
         Assert.Contains("Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true", src);
         Assert.Contains("locale-choice.txt", src);
@@ -348,6 +397,8 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("MpCmdRun.exe", src);
         Assert.Contains("SynchronizeTimeZone", src);
         Assert.Contains(@"Schedule\\TaskCache\\Tree\\Microsoft\\Windows\\Time Zone\\SynchronizeTimeZone", src);
+        Assert.Contains("ApplyDisableHibernationLive", src);
+        Assert.Contains("HibernateEnabledDefault", src);
         Assert.Contains("rgnupdt", src);
 
         Assert.Contains("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", src);

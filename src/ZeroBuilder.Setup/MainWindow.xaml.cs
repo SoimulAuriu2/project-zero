@@ -18,11 +18,13 @@ namespace ZeroBuilder.Setup
     {
         private readonly bool _previewMode;
         private readonly bool _walkthroughMode;
+        private readonly bool _isOnlineOobe;
         private readonly SetupPlan _plan;
         private readonly string? _capturePath;
         private readonly int? _previewWidth;
         private readonly int? _previewHeight;
         private int _currentStep;
+        private int FirstStep => _isOnlineOobe ? 3 : 0;
         private bool _setupFinished;
         private bool _updatesCompleted;
         private bool _updatesRunning;
@@ -133,7 +135,7 @@ namespace ZeroBuilder.Setup
             catch { }
         }
 
-        public MainWindow(bool previewMode, int initialStep, string? capturePath = null, int? previewWidth = null, int? previewHeight = null, bool walkthroughMode = false)
+        public MainWindow(bool previewMode, int initialStep, string? capturePath = null, int? previewWidth = null, int? previewHeight = null, bool walkthroughMode = false, bool forceOnlineOobe = false)
         {
             InitializeComponent();
             _previewMode = previewMode;
@@ -142,6 +144,7 @@ namespace ZeroBuilder.Setup
             _previewWidth = previewWidth;
             _previewHeight = previewHeight;
             _plan = SetupExecutor.LoadPlanOrDefault();
+            _isOnlineOobe = forceOnlineOobe || _plan.IsOnlineMicrosoftAccount;
 
             ConfigureWindowChrome();
             SizeChanged += (_, _) => UpdateResponsiveCardBounds();
@@ -151,7 +154,10 @@ namespace ZeroBuilder.Setup
             PopulateInitialState();
             UpdateResponsiveCardBounds();
 
-            int start = Math.Max(0, Math.Min(6, initialStep));
+            int requested = initialStep < 0 ? FirstStep : initialStep;
+            int start = string.IsNullOrWhiteSpace(_capturePath)
+                ? Math.Max(FirstStep, Math.Min(6, requested))
+                : Math.Max(0, Math.Min(6, requested));
             NavigateTo(start, direction: 1, animate: false);
             if (start == 3 && !string.IsNullOrWhiteSpace(_capturePath) && _previewMode)
             {
@@ -182,8 +188,8 @@ namespace ZeroBuilder.Setup
             ContentRendered -= OnContentRenderedWalkthrough;
             try
             {
-                // Exercise smooth step transitions 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> finish
-                for (int step = 0; step <= 5; step++)
+                // Exercise smooth step transitions from FirstStep -> 5 -> 6 -> finish
+                for (int step = FirstStep; step <= 5; step++)
                 {
                     await System.Threading.Tasks.Task.Delay(140);
                     BtnPrimary_Click(BtnPrimary, new RoutedEventArgs());
@@ -350,7 +356,7 @@ namespace ZeroBuilder.Setup
             StepDefaults.Visibility = nextStep == 5 ? Visibility.Visible : Visibility.Collapsed;
             StepApplying.Visibility = nextStep == 6 ? Visibility.Visible : Visibility.Collapsed;
 
-            BtnBack.Visibility = nextStep > 0 && nextStep < 6 ? Visibility.Visible : Visibility.Collapsed;
+            BtnBack.Visibility = nextStep > FirstStep && nextStep < 6 ? Visibility.Visible : Visibility.Collapsed;
             BtnPrimary.Visibility = nextStep < 6 || _setupFinished ? Visibility.Visible : Visibility.Collapsed;
             UpdatePrimaryButtonLabel(nextStep);
 
@@ -442,6 +448,12 @@ namespace ZeroBuilder.Setup
             Border[] dots = { Dot0, Dot1, Dot2, Dot3, Dot4, Dot5, Dot6 };
             for (int i = 0; i < dots.Length; i++)
             {
+                if (_isOnlineOobe && i < 3)
+                {
+                    dots[i].Visibility = Visibility.Collapsed;
+                    continue;
+                }
+                dots[i].Visibility = Visibility.Visible;
                 bool active = i == step;
                 dots[i].Width = active ? 18.0 : 6.0;
                 dots[i].Background = active ? DotActiveBrush : DotIdleBrush;
@@ -617,7 +629,7 @@ namespace ZeroBuilder.Setup
 
         private void BtnBack_Click(object sender, RoutedEventArgs e)
         {
-            if (_currentStep > 0 && _currentStep < 6)
+            if (_currentStep > FirstStep && _currentStep < 6)
             {
                 if (_currentStep == 3) CancelPendingUpdates();
                 NavigateTo(_currentStep - 1, direction: -1, animate: true);
@@ -670,6 +682,7 @@ namespace ZeroBuilder.Setup
                     else
                     {
                         SetupExecutor.RestartExplorer();
+                        SetupExecutor.LaunchFinishFirstLogonDetached();
                     }
                 }
                 Close();
@@ -703,7 +716,9 @@ namespace ZeroBuilder.Setup
                 ? (selectedApps.Count > 0
                     ? $"Your account, region, theme, and icons are saved. Restart once to enter your desktop and install {selectedApps.Count} starter app(s)."
                     : "Your account, region, theme, and icons are saved. Restart once to sign directly into your new desktop.")
-                : "Microsoft Defender, Windows Update, and Microsoft Store remain active alongside your preferences.";
+                : (_isOnlineOobe && selectedApps.Count > 0
+                    ? $"Your theme, icons, and preferences are applied. Click Start using Windows to open the desktop and install {selectedApps.Count} starter app(s) via Winget."
+                    : "Microsoft Defender, Windows Update, and Microsoft Store remain active alongside your preferences.");
             UpdateArtwork(6, animate: true);
             BtnPrimary.Content = _needsRebootAfterSetup ? "Restart & enter desktop" : "Start using Windows";
             BtnPrimary.MinWidth = 196;

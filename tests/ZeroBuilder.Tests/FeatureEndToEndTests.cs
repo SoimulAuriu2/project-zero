@@ -81,11 +81,11 @@ public sealed class FeatureEndToEndTests : IDisposable
     {
         var checker = new DependencyChecker();
 
-        // Empty local username -> Error
-        var emptyUser = new StyleAndOobeSettings(AccountMode: AccountSetupMode.PreconfiguredLocalAccount, LocalAccountUsername: "   ");
-        var res1 = checker.Validate([], WallpaperChoice.None, emptyUser);
+        // Invalid computer name -> Error
+        var badPc = new StyleAndOobeSettings(ComputerName: "Invalid_Name_With_Underscore_Long");
+        var res1 = checker.Validate([], WallpaperChoice.None, badPc);
         Assert.False(res1.CanProceed);
-        Assert.Contains(res1.Issues, i => i.ModificationId == "oobe-account" && i.Severity == DependencyIssueSeverity.Error);
+        Assert.Contains(res1.Issues, i => i.ModificationId == "computer-name" && i.Severity == DependencyIssueSeverity.Error);
 
         // Missing custom wallpaper -> Warning (does not block build)
         var missingWall = new StyleAndOobeSettings(WallpaperChoice: WallpaperChoice.Custom, CustomWallpaperPath: null);
@@ -123,9 +123,7 @@ public sealed class FeatureEndToEndTests : IDisposable
             HideTaskbarSearch: true,
             AccentColorHex: "#3B82F6",
             WallpaperChoice: WallpaperChoice.Wallpaper2,
-            AccountMode: AccountSetupMode.PreconfiguredLocalAccount,
-            LocalAccountUsername: "GamerZero",
-            LocalAccountPassword: "MustBeRedactedPassword!",
+            AccountMode: AccountSetupMode.OnlineMicrosoftAccount,
             ShowFileExtensions: true,
             OpenExplorerToThisPc: true,
             UseCompactExplorerView: true,
@@ -140,16 +138,38 @@ public sealed class FeatureEndToEndTests : IDisposable
         var reloaded = await exporter.LoadConfigJsonAsync(jsonPath, catalog);
 
         Assert.NotNull(reloaded.StyleAndOobe);
-        Assert.Equal(string.Empty, reloaded.StyleAndOobe!.LocalAccountPassword);
+        Assert.Equal(AccountSetupMode.OnlineMicrosoftAccount, reloaded.StyleAndOobe!.AccountMode);
         Assert.True(reloaded.StyleAndOobe.ShowHiddenFiles);
         Assert.True(reloaded.StyleAndOobe.EnableTaskbarEndTask);
         Assert.True(reloaded.StyleAndOobe.UseClassicContextMenu);
         Assert.True(reloaded.StyleAndOobe.UseCompactExplorerView);
         Assert.Equal(SystemIconPackChoice.ProjectZeroMinimal, reloaded.StyleAndOobe.IconPack);
         Assert.Equal("#8B5CF6", reloaded.StyleAndOobe.IconTintHex);
-        Assert.Equal("GamerZero", reloaded.StyleAndOobe.LocalAccountUsername);
         Assert.True(reloaded.Decisions.Single(d => d.ModificationId == "cat-b-gaming-disable-gamedvr").Approved);
         Assert.False(reloaded.Decisions.Single(d => d.ModificationId == "cat-c-defender-sechealth").Approved);
+    }
+
+    [Fact]
+    public async Task ConfigReload_NormalizesLegacyPreconfiguredLocalAccountToProjectZeroSetup()
+    {
+        var resolver = new PortablePathResolver();
+        var catalog = new JsonCatalogLoader().LoadModifications(resolver.CatalogDirectory);
+        using var logger = new StructuredLogger(Path.Combine(_tempDir, "logs-legacy"));
+        var exporter = new ReportAndConfigExporter(new PortablePathResolver(_tempDir), logger);
+
+        var iso = new IsoInspectionSummary(
+            Path.Combine(_tempDir, "Win11_26H2.iso"), "Win11_26H2.iso", 8_000_000_000, "ABC123",
+            ImageSourceKind.Wim, @"sources\install.wim", true, true, [], false, []);
+        var ed = new WindowsEditionInfo(6, "Windows 11 Pro", "Windows 11 Pro", "x64", "10.0.26300", 26300, 10251, 24_000_000_000, "Client", ["en-US"]);
+
+        var evaluated = new ModificationMatcher().Evaluate(catalog, null);
+        var cfg = exporter.CreateConfig(iso, ed, evaluated, OutputPathMode.PortableOutputFolder, _tempDir, "2026-12", new StyleAndOobeSettings());
+        var jsonPath = await exporter.ExportConfigJsonAsync(cfg, _tempDir, iso.IsoPath);
+        var legacyJson = (await File.ReadAllTextAsync(jsonPath)).Replace("\"ProjectZeroFirstBootSetup\"", "\"PreconfiguredLocalAccount\"");
+        await File.WriteAllTextAsync(jsonPath, legacyJson);
+
+        var reloaded = await exporter.LoadConfigJsonAsync(jsonPath, catalog);
+        Assert.Equal(AccountSetupMode.ProjectZeroFirstBootSetup, reloaded.StyleAndOobe!.AccountMode);
     }
 
     [Fact]

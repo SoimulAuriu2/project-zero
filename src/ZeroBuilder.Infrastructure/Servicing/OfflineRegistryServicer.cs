@@ -223,7 +223,9 @@ public sealed class OfflineRegistryServicer
                 if (ids.Contains("cat-b-perf-hibernation-off", StringComparer.OrdinalIgnoreCase))
                 {
                     await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Control\Power", "HibernateEnabled", 0, ct).ConfigureAwait(false);
-                    appliedDetails.Add("HibernateEnabled=0");
+                    await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Control\Power", "HibernateEnabledDefault", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Control\Session Manager\Power", "HiberbootEnabled", 0, ct).ConfigureAwait(false);
+                    appliedDetails.Add("HibernateEnabled=0,HibernateEnabledDefault=0,HiberbootEnabled=0");
                 }
 
                 if (ids.Contains("cat-b-perf-sysmain-off", StringComparer.OrdinalIgnoreCase))

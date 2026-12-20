@@ -3,6 +3,7 @@ bin/
 obj/
 .vs/
 ZeroBuilder/
+Assets/Setup/*.pdb
 *.user
 *.suo
 *.cache

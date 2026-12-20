@@ -61,10 +61,13 @@ public static class SetupScriptGenerator
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'DelayedDesktopSwitchTimeout' 0");
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE' 'DisablePrivacyExperience' 1");
         sb.AppendLine(@"Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Control\BitLocker' 'PreventDeviceEncryption' 1");
-        sb.AppendLine("# Defer console-flashing tzsync / rgnupdt scheduled tasks until first-boot setup finishes");
-        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\Microsoft\Windows\Time Zone\SynchronizeTimeZone' 'Enabled' 0");
-        sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /change /tn '\\Microsoft\\Windows\\Time Zone\\SynchronizeTimeZone' /disable 2>&1 | Out-Null");
-        sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /change /tn '\\Microsoft\\Windows\\International\\Synchronize Language Settings' /disable 2>&1 | Out-Null");
+        if (effectiveStyle.AccountMode != AccountSetupMode.OnlineMicrosoftAccount)
+        {
+            sb.AppendLine("# Defer console-flashing tzsync / rgnupdt scheduled tasks until first-boot setup finishes");
+            sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\Microsoft\Windows\Time Zone\SynchronizeTimeZone' 'Enabled' 0");
+            sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /change /tn '\\Microsoft\\Windows\\Time Zone\\SynchronizeTimeZone' /disable 2>&1 | Out-Null");
+            sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /change /tn '\\Microsoft\\Windows\\International\\Synchronize Language Settings' /disable 2>&1 | Out-Null");
+        }
 
         var approved = evaluated
             .Where(e => e.IsApproved && !e.IsLocked && !ProtectedComponentGuard.IsLocked(e.Definition))
@@ -134,7 +137,14 @@ public static class SetupScriptGenerator
             if (policyIds.Contains("cat-b-perf-hibernation-off"))
             {
                 sb.AppendLine(@"Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Control\Power' 'HibernateEnabled' 0");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Control\Power' 'HibernateEnabledDefault' 0");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled' 0");
                 sb.AppendLine("& C:\\Windows\\System32\\powercfg.exe /hibernate off 2>&1 | Out-Null");
+                sb.AppendLine("& C:\\Windows\\System32\\powercfg.exe /change hibernate-timeout-ac 0 2>&1 | Out-Null");
+                sb.AppendLine("& C:\\Windows\\System32\\powercfg.exe /change hibernate-timeout-dc 0 2>&1 | Out-Null");
+                sb.AppendLine("& C:\\Windows\\System32\\powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_SLEEP HIBERNATEIDLE 0 2>&1 | Out-Null");
+                sb.AppendLine("& C:\\Windows\\System32\\powercfg.exe /setdcvalueindex SCHEME_CURRENT SUB_SLEEP HIBERNATEIDLE 0 2>&1 | Out-Null");
+                sb.AppendLine("& C:\\Windows\\System32\\powercfg.exe /setactive SCHEME_CURRENT 2>&1 | Out-Null");
             }
             if (policyIds.Contains("cat-b-perf-sysmain-off"))
             {
@@ -553,6 +563,8 @@ public static class SetupScriptGenerator
         sb.AppendLine("    if (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SysMain') { Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SysMain' -Name 'Start' -Value 2 -Type DWord -ErrorAction SilentlyContinue }");
         sb.AppendLine("    if (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\edgeupdate') { Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\edgeupdate' -Name 'Start' -Value 3 -Type DWord -ErrorAction SilentlyContinue }");
         sb.AppendLine("    Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power' -Name 'HibernateEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power' -Name 'HibernateEnabledDefault' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power' -Name 'HiberbootEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    & C:\\Windows\\System32\\powercfg.exe /hibernate on 2>&1 | Out-Null");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize' -Name 'EnableTransparency' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("}");

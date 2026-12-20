@@ -905,34 +905,17 @@
                                     <Border Background="{StaticResource InputBrush}" CornerRadius="8" Padding="4" HorizontalAlignment="Left" Margin="0,0,0,12">
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Project Zero Setup (No login required)" IsChecked="{Binding IsProjectZeroFirstBoot}" />
-                                            <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Fixed local account" IsChecked="{Binding IsLocalAccount}" />
                                             <RadioButton Style="{StaticResource SegmentedPillStyle}" Content="Microsoft Online OOBE" IsChecked="{Binding IsOnlineAccount}" Margin="0" />
                                         </StackPanel>
                                     </Border>
 
                                     <TextBlock Visibility="{Binding IsProjectZeroFirstBoot, Converter={StaticResource BoolToVis}}"
-                                               Text="Boots straight past Microsoft login &amp; region loops into the Project Zero interactive setup wizard — set your name or enter Desktop immediately."
+                                               Text="Installs with the Project Zero WinPE installer, then boots past Microsoft login into the full Project Zero setup wizard (region, keyboard, local admin account, updates, and starter apps)."
                                                Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
 
-                                    <StackPanel Visibility="{Binding IsLocalAccount, Converter={StaticResource BoolToVis}}">
-                                        <Grid Margin="0,0,0,10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="16" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0">
-                                                <TextBlock Text="Local administrator username" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,6" />
-                                                <TextBox Text="{Binding LocalAccountUsername, UpdateSourceTrigger=PropertyChanged}" Tag="e.g. PlayerOne" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2">
-                                                <TextBlock Text="Password (optional, never saved to config JSON)" Style="{StaticResource CaptionTextStyle}" Margin="0,0,0,6" />
-                                                <TextBox Text="{Binding LocalAccountPassword, UpdateSourceTrigger=PropertyChanged}" Tag="Leave blank for no password" />
-                                            </StackPanel>
-                                        </Grid>
-                                        <TextBlock Text="Creates this local Administrator automatically, skips online sign-in, and runs Project Zero Setup on first logon."
-                                                   Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
-                                    </StackPanel>
+                                    <TextBlock Visibility="{Binding IsOnlineAccount, Converter={StaticResource BoolToVis}}"
+                                               Text="Installs with the Project Zero WinPE installer, then boots into Microsoft Online OOBE so you can connect to Wi-Fi and sign in with your Microsoft Account. After sign-in, Project Zero opens once to finish updates, starter apps, theme, and icons."
+                                               Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 

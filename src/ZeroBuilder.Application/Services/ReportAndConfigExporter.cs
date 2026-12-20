@@ -15,7 +15,7 @@ namespace ZeroBuilder.Application.Services;
 public sealed class ReportAndConfigExporter
 {
     public const string CurrentSchemaVersion = "1.0";
-    public const string BuilderVersion = "1.3.3";
+    public const string BuilderVersion = "1.4.2";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -108,9 +108,6 @@ public sealed class ReportAndConfigExporter
                 MatchedImageItems: e.MatchedImageItems))
             .ToList();
 
-        // Never persist local account passwords in exported JSON files.
-        var sanitizedStyle = styleAndOobe is null ? null : styleAndOobe with { LocalAccountPassword = string.Empty };
-
         return new BuildProfileConfig(
             SchemaVersion: CurrentSchemaVersion,
             BuilderVersion: BuilderVersion,
@@ -126,7 +123,7 @@ public sealed class ReportAndConfigExporter
             WorkDirectory: workDirectory,
             CatalogVersion: catalogVersion,
             Decisions: decisions,
-            StyleAndOobe: sanitizedStyle);
+            StyleAndOobe: styleAndOobe);
     }
 
     public async Task<string> ExportConfigJsonAsync(
@@ -153,6 +150,7 @@ public sealed class ReportAndConfigExporter
         IReadOnlyList<ModificationDefinition> catalog)
     {
         var json = await File.ReadAllTextAsync(configPath, Encoding.UTF8).ConfigureAwait(false);
+        json = json.Replace("\"PreconfiguredLocalAccount\"", "\"ProjectZeroFirstBootSetup\"");
         var raw = JsonSerializer.Deserialize<BuildProfileConfig>(json, JsonOptions)
             ?? throw new InvalidDataException($"Could not parse build config '{configPath}'.");
 

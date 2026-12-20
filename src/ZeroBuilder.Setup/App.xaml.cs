@@ -24,7 +24,8 @@ namespace ZeroBuilder.Setup
             bool probeWua = false;
             bool preview = false;
             bool walkthrough = false;
-            int initialStep = 0;
+            bool forceOnlineOobe = false;
+            int initialStep = -1;
             string? capturePath = null;
             int? previewWidth = null;
             int? previewHeight = null;
@@ -51,6 +52,10 @@ namespace ZeroBuilder.Setup
                 else if (raw.Equals("--walkthrough", StringComparison.OrdinalIgnoreCase))
                 {
                     walkthrough = true;
+                }
+                else if (raw.Equals("--online-oobe", StringComparison.OrdinalIgnoreCase))
+                {
+                    forceOnlineOobe = true;
                 }
                 else if (raw.StartsWith("--step=", StringComparison.OrdinalIgnoreCase))
                 {
@@ -138,7 +143,7 @@ namespace ZeroBuilder.Setup
 
             base.OnStartup(e);
 
-            var win = new MainWindow(preview, initialStep, capturePath, previewWidth, previewHeight, walkthrough);
+            var win = new MainWindow(preview, initialStep, capturePath, previewWidth, previewHeight, walkthrough, forceOnlineOobe);
             MainWindow = win;
             win.Show();
         }

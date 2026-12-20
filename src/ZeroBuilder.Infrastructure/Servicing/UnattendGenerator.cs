@@ -22,10 +22,9 @@ public static class UnattendGenerator
     {
         var effective = settings ?? new StyleAndOobeSettings();
         bool emitFirstBoot = includeFirstBootSetup ?? includeSpecializeSetupScript;
-        var wantsLocalOrFirstBoot = effective.AccountMode is AccountSetupMode.PreconfiguredLocalAccount
-            or AccountSetupMode.ProjectZeroFirstBootSetup;
+        var wantsFirstBootLocal = effective.AccountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
 
-        if (!wantsLocalOrFirstBoot && !includeSpecializeSetupScript && !emitFirstBoot && !effective.BypassHardwareRequirements)
+        if (!wantsFirstBootLocal && !includeSpecializeSetupScript && !emitFirstBoot && !effective.BypassHardwareRequirements)
         {
             throw new InvalidOperationException("autounattend.xml generation requested with no setup actions enabled.");
         }
@@ -65,14 +64,21 @@ public static class UnattendGenerator
 
             if (!string.IsNullOrWhiteSpace(computerName))
             {
-                specPass.Add(new XElement(UnattendNs + "component",
+                var shellComp = new XElement(UnattendNs + "component",
                     new XAttribute("name", "Microsoft-Windows-Shell-Setup"),
                     new XAttribute("processorArchitecture", "amd64"),
                     new XAttribute("publicKeyToken", "31bf3856ad364e35"),
                     new XAttribute("language", "neutral"),
                     new XAttribute("versionScope", "nonSxS"),
-                    new XElement(UnattendNs + "ComputerName", computerName),
-                    new XElement(UnattendNs + "TimeZone", "UTC")));
+                    new XElement(UnattendNs + "ComputerName", computerName));
+
+                // Preserve user's chosen timezone in Microsoft Online OOBE; set UTC baseline for offline first-boot setup (which sets real timezone in UI)
+                if (wantsFirstBootLocal)
+                {
+                    shellComp.Add(new XElement(UnattendNs + "TimeZone", "UTC"));
+                }
+
+                specPass.Add(shellComp);
             }
 
             if (emitFirstBoot)
@@ -97,12 +103,16 @@ public static class UnattendGenerator
                         new XAttribute(WcmNs + "action", "add"),
                         new XElement(UnattendNs + "Order", "4"),
                         new XElement(UnattendNs + "Path", @"reg add HKLM\SYSTEM\CurrentControlSet\Control\BitLocker /v PreventDeviceEncryption /t REG_DWORD /d 1 /f"),
-                        new XElement(UnattendNs + "Description", "Prevent silent automatic BitLocker encryption on install")),
-                    new XElement(UnattendNs + "RunSynchronousCommand",
+                        new XElement(UnattendNs + "Description", "Prevent silent automatic BitLocker encryption on install")));
+
+                if (includeSpecializeSetupScript)
+                {
+                    runSync.Add(new XElement(UnattendNs + "RunSynchronousCommand",
                         new XAttribute(WcmNs + "action", "add"),
                         new XElement(UnattendNs + "Order", "5"),
                         new XElement(UnattendNs + "Path", @"C:\Windows\System32\conhost.exe --headless C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NonInteractive -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Setup\Scripts\ProjectZero-Specialize.ps1"),
                         new XElement(UnattendNs + "Description", "Apply PROJECT ZERO policies, defaults & icons")));
+                }
 
                 specPass.Add(new XElement(UnattendNs + "component",
                     new XAttribute("name", "Microsoft-Windows-Deployment"),
@@ -116,12 +126,12 @@ public static class UnattendGenerator
             unattendRoot.Add(specPass);
         }
 
-        // 3. oobeSystem pass: International-Core + Local/FirstBoot account + Win11 24H2/26H2 OOBE bypass + Project Zero Setup launch
-        if (wantsLocalOrFirstBoot || emitFirstBoot)
+        // 3. oobeSystem pass: offline temporary account + bypass OR Microsoft Online OOBE + FirstLogonCommands
+        if (wantsFirstBootLocal || emitFirstBoot)
         {
             var oobePass = new XElement(UnattendNs + "settings", new XAttribute("pass", "oobeSystem"));
 
-            if (wantsLocalOrFirstBoot)
+            if (wantsFirstBootLocal)
             {
                 oobePass.Add(new XElement(UnattendNs + "component",
                     new XAttribute("name", "Microsoft-Windows-International-Core"),
@@ -143,26 +153,13 @@ public static class UnattendGenerator
                 new XAttribute("language", "neutral"),
                 new XAttribute("versionScope", "nonSxS"));
 
-            if (wantsLocalOrFirstBoot)
+            if (wantsFirstBootLocal)
             {
-                var isFirstBootSetup = effective.AccountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
-                var username = effective.AccountMode == AccountSetupMode.PreconfiguredLocalAccount
-                    ? effective.LocalAccountUsername?.Trim() ?? string.Empty
-                    : "ProjectZeroSetup";
-
-                if (string.IsNullOrWhiteSpace(username))
-                {
-                    throw new ArgumentException("Local account username cannot be empty.", nameof(settings));
-                }
-
-                var displayName = isFirstBootSetup ? "Project Zero Setup" : username;
-
-                var password = effective.AccountMode == AccountSetupMode.PreconfiguredLocalAccount
-                    ? effective.LocalAccountPassword ?? string.Empty
-                    : string.Empty;
+                const string username = "ProjectZeroSetup";
+                const string displayName = "Project Zero Setup";
 
                 var passwordElement = new XElement(UnattendNs + "Password",
-                    new XElement(UnattendNs + "Value", password),
+                    new XElement(UnattendNs + "Value", string.Empty),
                     new XElement(UnattendNs + "PlainText", "true"));
 
                 var localAccountElement = new XElement(UnattendNs + "LocalAccount",
@@ -190,7 +187,7 @@ public static class UnattendGenerator
                     new XElement(UnattendNs + "LogonCount", "1"),
                     new XElement(UnattendNs + "Username", username),
                     new XElement(UnattendNs + "Password",
-                        new XElement(UnattendNs + "Value", password),
+                        new XElement(UnattendNs + "Value", string.Empty),
                         new XElement(UnattendNs + "PlainText", "true"))));
             }
 

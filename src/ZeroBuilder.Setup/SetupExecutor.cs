@@ -542,24 +542,55 @@ namespace ZeroBuilder.Setup
                     catch { }
                 }
 
-                Log("ProjectZeroSetup live execution started.");
+                Log($"ProjectZeroSetup live execution started (OnlineOobe={plan.IsOnlineMicrosoftAccount}).");
                 EnsureExplorerShellRestored();
 
-                reportProgress(10, "Applying region, time zone, and keyboard layout...");
-                ApplyRegionKeyboardTimeZone(region, keyboard, Log);
+                bool needsReboot;
+                if (plan.IsOnlineMicrosoftAccount)
+                {
+                    reportProgress(24, "Checking any remaining optional apps...");
+                    ApplyRemainingAppxAndFeatures(plan, Log);
 
-                reportProgress(28, "Checking any remaining optional apps...");
-                ApplyRemainingAppxAndFeatures(plan, Log);
+                    reportProgress(60, "Applying theme, wallpaper, and everyday defaults...");
+                    ApplyUserPreferences(plan, enableClipboard, enableStorageSense, useClassicMenu, Log);
+                    ApplyWallpaperIconsAndDefaults(plan, enableClipboard, enableStorageSense, useClassicMenu, Log);
+                    ApplyLiveCurrentUserThemeWallpaperAndIcons(plan, useClassicMenu, Log, waitForExplorerTaskbar: false);
 
-                reportProgress(60, "Applying theme, wallpaper, and everyday defaults...");
-                ApplyUserPreferences(plan, enableClipboard, enableStorageSense, useClassicMenu, Log);
-                ApplyWallpaperIconsAndDefaults(plan, enableClipboard, enableStorageSense, useClassicMenu, Log);
+                    string classicFlagPath = @"C:\Windows\Setup\ProjectZero\.classic-menu";
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(classicFlagPath)!);
+                        if (useClassicMenu) File.WriteAllText(classicFlagPath, "1", Encoding.ASCII);
+                        else if (File.Exists(classicFlagPath)) File.Delete(classicFlagPath);
+                    }
+                    catch { }
 
-                reportProgress(86, "Creating your local account and setting PC name...");
-                StageWingetQueue(selectedWingetApps, Log);
-                bool needsReboot = ApplyAccountAndPcName(plan, accountName, pcName, password, useClassicMenu, Log);
+                    reportProgress(88, "Preparing your desktop...");
+                    StageWingetQueue(selectedWingetApps, Log);
+                    needsReboot = false;
+                }
+                else
+                {
+                    reportProgress(10, "Applying region, time zone, and keyboard layout...");
+                    ApplyRegionKeyboardTimeZone(region, keyboard, Log);
+
+                    reportProgress(28, "Checking any remaining optional apps...");
+                    ApplyRemainingAppxAndFeatures(plan, Log);
+
+                    reportProgress(60, "Applying theme, wallpaper, and everyday defaults...");
+                    ApplyUserPreferences(plan, enableClipboard, enableStorageSense, useClassicMenu, Log);
+                    ApplyWallpaperIconsAndDefaults(plan, enableClipboard, enableStorageSense, useClassicMenu, Log);
+
+                    reportProgress(86, "Creating your local account and setting PC name...");
+                    StageWingetQueue(selectedWingetApps, Log);
+                    needsReboot = ApplyAccountAndPcName(plan, accountName, pcName, password, useClassicMenu, Log);
+                }
 
                 EnsureExplorerShellRestored();
+                if (plan.DisableHibernation)
+                {
+                    ApplyDisableHibernationLive(Log);
+                }
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(CompletedMarkerPath)!);
@@ -597,6 +628,26 @@ namespace ZeroBuilder.Setup
                 ps.AppendLine("Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true -ErrorAction SilentlyContinue");
             }
             return ps.ToString();
+        }
+
+        private static void ApplyDisableHibernationLive(Action<string> log)
+        {
+            try
+            {
+                Registry.SetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled", 0, RegistryValueKind.DWord);
+                Registry.SetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabledDefault", 0, RegistryValueKind.DWord);
+                Registry.SetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 0, RegistryValueKind.DWord);
+                RunProcess("powercfg.exe", "/hibernate off", log, 10000);
+                RunProcess("powercfg.exe", "/change hibernate-timeout-ac 0", log, 6000);
+                RunProcess("powercfg.exe", "/change hibernate-timeout-dc 0", log, 6000);
+                RunProcess("powercfg.exe", "/setacvalueindex SCHEME_CURRENT SUB_SLEEP HIBERNATEIDLE 0", log, 6000);
+                RunProcess("powercfg.exe", "/setdcvalueindex SCHEME_CURRENT SUB_SLEEP HIBERNATEIDLE 0", log, 6000);
+                RunProcess("powercfg.exe", "/setactive SCHEME_CURRENT", log, 6000);
+            }
+            catch (Exception ex)
+            {
+                log("Hibernation disable warn: " + ex.Message);
+            }
         }
 
         private static void ApplyRegionKeyboardTimeZone(RegionOption region, KeyboardOption keyboard, Action<string> log)
@@ -1111,53 +1162,11 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 var plan = LoadPlanOrDefault();
                 EnsureExplorerShellRestored();
 
-                if (plan.ApplyCustomStyle)
-                {
-                    int lightVal = plan.IsLightTheme ? 1 : 0;
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", lightVal, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", lightVal, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338387Enabled", 0, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel", "{2cc5ca98-6485-489a-920e-b3e88a6ccce3}", 1, RegistryValueKind.DWord);
-
-                    ApplyAccentColorToHiveRoot("HKEY_CURRENT_USER", plan.AccentColorHex);
-
-                    if (!string.IsNullOrWhiteSpace(plan.WallpaperPath) && File.Exists(plan.WallpaperPath))
-                    {
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallpaperStyle", "10", RegistryValueKind.String);
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "TileWallpaper", "0", RegistryValueKind.String);
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", plan.WallpaperPath, RegistryValueKind.String);
-                        SystemParametersInfo(20, 0, plan.WallpaperPath, 3);
-                    }
-
-                    if (plan.ApplyCarbonIcons)
-                    {
-                        const string ir = @"C:\Windows\Web\ProjectZero\Icons";
-                        ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", ir);
-                        ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Classes\CLSID", ir);
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\ms-settings\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
-                        ApplyCarbonFolderIniForCurrentUser(ir);
-
-                        // Wait briefly so Explorer finishes seeding User Pinned\TaskBar shortcuts on first logon
-                        string tbDir = Path.Combine(
-                            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                            @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
-                        string tbEdge = Path.Combine(tbDir, "Microsoft Edge.lnk");
-                        string tbExp = Path.Combine(tbDir, "File Explorer.lnk");
-                        for (int w = 0; w < 10 && (!File.Exists(tbEdge) || !File.Exists(tbExp)); w++)
-                        {
-                            Thread.Sleep(300);
-                        }
-
-                        ApplyShortcutIcons(ir);
-                    }
-                }
-
                 string classicFlag = @"C:\Windows\Setup\ProjectZero\.classic-menu";
-                if (plan.UseClassicContextMenu || File.Exists(classicFlag))
-                {
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32", "", "", RegistryValueKind.String);
-                    try { if (File.Exists(classicFlag)) File.Delete(classicFlag); } catch { }
-                }
+                bool useClassic = plan.UseClassicContextMenu || File.Exists(classicFlag);
+                try { if (File.Exists(classicFlag)) File.Delete(classicFlag); } catch { }
+
+                ApplyLiveCurrentUserThemeWallpaperAndIcons(plan, useClassic, Log, waitForExplorerTaskbar: true);
 
                 try
                 {
@@ -1190,42 +1199,125 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 }
                 catch { }
 
+                Log("Silent first-logon shell & icon refresh completed.");
+                LaunchQueuedWingetAppsIfAny(Log);
+            }
+            catch (Exception ex)
+            {
+                Log("FinishFirstLogon warn: " + ex.Message);
+            }
+        }
+
+        private static void ApplyLiveCurrentUserThemeWallpaperAndIcons(SetupPlan plan, bool useClassicMenu, Action<string> log, bool waitForExplorerTaskbar)
+        {
+            try
+            {
+                if (plan.ApplyCustomStyle)
+                {
+                    int lightVal = plan.IsLightTheme ? 1 : 0;
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", lightVal, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", lightVal, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338387Enabled", 0, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel", "{2cc5ca98-6485-489a-920e-b3e88a6ccce3}", 1, RegistryValueKind.DWord);
+
+                    ApplyAccentColorToHiveRoot("HKEY_CURRENT_USER", plan.AccentColorHex);
+
+                    if (!string.IsNullOrWhiteSpace(plan.WallpaperPath) && File.Exists(plan.WallpaperPath))
+                    {
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallpaperStyle", "10", RegistryValueKind.String);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "TileWallpaper", "0", RegistryValueKind.String);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", plan.WallpaperPath, RegistryValueKind.String);
+                        SystemParametersInfo(20, 0, plan.WallpaperPath, 3);
+                    }
+
+                    if (plan.ApplyCarbonIcons)
+                    {
+                        const string ir = @"C:\Windows\Web\ProjectZero\Icons";
+                        ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", ir);
+                        ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Classes\CLSID", ir);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\ms-settings\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
+                        ApplyCarbonFolderIniForCurrentUser(ir);
+
+                        if (waitForExplorerTaskbar)
+                        {
+                            // Wait briefly so Explorer finishes seeding User Pinned\TaskBar shortcuts on first logon
+                            string tbDir = Path.Combine(
+                                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                                @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+                            string tbEdge = Path.Combine(tbDir, "Microsoft Edge.lnk");
+                            string tbExp = Path.Combine(tbDir, "File Explorer.lnk");
+                            for (int w = 0; w < 10 && (!File.Exists(tbEdge) || !File.Exists(tbExp)); w++)
+                            {
+                                Thread.Sleep(300);
+                            }
+                        }
+
+                        ApplyShortcutIcons(ir);
+                    }
+                }
+
+                if (useClassicMenu)
+                {
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32", "", "", RegistryValueKind.String);
+                }
+
                 SendMessageTimeout((IntPtr)0xFFFF, 0x001A, UIntPtr.Zero, "ImmersiveColorSet", 2, 3000, out _);
                 SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
                 string ie4 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\ie4uinit.exe");
                 if (File.Exists(ie4))
                 {
-                    RunProcess(ie4, "-show", Log, 10000);
-                }
-
-                Log("Silent first-logon shell & icon refresh completed.");
-
-                var queuedApps = LoadQueuedWingetApps();
-                if (queuedApps.Count > 0)
-                {
-                    try
-                    {
-                        string selfExe = Assembly.GetExecutingAssembly().Location;
-                        if (File.Exists(selfExe))
-                        {
-                            Process.Start(new ProcessStartInfo
-                            {
-                                FileName = selfExe,
-                                Arguments = "--install-apps",
-                                UseShellExecute = false
-                            });
-                            Log($"Launched user-session Winget installer for {queuedApps.Count} starter app(s).");
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Log("Winget runner launch warn: " + ex.Message);
-                    }
+                    RunProcess(ie4, "-show", log, 10000);
                 }
             }
             catch (Exception ex)
             {
-                Log("FinishFirstLogon warn: " + ex.Message);
+                log("Live theme/icon apply warn: " + ex.Message);
+            }
+        }
+
+        public static void LaunchFinishFirstLogonDetached(Action<string>? log = null)
+        {
+            try
+            {
+                string selfExe = Assembly.GetExecutingAssembly().Location;
+                if (File.Exists(selfExe))
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = selfExe,
+                        Arguments = "--finish-first-logon",
+                        UseShellExecute = false
+                    });
+                    log?.Invoke("Launched detached --finish-first-logon handoff after Explorer start.");
+                }
+            }
+            catch (Exception ex)
+            {
+                log?.Invoke("FinishFirstLogon launch warn: " + ex.Message);
+            }
+        }
+
+        public static void LaunchQueuedWingetAppsIfAny(Action<string>? log = null)
+        {
+            var queuedApps = LoadQueuedWingetApps();
+            if (queuedApps.Count == 0) return;
+            try
+            {
+                string selfExe = Assembly.GetExecutingAssembly().Location;
+                if (File.Exists(selfExe))
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = selfExe,
+                        Arguments = "--install-apps",
+                        UseShellExecute = false
+                    });
+                    log?.Invoke($"Launched user-session Winget installer for {queuedApps.Count} starter app(s).");
+                }
+            }
+            catch (Exception ex)
+            {
+                log?.Invoke("Winget runner launch warn: " + ex.Message);
             }
         }
 

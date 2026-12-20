@@ -38,7 +38,6 @@ public enum TaskbarAlignmentChoice
 public enum AccountSetupMode
 {
     ProjectZeroFirstBootSetup,
-    PreconfiguredLocalAccount,
     OnlineMicrosoftAccount
 }
 
@@ -68,8 +67,6 @@ public sealed record StyleAndOobeSettings(
     WallpaperChoice WallpaperChoice = WallpaperChoice.Wallpaper1,
     string? CustomWallpaperPath = null,
     AccountSetupMode AccountMode = AccountSetupMode.ProjectZeroFirstBootSetup,
-    string LocalAccountUsername = "",
-    string LocalAccountPassword = "",
     bool ShowFileExtensions = true,
     bool OpenExplorerToThisPc = true,
     bool UseCompactExplorerView = false,

@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.4.2] - 2026-12-20
+
+### Added
+- Microsoft Online OOBE support alongside Project Zero Setup: keeps Windows Online OOBE network, timezone, keyboard, and Microsoft Account sign-in intact while launching Stage 2 directly on updates, Winget starter apps, theme, and icons after sign-in.
+- Removed the redundant Fixed local account option from Zero Builder UI while keeping backward compatibility when loading older JSON profiles.
+- Added a 22-second 25 fps product demo animation and updated README legal notices.
+
+### Fixed
+- Hibernation off (`cat-b-perf-hibernation-off`) now sets `HibernateEnabled`, `HibernateEnabledDefault`, and `HiberbootEnabled` to `0`, clears AC/DC `HIBERNATEIDLE` and `hibernate-timeout` power plan timers, and runs `powercfg.exe /hibernate off` during both `specialize` and live first-boot setup so Windows does not enter standby hibernation after 3 hours.
+- Full Offline WIM mode no longer references `ProjectZero-Specialize.ps1` inside `autounattend.xml`.
+- Synchronized version reporting (`BuilderVersion`) to `1.4.2`, added `Assets/Setup/*.pdb` to `.gitignore`, and removed leftover temporary image/symbol files from git tracking.
+
+## [1.4.1] - 2026-12-20
+
+### Fixed
+- Prevented duplicate Winget starter app installs across reboots or repeated queues and guarded with pre-install `winget list` checks and immediate queue removal.
+- Removed boot-time PowerShell WMI task scans in favor of direct `schtasks.exe` calls to avoid idle CPU spikes on low-power CPUs.
+- Improved virtual ISO mount/dismount retry handling after ISO generation.
+
+## [1.4.0] - 2026-12-20
+
+### Added
+- Offline `.inf` hardware driver folder injection for both Windows Setup boot media (`boot.wim`) and offline DISM servicing (`install.wim`), plus one-click host driver export.
+- Optional 12-app Winget starter app picker (0 selected by default) with a detached, minimizable, cancellable desktop progress window.
+- Defender low-CPU scan ceiling (`cat-b-perf-defender-low-cpu`, `AvgCPULoadFactor=25`) enabled in Gaming and Max clean presets.
+- Structured GitHub Issue templates (`.github/ISSUE_TEMPLATE/`).
+
+## [1.0.0] - [1.3.4] - 2026-12-13 to 2026-12-20
+
+### Added and Fixed
+- Native C++20 WinPE GPT/MBR boot installer (`ProjectZeroWinPE.exe`) and `.NET Framework 4.7.2` Stage 2 setup (`ProjectZeroSetup.exe`) with first-boot Defender, driver, and patch update step.
+- 46-icon Titanium-Slate system icon pack with live spectrum/saturation tinting, Registry/CLSID/`desktop.ini` application, and one-click `Restore-Defaults` recovery.
+- Bundled 4K wallpapers (`Obsidian Bloom`, `Graphite Wave`), optional GitHub wallpaper gallery, CompactOS and Reserved Storage toggles, and single-edition ISO trimming.
+
 ## [0.3.0] - 2026-12-13 (Milestone 3 — Zero-ADK Bootable ISO, Fast Light Mode & Fluid Blue System Icons)
 
 ### Added
