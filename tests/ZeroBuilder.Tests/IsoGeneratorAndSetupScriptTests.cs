@@ -329,6 +329,34 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("hibernate-timeout-ac 0", hibSpecialize);
         Assert.Contains("hibernate-timeout-dc 0", hibSpecialize);
         Assert.Contains("HIBERNATEIDLE", hibSpecialize);
+
+        // Verify all-edition Home + Pro privacy keys in SetupScriptGenerator, setup-plan.json, and Restore-Defaults.ps1
+        var homePrivacyMods = mods
+            .Where(m => m.Id is "cat-b-privacy-advertising-id" or "cat-b-privacy-consumer-features" or "cat-b-privacy-start-websearch"
+                or "cat-b-gaming-disable-gamedvr" or "cat-b-perm-location" or "cat-b-privacy-bg-apps")
+            .Select(m => new EvaluatedModification(m, detectedInImage: true, [], isApproved: true, isLocked: false, "Approved"))
+            .ToList();
+
+        var homePlanJson = FirstBootSetupGenerator.GenerateSetupPlanJson(
+            homePrivacyMods, WallpaperChoice.Wallpaper1, "project-zero-default.png", new StyleAndOobeSettings(), hasCustomIcons: true, preferredEditionIndex: 1);
+        Assert.Contains("\"PrivacyPolicyIds\":", homePlanJson);
+        Assert.Contains("cat-b-privacy-advertising-id", homePlanJson);
+        Assert.Contains("cat-b-perm-location", homePlanJson);
+
+        var homeSpecialize = SetupScriptGenerator.GenerateSpecializeScript(
+            homePrivacyMods, WallpaperChoice.Wallpaper1, "project-zero-default.png", new StyleAndOobeSettings(), hasCustomIcons: false);
+        Assert.Contains("AdvertisingInfo", homeSpecialize);
+        Assert.Contains("SilentInstalledAppsEnabled", homeSpecialize);
+        Assert.Contains("BingSearchEnabled", homeSpecialize);
+        Assert.Contains("IsDynamicSearchBoxEnabled", homeSpecialize);
+        Assert.Contains("AppCaptureEnabled", homeSpecialize);
+        Assert.Contains(@"ConsentStore\location", homeSpecialize);
+        Assert.Contains("GlobalUserDisabled", homeSpecialize);
+
+        var restorePs = SetupScriptGenerator.GenerateRestoreDefaultsScript();
+        Assert.Contains(@"ConsentStore\", restorePs);
+        Assert.Contains("AdvertisingInfo", restorePs);
+        Assert.Contains("'Allow'", restorePs);
     }
 
     [Fact]
@@ -399,6 +427,7 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains(@"Schedule\\TaskCache\\Tree\\Microsoft\\Windows\\Time Zone\\SynchronizeTimeZone", src);
         Assert.Contains("ApplyDisableHibernationLive", src);
         Assert.Contains("HibernateEnabledDefault", src);
+        Assert.Contains("ApplyUserPrivacySettingsToCurrentUser", src);
         Assert.Contains("rgnupdt", src);
 
         Assert.Contains("{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}", src);

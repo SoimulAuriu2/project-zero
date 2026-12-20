@@ -45,6 +45,12 @@ public static class FirstBootSetupGenerator
             .Where(p => !string.IsNullOrWhiteSpace(p))
             .ToList();
 
+        var privacyPolicyIds = approved
+            .Where(e => e.Definition.TargetType == ModificationTargetType.OfflineRegistry)
+            .Select(e => e.Definition.Id)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToList();
+
         var defaultPcName = string.IsNullOrWhiteSpace(effectiveStyle.ComputerName)
             ? "ProjectZero"
             : effectiveStyle.ComputerName.Trim();
@@ -88,6 +94,7 @@ public static class FirstBootSetupGenerator
             UseClassicContextMenu = effectiveStyle.UseClassicContextMenu,
             RemoveOneDrive = removeOneDrive,
             DisableHibernation = disableHibernation,
+            PrivacyPolicyIds = privacyPolicyIds,
             PreselectedWingetApps = WingetAppCatalog.SanitizeIds(effectiveStyle.PreselectedWingetApps).ToList(),
             AppxPatterns = appxPatterns,
             CapabilityPatterns = capPatterns,
@@ -128,6 +135,12 @@ public static class FirstBootSetupGenerator
             .Where(e => e.Definition.TargetType == ModificationTargetType.OptionalFeature)
             .Select(e => e.Definition.MatchPattern)
             .Where(p => !string.IsNullOrWhiteSpace(p))
+            .ToList();
+
+        var privacyPolicyIds = approved
+            .Where(e => e.Definition.TargetType == ModificationTargetType.OfflineRegistry)
+            .Select(e => e.Definition.Id)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToList();
 
         var initialPcName = string.IsNullOrWhiteSpace(effectiveStyle.ComputerName)

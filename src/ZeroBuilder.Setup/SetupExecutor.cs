@@ -776,10 +776,91 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 {
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32", "", "", RegistryValueKind.String);
                 }
+
+                ApplyUserPrivacySettingsToCurrentUser(plan, log);
             }
             catch (Exception ex)
             {
                 log("Prefs warn: " + ex.Message);
+            }
+        }
+
+        private static void ApplyUserPrivacySettingsToCurrentUser(SetupPlan plan, Action<string> log)
+        {
+            if (plan.PrivacyPolicyIds == null || plan.PrivacyPolicyIds.Count == 0) return;
+            try
+            {
+                var ids = new HashSet<string>(plan.PrivacyPolicyIds, StringComparer.OrdinalIgnoreCase);
+
+                if (ids.Contains("cat-b-privacy-diag-required"))
+                {
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Diagnostics\DiagTrack", "ShowedToastAtLevel", 1, RegistryValueKind.DWord);
+                }
+                if (ids.Contains("cat-b-privacy-advertising-id"))
+                {
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, RegistryValueKind.DWord);
+                }
+                if (ids.Contains("cat-b-privacy-consumer-features"))
+                {
+                    const string cdm = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+                    foreach (var v in new[] { "SilentInstalledAppsEnabled", "ContentDeliveryAllowed", "OemPreInstalledAppsEnabled", "PreInstalledAppsEnabled", "PreInstalledAppsEverEnabled", "SoftLandingEnabled", "SystemPaneSuggestionsEnabled", "SubscribedContentEnabled", "SubscribedContent-338387Enabled", "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled" })
+                    {
+                        Registry.SetValue(cdm, v, 0, RegistryValueKind.DWord);
+                    }
+                }
+                if (ids.Contains("cat-b-privacy-lockscreen-tips"))
+                {
+                    const string cdm = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+                    Registry.SetValue(cdm, "RotatingLockScreenEnabled", 0, RegistryValueKind.DWord);
+                    Registry.SetValue(cdm, "RotatingLockScreenOverlayEnabled", 0, RegistryValueKind.DWord);
+                    Registry.SetValue(cdm, "SubscribedContent-338387Enabled", 0, RegistryValueKind.DWord);
+                }
+                if (ids.Contains("cat-b-privacy-start-websearch"))
+                {
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", 0, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", 0, RegistryValueKind.DWord);
+                }
+                if (ids.Contains("cat-b-gaming-disable-gamedvr"))
+                {
+                    Registry.SetValue(@"HKEY_CURRENT_USER\System\GameConfigStore", "GameDVR_Enabled", 0, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, RegistryValueKind.DWord);
+                }
+                if (ids.Contains("cat-b-privacy-widgets-policy"))
+                {
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", 0, RegistryValueKind.DWord);
+                }
+                if (ids.Contains("cat-b-privacy-copilot-policy"))
+                {
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowCopilotButton", 0, RegistryValueKind.DWord);
+                }
+                if (ids.Contains("cat-b-privacy-bg-apps"))
+                {
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 1, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "BackgroundAppGlobalToggle", 0, RegistryValueKind.DWord);
+                }
+                if (ids.Contains("cat-b-perm-location"))
+                {
+                    Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Deny", RegistryValueKind.String);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Deny", RegistryValueKind.String);
+                }
+                if (ids.Contains("cat-b-perm-camera"))
+                {
+                    Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam", "Value", "Deny", RegistryValueKind.String);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam", "Value", "Deny", RegistryValueKind.String);
+                }
+                if (ids.Contains("cat-b-perm-microphone"))
+                {
+                    Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone", "Value", "Deny", RegistryValueKind.String);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone", "Value", "Deny", RegistryValueKind.String);
+                }
+            }
+            catch (Exception ex)
+            {
+                log("Live privacy apply warn: " + ex.Message);
             }
         }
 
@@ -1167,6 +1248,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 try { if (File.Exists(classicFlag)) File.Delete(classicFlag); } catch { }
 
                 ApplyLiveCurrentUserThemeWallpaperAndIcons(plan, useClassic, Log, waitForExplorerTaskbar: true);
+                ApplyUserPrivacySettingsToCurrentUser(plan, Log);
 
                 try
                 {

@@ -83,7 +83,11 @@ public static class SetupScriptGenerator
         {
             sb.AppendLine("# 1. Approved Privacy & Gaming Policies");
             if (policyIds.Contains("cat-b-privacy-diag-required"))
+            {
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection' 'AllowTelemetry' 1");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection' 'AllowTelemetry' 1");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection' 'MaxTelemetryAllowed' 1");
+            }
             if (policyIds.Contains("cat-b-privacy-advertising-id"))
             {
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo' 'DisabledByGroupPolicy' 1");
@@ -95,11 +99,20 @@ public static class SetupScriptGenerator
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableSoftLanding' 1");
             }
             if (policyIds.Contains("cat-b-perm-location"))
+            {
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors' 'DisableLocation' 1");
+                sb.AppendLine(@"Set-RegString 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location' 'Value' 'Deny'");
+            }
             if (policyIds.Contains("cat-b-perm-camera"))
+            {
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' 'LetAppsAccessCamera' 2");
+                sb.AppendLine(@"Set-RegString 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam' 'Value' 'Deny'");
+            }
             if (policyIds.Contains("cat-b-perm-microphone"))
+            {
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' 'LetAppsAccessMicrophone' 2");
+                sb.AppendLine(@"Set-RegString 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone' 'Value' 'Deny'");
+            }
             if (policyIds.Contains("cat-b-privacy-bg-apps"))
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' 'LetAppsRunInBackground' 2");
             if (policyIds.Contains("cat-b-privacy-activity-history"))
@@ -279,11 +292,60 @@ public static class SetupScriptGenerator
         if (policyIds.Contains("cat-b-gaming-disable-gamedvr"))
         {
             sb.AppendLine("        Set-RegDword \"$defKey\\System\\GameConfigStore\" 'GameDVR_Enabled' 0");
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR\" 'AppCaptureEnabled' 0");
         }
 
         if (policyIds.Contains("cat-b-perf-transparency-off"))
         {
             sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\" 'EnableTransparency' 0");
+        }
+
+        if (policyIds.Contains("cat-b-privacy-diag-required"))
+        {
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy\" 'TailoredExperiencesWithDiagnosticDataEnabled' 0");
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Diagnostics\\DiagTrack\" 'ShowedToastAtLevel' 1");
+        }
+
+        if (policyIds.Contains("cat-b-privacy-advertising-id"))
+        {
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo\" 'Enabled' 0");
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy\" 'TailoredExperiencesWithDiagnosticDataEnabled' 0");
+        }
+
+        if (policyIds.Contains("cat-b-privacy-consumer-features"))
+        {
+            sb.AppendLine("        $cdm = \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager\"");
+            sb.AppendLine("        foreach ($v in @('SilentInstalledAppsEnabled','ContentDeliveryAllowed','OemPreInstalledAppsEnabled','PreInstalledAppsEnabled','PreInstalledAppsEverEnabled','SoftLandingEnabled','SystemPaneSuggestionsEnabled','SubscribedContentEnabled','SubscribedContent-338387Enabled','SubscribedContent-338388Enabled','SubscribedContent-338389Enabled','SubscribedContent-338393Enabled','SubscribedContent-353694Enabled','SubscribedContent-353696Enabled')) { Set-RegDword $cdm $v 0 }");
+        }
+
+        if (policyIds.Contains("cat-b-privacy-lockscreen-tips"))
+        {
+            sb.AppendLine("        $cdm = \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager\"");
+            sb.AppendLine("        foreach ($v in @('RotatingLockScreenEnabled','RotatingLockScreenOverlayEnabled','SubscribedContent-338387Enabled')) { Set-RegDword $cdm $v 0 }");
+        }
+
+        if (policyIds.Contains("cat-b-privacy-start-websearch"))
+        {
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Policies\\Microsoft\\Windows\\Explorer\" 'DisableSearchBoxSuggestions' 1");
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Search\" 'BingSearchEnabled' 0");
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings\" 'IsDynamicSearchBoxEnabled' 0");
+        }
+
+        if (policyIds.Contains("cat-b-privacy-widgets-policy"))
+        {
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\" 'TaskbarDa' 0");
+        }
+
+        if (policyIds.Contains("cat-b-privacy-copilot-policy"))
+        {
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot\" 'TurnOffWindowsCopilot' 1");
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\" 'ShowCopilotButton' 0");
+        }
+
+        if (policyIds.Contains("cat-b-privacy-bg-apps"))
+        {
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications\" 'GlobalUserDisabled' 1");
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Search\" 'BackgroundAppGlobalToggle' 0");
         }
 
         if (effectiveStyle.EnableClipboardHistory)
@@ -567,6 +629,21 @@ public static class SetupScriptGenerator
         sb.AppendLine("    Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power' -Name 'HiberbootEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    & C:\\Windows\\System32\\powercfg.exe /hibernate on 2>&1 | Out-Null");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize' -Name 'EnableTransparency' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Remove-Item -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection' -Recurse -Force -ErrorAction SilentlyContinue");
+        sb.AppendLine("    foreach ($cs in @('location','webcam','microphone')) {");
+        sb.AppendLine("        $p = \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\$cs\"");
+        sb.AppendLine("        if (Test-Path $p) { Set-ItemProperty -Path $p -Name 'Value' -Value 'Allow' -Type String -ErrorAction SilentlyContinue }");
+        sb.AppendLine("    }");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo' -Name 'Enabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search' -Name 'BingSearchEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings' -Name 'IsDynamicSearchBoxEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR' -Name 'AppCaptureEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\System\\GameConfigStore' -Name 'GameDVR_Enabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' -Name 'GlobalUserDisabled' -Value 0 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search' -Name 'BackgroundAppGlobalToggle' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' -Name 'ShowCopilotButton' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Remove-ItemProperty -Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer' -Name 'DisableSearchBoxSuggestions' -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Remove-Item -Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot' -Recurse -Force -ErrorAction SilentlyContinue");
         sb.AppendLine("}");
         sb.AppendLine();
         sb.AppendLine("& C:\\Windows\\System32\\ie4uinit.exe -show | Out-Null");

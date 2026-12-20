@@ -22,7 +22,7 @@ public sealed class ReleaseEvaluator
 
         if (!edition.IsProEdition)
         {
-            warnings.Add($"Selected edition '{edition.Name}' is not Windows 11 Pro. Some Pro privacy/policy controls behave differently on Home or other SKUs.");
+            warnings.Add($"Selected edition '{edition.Name}' is not Windows 11 Pro. User-level privacy, theme, icon, and app changes apply across all Windows 11 editions; some Group Policy keys apply on Pro/Education/Enterprise only.");
         }
 
         if (edition.MajorBuild > 0 && edition.MajorBuild < 22000)

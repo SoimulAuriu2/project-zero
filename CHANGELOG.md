@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.3] - 2026-12-20
+
+### Added and Fixed
+- Added all-edition Windows 11 privacy enforcement across Home, Home N, Pro, Pro N, Education, Enterprise, and Workstation: every privacy and permission toggle now writes both `HKLM` policies and native `Default\NTUSER.DAT` + live `HKEY_CURRENT_USER` keys (`AdvertisingInfo`, `ContentDeliveryManager`, `Privacy`, `Search`, `SearchSettings`, `GameDVR`, `BackgroundAccessApplications`, `ConsentStore`) during offline WIM servicing, `specialize`, and Stage 2 first sign-in so settings stick even on Windows 11 Home and after Microsoft Online OOBE profile creation.
+- Updated `Restore-Defaults.ps1` to cleanly revert the new `HKCU` and `ConsentStore` privacy overrides back to stock Windows defaults when `-IconsOnly` is omitted.
+- Updated `ReleaseEvaluator` non-Pro edition notice wording to clarify that user-level privacy, theme, icon, and app changes apply across all Windows 11 editions.
+- Verified Windows 11 Home 26H2 + Microsoft Online OOBE end-to-end in VirtualBox.
+
 ## [1.4.2] - 2026-12-20
 
 ### Added

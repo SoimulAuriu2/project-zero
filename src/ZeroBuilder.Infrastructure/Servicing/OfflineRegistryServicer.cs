@@ -72,7 +72,15 @@ public sealed class OfflineRegistryServicer
             id.Equals("cat-b-edge-background-off", StringComparison.OrdinalIgnoreCase));
         var needsDefaultUserHive = ids.Contains("cat-b-visual-dark-wallpaper", StringComparer.OrdinalIgnoreCase)
             || ids.Contains("cat-b-gaming-disable-gamedvr", StringComparer.OrdinalIgnoreCase)
-            || ids.Contains("cat-b-perf-transparency-off", StringComparer.OrdinalIgnoreCase);
+            || ids.Contains("cat-b-perf-transparency-off", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-privacy-diag-required", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-privacy-advertising-id", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-privacy-consumer-features", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-privacy-lockscreen-tips", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-privacy-start-websearch", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-privacy-widgets-policy", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-privacy-copilot-policy", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-privacy-bg-apps", StringComparer.OrdinalIgnoreCase);
 
         var appliedDetails = new List<string>();
 
@@ -87,6 +95,8 @@ public sealed class OfflineRegistryServicer
                     {
                         case "cat-b-privacy-diag-required":
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "AllowTelemetry", 1, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "MaxTelemetryAllowed", 1, ct).ConfigureAwait(false);
                             appliedDetails.Add("AllowTelemetry=1");
                             break;
 
@@ -104,16 +114,19 @@ public sealed class OfflineRegistryServicer
 
                         case "cat-b-perm-location":
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\LocationAndSensors", "DisableLocation", 1, ct).ConfigureAwait(false);
+                            await SetStringAndVerifyAsync($@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Deny", ct).ConfigureAwait(false);
                             appliedDetails.Add("DisableLocation=1");
                             break;
 
                         case "cat-b-perm-camera":
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessCamera", 2, ct).ConfigureAwait(false);
+                            await SetStringAndVerifyAsync($@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam", "Value", "Deny", ct).ConfigureAwait(false);
                             appliedDetails.Add("LetAppsAccessCamera=2");
                             break;
 
                         case "cat-b-perm-microphone":
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessMicrophone", 2, ct).ConfigureAwait(false);
+                            await SetStringAndVerifyAsync($@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone", "Value", "Deny", ct).ConfigureAwait(false);
                             appliedDetails.Add("LetAppsAccessMicrophone=2");
                             break;
 
@@ -204,6 +217,7 @@ public sealed class OfflineRegistryServicer
                 if (ids.Contains("cat-b-gaming-disable-gamedvr", StringComparer.OrdinalIgnoreCase))
                 {
                     await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\System\GameConfigStore", "GameDVR_Enabled", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, ct).ConfigureAwait(false);
                     appliedDetails.Add("GameDVR_Enabled=0");
                 }
 
@@ -211,6 +225,59 @@ public sealed class OfflineRegistryServicer
                 {
                     await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 0, ct).ConfigureAwait(false);
                     appliedDetails.Add("EnableTransparency=0");
+                }
+
+                if (ids.Contains("cat-b-privacy-diag-required", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Diagnostics\DiagTrack", "ShowedToastAtLevel", 1, ct).ConfigureAwait(false);
+                }
+
+                if (ids.Contains("cat-b-privacy-advertising-id", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, ct).ConfigureAwait(false);
+                }
+
+                if (ids.Contains("cat-b-privacy-consumer-features", StringComparer.OrdinalIgnoreCase))
+                {
+                    string cdm = $@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+                    foreach (var v in new[] { "SilentInstalledAppsEnabled", "ContentDeliveryAllowed", "OemPreInstalledAppsEnabled", "PreInstalledAppsEnabled", "PreInstalledAppsEverEnabled", "SoftLandingEnabled", "SystemPaneSuggestionsEnabled", "SubscribedContentEnabled", "SubscribedContent-338387Enabled", "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled" })
+                    {
+                        await SetDwordAndVerifyAsync(cdm, v, 0, ct).ConfigureAwait(false);
+                    }
+                }
+
+                if (ids.Contains("cat-b-privacy-lockscreen-tips", StringComparer.OrdinalIgnoreCase))
+                {
+                    string cdm = $@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+                    await SetDwordAndVerifyAsync(cdm, "RotatingLockScreenEnabled", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync(cdm, "RotatingLockScreenOverlayEnabled", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync(cdm, "SubscribedContent-338387Enabled", 0, ct).ConfigureAwait(false);
+                }
+
+                if (ids.Contains("cat-b-privacy-start-websearch", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", 0, ct).ConfigureAwait(false);
+                }
+
+                if (ids.Contains("cat-b-privacy-widgets-policy", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", 0, ct).ConfigureAwait(false);
+                }
+
+                if (ids.Contains("cat-b-privacy-copilot-policy", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowCopilotButton", 0, ct).ConfigureAwait(false);
+                }
+
+                if (ids.Contains("cat-b-privacy-bg-apps", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 1, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Search", "BackgroundAppGlobalToggle", 0, ct).ConfigureAwait(false);
                 }
             }).ConfigureAwait(false);
         }
