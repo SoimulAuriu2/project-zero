@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://soimulauriu2.github.io/project-zero/sitemap.xml
