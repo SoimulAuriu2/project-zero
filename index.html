@@ -115,14 +115,30 @@
       --plinth-sheen: radial-gradient(640px 280px at 50% 0%, rgba(255, 255, 255, 0.13), rgba(109, 92, 231, 0.07) 44%, transparent 74%);
       --header-bg: rgba(8, 9, 13, 0.76);
       --header-bg-solid: rgba(8, 9, 13, 0.94);
-      --pill-bg: #232A3C;
-      --pill-border: rgba(255, 255, 255, 0.16);
+      --seg-track-bg: #06080D;
+      --seg-track-border: rgba(255, 255, 255, 0.11);
+      --seg-track-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.72), 0 1px 0 rgba(255, 255, 255, 0.05);
+      --pill-bg: linear-gradient(180deg, #35405C 0%, #262F45 100%);
+      --pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 4px 12px rgba(0, 0, 0, 0.58), 0 1px 3px rgba(0, 0, 0, 0.42);
       --icon-well-bg: #0F131D;
       --icon-well-hover: #1D2436;
       --icon-well-border: rgba(255, 255, 255, 0.10);
+      --icon-well-hover-border: rgba(255, 255, 255, 0.24);
       --icon-well-selected: rgba(109, 92, 231, 0.22);
+      --icon-well-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      --icon-well-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 18px rgba(0, 0, 0, 0.36);
+      --icon-tile-ink: #C7CFE0;
+      --icon-tile-ink-active: #F2F4F8;
+      --inspector-stage-bg: linear-gradient(180deg, #21283B 0%, #121622 100%);
+      --inspector-stage-border: rgba(255, 255, 255, 0.15);
+      --inspector-stage-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 18px 36px rgba(0, 0, 0, 0.48);
+      --size-strip-bg: #0F131D;
+      --size-strip-ink: #98A2B6;
       --taskbar-bg: rgba(24, 28, 39, 0.92);
       --taskbar-border: rgba(255, 255, 255, 0.12);
+      --taskbar-slot-hover: rgba(255, 255, 255, 0.12);
+      --taskbar-slot-active: rgba(255, 255, 255, 0.10);
+      --taskbar-pill: #8BA8FF;
     }
 
     html[data-theme="light"] {
@@ -158,14 +174,30 @@
       --plinth-sheen: radial-gradient(620px 260px at 50% 0%, rgba(255, 255, 255, 0.32), transparent 72%);
       --header-bg: rgba(244, 245, 249, 0.78);
       --header-bg-solid: rgba(244, 245, 249, 0.94);
+      --seg-track-bg: #E7EAF1;
+      --seg-track-border: #D2D8E5;
+      --seg-track-shadow: inset 0 1px 3px rgba(18, 21, 30, 0.07), 0 1px 0 rgba(255, 255, 255, 0.85);
       --pill-bg: #FFFFFF;
-      --pill-border: #C9D0E0;
-      --icon-well-bg: #141722;
-      --icon-well-hover: #1D2231;
-      --icon-well-border: #232836;
-      --icon-well-selected: #21263B;
-      --taskbar-bg: rgba(22, 26, 36, 0.94);
-      --taskbar-border: rgba(255, 255, 255, 0.12);
+      --pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(18, 21, 30, 0.10), 0 1px 2px rgba(18, 21, 30, 0.06);
+      --icon-well-bg: #F3F5FA;
+      --icon-well-hover: #FFFFFF;
+      --icon-well-border: #DCE2EE;
+      --icon-well-hover-border: #B8C2D8;
+      --icon-well-selected: #EEF0FF;
+      --icon-well-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 2px rgba(18, 21, 30, 0.04);
+      --icon-well-hover-shadow: 0 6px 16px rgba(18, 21, 30, 0.09), 0 1px 3px rgba(18, 21, 30, 0.06);
+      --icon-tile-ink: #3B4457;
+      --icon-tile-ink-active: #12151E;
+      --inspector-stage-bg: linear-gradient(180deg, #F8F9FD 0%, #E6ECF6 100%);
+      --inspector-stage-border: #D2DAE8;
+      --inspector-stage-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 12px 26px rgba(18, 21, 30, 0.09);
+      --size-strip-bg: #F3F5FA;
+      --size-strip-ink: #4A5366;
+      --taskbar-bg: rgba(242, 245, 252, 0.92);
+      --taskbar-border: #D2DAE8;
+      --taskbar-slot-hover: rgba(18, 21, 30, 0.07);
+      --taskbar-slot-active: rgba(18, 21, 30, 0.06);
+      --taskbar-pill: #5B46D9;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -399,7 +431,7 @@
     .mobile-drawer a { padding: 11px 12px; border-radius: var(--radius-btn); font-size: 0.96rem; font-weight: 520; }
     .mobile-drawer .btn-primary { margin-top: 8px; width: 100%; }
 
-    /* GPU-composited clip-path sliding segmented control */
+    /* GPU-composited elevated sliding segmented control */
     .seg-bar {
       position: relative;
       display: inline-flex;
@@ -407,20 +439,24 @@
       align-items: center;
       padding: 4px;
       border-radius: 10px;
-      background-color: var(--bg-deep);
-      border: 1px solid var(--border-hairline);
-      box-shadow: inset 0 1px 0 var(--specular-top);
+      background-color: var(--seg-track-bg);
+      border: 1px solid var(--seg-track-border);
+      box-shadow: var(--seg-track-shadow);
       max-width: 100%;
     }
     .seg-indicator {
       position: absolute;
-      inset: 0;
-      background-color: var(--pill-bg);
-      box-shadow: inset 0 0 0 1px var(--pill-border);
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      border-radius: 7px;
+      background: var(--pill-bg);
+      box-shadow: var(--pill-shadow);
       pointer-events: none;
       opacity: 0;
-      clip-path: inset(4px 100% 4px 4px round 7px);
-      transition: clip-path 240ms var(--ease-out), opacity 160ms ease;
+      transform: translate3d(0, 0, 0);
+      transition: transform 240ms var(--ease-out), width 240ms var(--ease-out), height 240ms var(--ease-out), opacity 160ms ease;
     }
     .seg-btn {
       position: relative;
@@ -435,7 +471,7 @@
       transition: color 160ms ease, transform 120ms var(--ease-out);
     }
     .seg-btn:active { transform: scale(0.96); }
-    .seg-btn[aria-selected="true"] { color: var(--ink-primary); }
+    .seg-btn[aria-selected="true"] { color: var(--ink-primary); font-weight: 620; }
     @media (hover: hover) and (pointer: fine) {
       .seg-btn:hover:not([aria-selected="true"]) { color: var(--ink-primary); }
     }
@@ -528,7 +564,7 @@
     }
     .hero-layer-main img {
       width: 100%;
-      transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out);
+      transition: opacity 150ms var(--ease-out), transform 170ms var(--ease-out);
     }
 
     .hero-layer-float {
@@ -547,7 +583,7 @@
     }
     .hero-layer-float img {
       width: 100%;
-      transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out);
+      transition: opacity 150ms var(--ease-out), transform 170ms var(--ease-out);
     }
 
     .hero-layer-main.is-swapping img,
@@ -1086,25 +1122,25 @@
       border-radius: var(--radius-tile);
       background-color: var(--icon-well-bg);
       border: 1px solid var(--icon-well-border);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-      color: #C7CFE0;
-      transition: background-color 140ms ease, border-color 140ms ease, box-shadow 160ms ease, transform 120ms var(--ease-out);
+      box-shadow: var(--icon-well-shadow);
+      color: var(--icon-tile-ink);
+      transition: background-color 140ms ease, border-color 140ms ease, box-shadow 160ms ease, color 140ms ease, transform 120ms var(--ease-out);
     }
     .icon-tile.is-hidden { display: none; }
     .icon-tile:active { transform: scale(0.95); }
     .icon-tile[aria-pressed="true"] {
       background-color: var(--icon-well-selected);
       border-color: var(--accent);
-      color: #F2F4F8;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px var(--accent-border);
+      color: var(--icon-tile-ink-active);
+      box-shadow: var(--icon-well-shadow), 0 0 0 1px var(--accent-border);
     }
     @media (hover: hover) and (pointer: fine) {
       .icon-tile:hover:not([aria-pressed="true"]) {
         background-color: var(--icon-well-hover);
-        border-color: rgba(255, 255, 255, 0.24);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 18px rgba(0, 0, 0, 0.36);
+        border-color: var(--icon-well-hover-border);
+        box-shadow: var(--icon-well-hover-shadow);
         transform: translateY(-2px);
-        color: #F2F4F8;
+        color: var(--icon-tile-ink-active);
       }
     }
     .icon-tile canvas { width: 44px; height: 44px; display: block; }
@@ -1130,9 +1166,9 @@
       position: relative;
       height: 176px;
       border-radius: var(--radius-panel);
-      background: linear-gradient(180deg, #21283B 0%, #121622 100%);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 18px 36px rgba(0, 0, 0, 0.48);
+      background: var(--inspector-stage-bg);
+      border: 1px solid var(--inspector-stage-border);
+      box-shadow: var(--inspector-stage-shadow);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1188,7 +1224,7 @@
       transition: background-color 140ms ease, transform 120ms var(--ease-out);
     }
     .tb-slot.is-active {
-      background-color: rgba(255, 255, 255, 0.10);
+      background-color: var(--taskbar-slot-active);
     }
     .tb-slot.is-active::after {
       content: "";
@@ -1197,10 +1233,10 @@
       width: 12px;
       height: 2.5px;
       border-radius: 2px;
-      background-color: #8BA8FF;
+      background-color: var(--taskbar-pill);
     }
     @media (hover: hover) and (pointer: fine) {
-      .tb-slot:hover { background-color: rgba(255, 255, 255, 0.12); transform: translateY(-2px); }
+      .tb-slot:hover { background-color: var(--taskbar-slot-hover); transform: translateY(-2px); }
     }
     .tb-slot canvas { width: 22px; height: 22px; display: block; }
 
@@ -1211,9 +1247,9 @@
       gap: 10px;
       padding: 12px;
       border-radius: var(--radius-tile);
-      background-color: #0F1118;
+      background-color: var(--size-strip-bg);
       border: 1px solid var(--border-hairline);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      box-shadow: var(--icon-well-shadow);
       margin-bottom: 14px;
     }
     .size-sample {
@@ -1221,7 +1257,7 @@
       flex-direction: column;
       align-items: center;
       gap: 5px;
-      color: #98A2B6;
+      color: var(--size-strip-ink);
       font-family: var(--font-mono);
       font-size: 0.69rem;
       font-variant-numeric: tabular-nums;
@@ -2174,7 +2210,7 @@
         }
       };
 
-      /* ---------- 3. GPU-Composited Clip-Path Segmented Pill Helper ---------- */
+      /* ---------- 3. GPU-Composited Elevated Segmented Pill Helper ---------- */
 
       var segGroups = [];
       function setupSlidingIndicator(container) {
@@ -2185,10 +2221,10 @@
           if (!active) return;
           var top = active.offsetTop;
           var left = active.offsetLeft;
-          var right = Math.max(0, container.offsetWidth - (left + active.offsetWidth));
-          var bottom = Math.max(0, container.offsetHeight - (top + active.offsetHeight));
           if (immediate) indicator.style.transition = 'none';
-          indicator.style.clipPath = 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px round 7px)';
+          indicator.style.transform = 'translate3d(' + left + 'px, ' + top + 'px, 0)';
+          indicator.style.width = active.offsetWidth + 'px';
+          indicator.style.height = active.offsetHeight + 'px';
           indicator.style.opacity = '1';
           if (immediate) {
             void indicator.offsetWidth;
@@ -2317,17 +2353,59 @@
         }
       });
 
+      // Preload and decode all hero scene images upfront so tab switches are instant and race-free.
+      var heroImageCache = {};
+      function preloadImage(src) {
+        if (!src || heroImageCache[src]) return heroImageCache[src];
+        var img = new Image();
+        img.decoding = 'async';
+        img.src = src;
+        if (typeof img.decode === 'function') {
+          img.decode().catch(function () {});
+        }
+        heroImageCache[src] = img;
+        return img;
+      }
+      Object.keys(heroScenes).forEach(function (k) {
+        preloadImage(heroScenes[k].mainSrc);
+        preloadImage(heroScenes[k].floatSrc);
+      });
+
+      // Silently warm non-GIF walkthrough screenshots during idle time.
+      var warmWalkthrough = function () {
+        screens.forEach(function (s) {
+          if (!s.lazyGif) preloadImage(s.src);
+        });
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(warmWalkthrough, { timeout: 1500 });
+      } else {
+        setTimeout(warmWalkthrough, 900);
+      }
+
+      var currentHeroScene = 'build';
+      var heroSwapTimer = 0;
+      var heroSwapReqId = 0;
+
       heroSceneBar.querySelectorAll('[data-scene]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          var sc = heroScenes[btn.getAttribute('data-scene')];
-          if (!sc) return;
+          var key = btn.getAttribute('data-scene');
+          var sc = heroScenes[key];
+          if (!sc || key === currentHeroScene) return;
+          currentHeroScene = key;
+          var reqId = ++heroSwapReqId;
+          clearTimeout(heroSwapTimer);
+
           heroSceneBar.querySelectorAll('[data-scene]').forEach(function (b) {
             b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
           });
           if (updateHeroPill) updateHeroPill(false);
+
           heroMainBtn.classList.add('is-swapping');
           heroFloatBtn.classList.add('is-swapping');
-          setTimeout(function () {
+
+          heroSwapTimer = setTimeout(function () {
+            if (reqId !== heroSwapReqId) return;
             heroMainImg.src = sc.mainSrc;
             heroMainImg.alt = sc.mainAlt;
             heroMainImg.width = sc.mainW;
@@ -2338,11 +2416,29 @@
             heroFloatImg.width = sc.floatW;
             heroFloatImg.height = sc.floatH;
             heroFloatBtn.setAttribute('data-open-lightbox', String(sc.floatIdx));
-            requestAnimationFrame(function () {
-              heroMainBtn.classList.remove('is-swapping');
-              heroFloatBtn.classList.remove('is-swapping');
-            });
-          }, 110);
+
+            var revealHero = function () {
+              if (reqId !== heroSwapReqId) return;
+              requestAnimationFrame(function () {
+                if (reqId !== heroSwapReqId) return;
+                heroMainBtn.classList.remove('is-swapping');
+                heroFloatBtn.classList.remove('is-swapping');
+              });
+            };
+
+            var waits = [];
+            if (!heroMainImg.complete && typeof heroMainImg.decode === 'function') {
+              waits.push(heroMainImg.decode().catch(function () {}));
+            }
+            if (!heroFloatImg.complete && typeof heroFloatImg.decode === 'function') {
+              waits.push(heroFloatImg.decode().catch(function () {}));
+            }
+            if (waits.length === 0) {
+              revealHero();
+            } else {
+              Promise.all(waits).then(revealHero);
+            }
+          }, 75);
         });
       });
 
