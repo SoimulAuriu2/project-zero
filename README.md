@@ -50,7 +50,7 @@ You do not need any coding tools or scripts to build your own ISO.
 6. Open the Review and build tab. Optionally point Zero Builder at a `.inf` hardware driver folder (or export this PC's drivers), preselect Winget starter apps, and toggle CompactOS, Reserved Storage, single-edition ISO trimming, or `LabConfig` hardware bypasses.
 7. Click Build custom ISO. When it finishes, write the new ISO file to a USB drive with Rufus (or mount it in VirtualBox or Hyper-V) and boot from it to install Windows.
 
-During installation, the built-in Project Zero installer automatically detects UEFI (GPT) or Legacy BIOS (MBR) firmware, partitions your drive, and injects any staged `.inf` drivers offline. On first boot, Stage 2 lets you pick your region, keyboard layout, local account name, PC name without a Microsoft account, optional Defender/driver/Windows updates, and optional starter apps installed via Microsoft Winget after sign-in.
+During installation, the built-in Project Zero installer automatically detects UEFI (GPT) or Legacy BIOS (MBR) firmware, partitions your drive, and injects any staged `.inf` drivers offline. On first boot, Stage 2 launches **Project Zero Setup** (pick your region, keyboard layout, local account name, and PC name offline without a Microsoft account) or runs automatically after **Microsoft Online OOBE** if you choose to sign in with a Microsoft account, letting you install optional Defender/driver/Windows updates and starter apps via Microsoft Winget.
 
 You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of free disk space for the output ISO (or more if you choose Full Offline WIM mode with all editions kept).
 
@@ -103,19 +103,13 @@ You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of fr
       <sub>Stage 2 optional Winget starter apps picker (0 selected by default; installs quietly after desktop sign-in).</sub>
     </td>
   </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/screenshots/icons-titanium-slate.png" alt="46 Custom Titanium-Slate System Icons" />
-      <br />
-      <sub>The 46 Titanium-Slate icons covering File Explorer, Microsoft Edge shortcuts, Home, Gallery, Control Panel, drives, and common file types at 16 to 256 px.</sub>
-    </td>
-    <td width="50%">
-      <img src="docs/screenshots/zerobuilder-style.png" alt="Zero Builder Live Icon Spectrum and Wallpapers" />
-      <br />
-      <sub>Live icon spectrum tinting and 4K wallpaper customization without leaving Zero Builder.</sub>
-    </td>
-  </tr>
 </table>
+
+<p align="center">
+  <img src="docs/screenshots/icons-titanium-slate.png" alt="46 Custom Titanium-Slate System Icons" width="880" />
+  <br />
+  <sub>The 46 Titanium-Slate icons covering File Explorer, Microsoft Edge shortcuts, Home, Gallery, Control Panel, drives, and common file types at 16 to 256 px.</sub>
+</p>
 
 ---
 

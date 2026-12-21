@@ -58,7 +58,7 @@
 - 46-icon Titanium-Slate system icon pack with live spectrum/saturation tinting, Registry/CLSID/`desktop.ini` application, and one-click `Restore-Defaults` recovery.
 - Bundled 4K wallpapers (`Obsidian Bloom`, `Graphite Wave`), optional GitHub wallpaper gallery, CompactOS and Reserved Storage toggles, and single-edition ISO trimming.
 
-## [0.3.0] - 2026-12-13 (Milestone 3 — Zero-ADK Bootable ISO, Fast Light Mode & Fluid Blue System Icons)
+## [0.3.0] - 2026-12-13 (Milestone 3 - Zero-ADK Bootable ISO, Fast Light Mode & Fluid Blue System Icons)
 
 ### Added
 - **Zero-ADK Bootable UEFI ISO Creation (`IsoGeneratorService`):**
@@ -73,7 +73,7 @@
 - **Additional Safe Category B Options & Style Tweaks:**
   - Added `cat-b-gaming-disable-gamedvr`, `cat-b-privacy-start-websearch`, `cat-b-privacy-lockscreen-tips`, `cat-b-privacy-delivery-opt`, `cat-b-privacy-remote-assist`, `cat-b-feat-xps`, `cat-b-feat-workfolders`, plus `ShowHiddenFiles` and `EnableTaskbarEndTask` Explorer/Taskbar settings.
 
-## [0.2.0] - 2026-12-12 (Milestone 2 — Optimization Engine & UI/UX Polish)
+## [0.2.0] - 2026-12-12 (Milestone 2 - Optimization Engine & UI/UX Polish)
 
 ### Added
 - **Milestone 2 Offline Optimization Engine (`OfflineOptimizationEngine`, `OfflineRegistryServicer`, `DependencyChecker`, `ProfilePresetService`):**
@@ -82,10 +82,10 @@
   - Safe Dry-Run simulation exporting Markdown + JSON servicing plans without requiring elevation or modifying files.
   - Live elevated offline servicing into an isolated working `install.wim` (AppX removal, optional capability removal, allowlisted `reg.exe` offline hive policies with verification + guaranteed `reg unload`, optional dark theme & wallpaper staging, post-servicing Store/Defender integrity check before `/Commit`).
 - **UI/UX, Brand Icon & Performance Optimization:**
-  - Custom multi-resolution Zero Builder icon (`Assets\zero-builder.ico` 16–256px) and matching geometric `Ø` brand mark.
+  - Custom multi-resolution Zero Builder icon (`Assets\zero-builder.ico` 16-256px) and matching geometric `Ø` brand mark.
   - Frozen brushes (`po:Freeze="True"`), virtualized recycling lists/grids, and GPU-composited `Opacity` + `TranslateTransform` view transitions gated by `SystemParameters.ClientAreaAnimation`.
 
-## [0.1.0] - 2026-12-12 (Milestone 1 — Zero Builder v0.1)
+## [0.1.0] - 2026-12-12 (Milestone 1 - Zero Builder v0.1)
 
 ### Added
 - Solution structure (`ZeroBuilder.Core`, `ZeroBuilder.Infrastructure`, `ZeroBuilder.Application`, `ZeroBuilder.UI`, `ZeroBuilder.Tests`) targeting `.NET 10`.
