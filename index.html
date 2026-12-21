@@ -1,0 +1,2961 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project Zero - Windows 11 ISO Customizer</title>
+  <meta name="description" content="Build a clean, bootable Windows 11 ISO from official Microsoft media in two minutes without Windows ADK. Defender, Windows Update, and Microsoft Store stay intact.">
+  <meta name="theme-color" content="#0A0B0F">
+  <link rel="canonical" href="https://soimulauriu2.github.io/project-zero/">
+  <link rel="icon" type="image/svg+xml" href="docs/assets/logo.svg">
+
+  <meta property="og:title" content="Project Zero - Windows 11 ISO Customizer">
+  <meta property="og:description" content="Build a clean, bootable Windows 11 ISO from official Microsoft media in two minutes without Windows ADK. Defender, Windows Update, and Microsoft Store stay intact.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://soimulauriu2.github.io/project-zero/">
+  <meta property="og:image" content="https://soimulauriu2.github.io/project-zero/docs/assets/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Project Zero - Windows 11 ISO Customizer">
+  <meta name="twitter:description" content="Build a clean, bootable Windows 11 ISO from official Microsoft media in two minutes without Windows ADK.">
+  <meta name="twitter:image" content="https://soimulauriu2.github.io/project-zero/docs/assets/social-preview.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Project Zero",
+    "alternateName": "Zero Builder",
+    "description": "An open-source Windows 11 ISO customizer that builds a clean, bootable ISO from official Microsoft media without Windows ADK while keeping Microsoft Defender, Windows Update, and Microsoft Store intact.",
+    "operatingSystem": "Windows 11 x64",
+    "applicationCategory": "UtilitiesApplication",
+    "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+    "softwareVersion": "1.4.5",
+    "url": "https://soimulauriu2.github.io/project-zero/",
+    "downloadUrl": "https://github.com/SoimulAuriu2/project-zero/releases/latest",
+    "codeRepository": "https://github.com/SoimulAuriu2/project-zero",
+    "author": {
+      "@type": "Person",
+      "name": "SoimulAuriu",
+      "url": "https://github.com/SoimulAuriu2"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('pz-theme');
+        if (saved === 'light' || saved === 'dark') {
+          document.documentElement.setAttribute('data-theme', saved);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', saved === 'light' ? '#F4F5F9' : '#0A0B0F');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <script src="docs/assets/icons-46-sprite.js" defer></script>
+
+  <style>
+    :root {
+      --font-sans: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'Cascadia Code', 'JetBrains Mono', Consolas, ui-monospace, monospace;
+      --radius-btn: 8px;
+      --radius-tile: 10px;
+      --radius-panel: 14px;
+      --radius-frame: 14px;
+      --radius-pill: 999px;
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+      --header-h: 62px;
+      --container: 1260px;
+      --z-header: 40;
+      --z-drawer: 50;
+      --z-lightbox: 80;
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-canvas: #0A0B0F;
+      --bg-deep: #0F1117;
+      --bg-surface: #141720;
+      --bg-elevated: #1B1F2B;
+      --bg-stage: #0E1016;
+      --studio-plate: linear-gradient(180deg, #161A25 0%, #0E1016 100%);
+      --studio-line: rgba(255, 255, 255, 0.06);
+      --border-hairline: #1F2430;
+      --border-strong: #2E3546;
+      --ink-primary: #F2F4F8;
+      --ink-secondary: #98A2B6;
+      --ink-muted: #6C768B;
+      --accent: #6D5CE7;
+      --accent-soft: rgba(109, 92, 231, 0.14);
+      --accent-border: rgba(109, 92, 231, 0.44);
+      --cta-bg: #F2F4F8;
+      --cta-hover: #E0E4EE;
+      --cta-ink: #0A0B0F;
+      --protected-ink: #34D399;
+      --protected-bg: rgba(52, 211, 153, 0.10);
+      --protected-border: rgba(52, 211, 153, 0.30);
+      --specular-top: rgba(255, 255, 255, 0.065);
+      --shadow-frame: 0 26px 64px rgba(2, 3, 7, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.05);
+      --shadow-float: 0 30px 68px rgba(2, 3, 6, 0.78), 0 6px 20px rgba(2, 3, 6, 0.52);
+      --header-bg: rgba(10, 11, 15, 0.74);
+      --header-bg-solid: rgba(10, 11, 15, 0.92);
+      --pill-bg: #232838;
+      --pill-border: #394258;
+      --icon-well-bg: #0F1118;
+      --icon-well-hover: #171B26;
+      --icon-well-selected: rgba(109, 92, 231, 0.15);
+      --taskbar-bg: rgba(24, 27, 36, 0.90);
+      --taskbar-border: rgba(255, 255, 255, 0.09);
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg-canvas: #F4F5F9;
+      --bg-deep: #EAECEF;
+      --bg-surface: #FFFFFF;
+      --bg-elevated: #F0F2F7;
+      --bg-stage: #12151E;
+      --studio-plate: linear-gradient(180deg, #E5E8F1 0%, #D9DDE9 100%);
+      --studio-line: rgba(18, 21, 30, 0.07);
+      --border-hairline: #D8DDE8;
+      --border-strong: #BFC7D8;
+      --ink-primary: #12151E;
+      --ink-secondary: #4A5366;
+      --ink-muted: #687185;
+      --accent: #5B46D9;
+      --accent-soft: rgba(91, 70, 217, 0.10);
+      --accent-border: rgba(91, 70, 217, 0.36);
+      --cta-bg: #12151E;
+      --cta-hover: #242A3A;
+      --cta-ink: #F4F5F9;
+      --protected-ink: #0E7451;
+      --protected-bg: rgba(14, 116, 81, 0.08);
+      --protected-border: rgba(14, 116, 81, 0.25);
+      --specular-top: rgba(255, 255, 255, 0.92);
+      --shadow-frame: 0 22px 50px rgba(18, 21, 30, 0.16), 0 2px 8px rgba(18, 21, 30, 0.08);
+      --shadow-float: 0 28px 60px rgba(18, 21, 30, 0.24), 0 6px 16px rgba(18, 21, 30, 0.12);
+      --header-bg: rgba(244, 245, 249, 0.78);
+      --header-bg-solid: rgba(244, 245, 249, 0.94);
+      --pill-bg: #FFFFFF;
+      --pill-border: #C9D0E0;
+      --icon-well-bg: #141722;
+      --icon-well-hover: #1D2231;
+      --icon-well-selected: #21263B;
+      --taskbar-bg: rgba(22, 26, 36, 0.94);
+      --taskbar-border: rgba(255, 255, 255, 0.12);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.55;
+      color: var(--ink-primary);
+      background-color: var(--bg-canvas);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: hidden;
+      transition: background-color 220ms ease, color 220ms ease;
+    }
+
+    img { display: block; max-width: 100%; height: auto; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; font-size: inherit; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; }
+    code, pre { font-family: var(--font-mono); }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: 16px;
+      top: -64px;
+      z-index: 100;
+      padding: 10px 14px;
+      border-radius: var(--radius-btn);
+      background-color: var(--cta-bg);
+      color: var(--cta-ink);
+      font-weight: 600;
+      transition: transform 160ms var(--ease-out);
+    }
+    .skip-link:focus { transform: translateY(80px); }
+
+    .container {
+      width: 100%;
+      max-width: var(--container);
+      margin-inline: auto;
+      padding-inline: 24px;
+    }
+
+    .section {
+      padding-block: 82px;
+      border-top: 1px solid var(--border-hairline);
+      content-visibility: auto;
+      contain-intrinsic-size: auto 680px;
+    }
+
+    .section-header {
+      max-width: 62ch;
+      margin-bottom: 34px;
+    }
+
+    .section-title {
+      margin: 0 0 10px;
+      font-size: clamp(1.75rem, 2.6vw, 2.28rem);
+      font-weight: 670;
+      line-height: 1.12;
+      letter-spacing: -0.028em;
+      color: var(--ink-primary);
+    }
+
+    .section-desc {
+      margin: 0;
+      font-size: 1rem;
+      line-height: 1.6;
+      color: var(--ink-secondary);
+    }
+
+    /* Single disciplined section reveal */
+    .reveal { opacity: 1; transform: translateY(0); }
+    html.js-ready .reveal {
+      opacity: 0;
+      transform: translateY(14px);
+      transition: opacity 460ms var(--ease-out), transform 460ms var(--ease-out);
+    }
+    html.js-ready .reveal.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Tactile Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 42px;
+      padding: 0 18px;
+      border-radius: var(--radius-btn);
+      font-size: 0.92rem;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 120ms var(--ease-out);
+    }
+    .btn:active { transform: scale(0.965); }
+    .btn-primary {
+      background-color: var(--cta-bg);
+      color: var(--cta-ink);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20);
+    }
+    .btn-secondary {
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+    }
+    .btn-sm { min-height: 36px; padding: 0 13px; font-size: 0.85rem; }
+    .btn-xs { min-height: 28px; padding: 0 10px; font-size: 0.78rem; border-radius: 6px; }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-btn);
+      color: var(--ink-secondary);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+      transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 120ms var(--ease-out);
+    }
+    .icon-btn:active { transform: scale(0.94); }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn-primary:hover { background-color: var(--cta-hover); }
+      .btn-secondary:hover { background-color: var(--bg-elevated); border-color: var(--ink-muted); }
+      .icon-btn:hover { color: var(--ink-primary); border-color: var(--border-strong); background-color: var(--bg-elevated); }
+    }
+
+    /* Header */
+    .top-sentinel { position: absolute; top: 0; left: 0; width: 1px; height: 32px; pointer-events: none; }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: var(--z-header);
+      height: var(--header-h);
+      background-color: var(--header-bg);
+      border-bottom: 1px solid transparent;
+      backdrop-filter: blur(10px) saturate(130%);
+      -webkit-backdrop-filter: blur(10px) saturate(130%);
+      transition: background-color 200ms ease, border-color 200ms ease;
+    }
+    .site-header.is-scrolled {
+      background-color: var(--header-bg-solid);
+      border-bottom-color: var(--border-hairline);
+    }
+
+    .header-inner {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 660;
+      font-size: 0.98rem;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .brand img { width: 28px; height: 28px; transition: transform 220ms var(--ease-out); }
+    @media (hover: hover) and (pointer: fine) {
+      .brand:hover img { transform: rotate(-10deg) scale(1.06); }
+    }
+
+    .nav-links { display: flex; align-items: center; gap: 4px; }
+    .nav-link {
+      padding: 8px 12px;
+      border-radius: var(--radius-btn);
+      font-size: 0.89rem;
+      font-weight: 520;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      transition: color 150ms ease, background-color 150ms ease;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .nav-link:hover { color: var(--ink-primary); background-color: var(--bg-surface); }
+    }
+
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .menu-toggle { display: none; }
+    html[data-theme="dark"] .icon-moon { display: none; }
+    html[data-theme="light"] .icon-sun { display: none; }
+
+    .mobile-drawer {
+      position: fixed;
+      inset: var(--header-h) 0 auto 0;
+      z-index: var(--z-drawer);
+      background-color: var(--bg-deep);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 16px 20px 20px;
+      box-shadow: var(--shadow-float);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      opacity: 0;
+      transform: translateY(-10px);
+      pointer-events: none;
+      visibility: hidden;
+      transition: opacity 180ms var(--ease-out), transform 220ms var(--ease-drawer), visibility 0s linear 220ms;
+    }
+    .mobile-drawer.is-open {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+      visibility: visible;
+      transition: opacity 180ms var(--ease-out), transform 220ms var(--ease-drawer), visibility 0s;
+    }
+    .mobile-drawer a { padding: 11px 12px; border-radius: var(--radius-btn); font-size: 0.96rem; font-weight: 520; }
+    .mobile-drawer .btn-primary { margin-top: 8px; width: 100%; }
+
+    /* GPU-composited clip-path sliding segmented control */
+    .seg-bar {
+      position: relative;
+      display: inline-flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      padding: 4px;
+      border-radius: 10px;
+      background-color: var(--bg-deep);
+      border: 1px solid var(--border-hairline);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+      max-width: 100%;
+    }
+    .seg-indicator {
+      position: absolute;
+      inset: 0;
+      background-color: var(--pill-bg);
+      box-shadow: inset 0 0 0 1px var(--pill-border);
+      pointer-events: none;
+      opacity: 0;
+      clip-path: inset(4px 100% 4px 4px round 7px);
+      transition: clip-path 240ms var(--ease-out), opacity 160ms ease;
+    }
+    .seg-btn {
+      position: relative;
+      z-index: 1;
+      min-height: 34px;
+      padding: 0 13px;
+      border-radius: 7px;
+      font-size: 0.84rem;
+      font-weight: 560;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      transition: color 160ms ease, transform 120ms var(--ease-out);
+    }
+    .seg-btn:active { transform: scale(0.96); }
+    .seg-btn[aria-selected="true"] { color: var(--ink-primary); }
+    @media (hover: hover) and (pointer: fine) {
+      .seg-btn:hover:not([aria-selected="true"]) { color: var(--ink-primary); }
+    }
+
+    /* Hero: Architectural Studio-Lit 3D Spatial Showcase */
+    .hero {
+      position: relative;
+      padding-top: 44px;
+      padding-bottom: 52px;
+      overflow-x: clip;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 5.1fr) minmax(0, 6.9fr);
+      gap: 44px;
+      align-items: center;
+    }
+
+    .hero-copy { min-width: 0; max-width: 520px; }
+
+    .hero-title {
+      margin: 0 0 18px;
+      font-size: clamp(2rem, 2.9vw, 2.75rem);
+      font-weight: 700;
+      line-height: 1.07;
+      letter-spacing: -0.034em;
+      color: var(--ink-primary);
+    }
+
+    .hero-sub {
+      margin: 0 0 28px;
+      font-size: 1.04rem;
+      line-height: 1.6;
+      color: var(--ink-secondary);
+      max-width: 43ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hero-showcase {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .studio-plinth {
+      position: relative;
+      width: 100%;
+      padding: 26px 26px 38px;
+      border-radius: 18px;
+      background: var(--studio-plate);
+      border: 1px solid var(--border-hairline);
+      box-shadow: inset 0 1px 0 var(--specular-top), var(--shadow-frame);
+      perspective: 1400px;
+    }
+
+    .studio-plinth::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 18px;
+      pointer-events: none;
+      background: radial-gradient(620px 260px at 50% 0%, rgba(255, 255, 255, 0.065), transparent 72%);
+    }
+
+    .hero-3d-rig {
+      position: relative;
+      transform-style: preserve-3d;
+      transform: rotateX(0deg) rotateY(0deg);
+    }
+
+    .hero-layer-main {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      background-color: #0E1016;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.48);
+      transform: translateZ(16px);
+      transition: border-color 200ms ease;
+    }
+    .hero-layer-main img {
+      width: 100%;
+      transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out);
+    }
+
+    .hero-layer-float {
+      position: absolute;
+      right: -12px;
+      bottom: -22px;
+      width: 45%;
+      min-width: 220px;
+      border-radius: 11px;
+      overflow: hidden;
+      background-color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: var(--shadow-float);
+      transform: translateZ(62px);
+      transition: border-color 200ms ease;
+    }
+    .hero-layer-float img {
+      width: 100%;
+      transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out);
+    }
+
+    .hero-layer-main.is-swapping img,
+    .hero-layer-float.is-swapping img {
+      opacity: 0.2;
+      transform: translate3d(0, 6px, 0) scale(0.985);
+    }
+
+    .hero-glint {
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      pointer-events: none;
+      transform: translateZ(20px);
+      opacity: 0;
+      transition: opacity 220ms ease;
+    }
+    .studio-plinth:hover .hero-glint { opacity: 1; }
+
+    @media (hover: hover) and (pointer: fine) {
+      .hero-layer-main:hover,
+      .hero-layer-float:hover {
+        border-color: var(--accent-border);
+      }
+    }
+
+    /* Choreographed hero entrance (transform + opacity only) */
+    @media (prefers-reduced-motion: no-preference) {
+      .h-anim { opacity: 0; animation-fill-mode: both; animation-timing-function: var(--ease-out); }
+      .h-title { transform: translateY(12px); animation-name: h-up; animation-duration: 480ms; animation-delay: 0ms; }
+      .h-sub { transform: translateY(10px); animation-name: h-up; animation-duration: 430ms; animation-delay: 55ms; }
+      .h-cta { transform: translateY(8px); animation-name: h-up; animation-duration: 400ms; animation-delay: 105ms; }
+      .h-stage { transform: translateY(10px) scale(0.975); animation-name: h-in; animation-duration: 500ms; animation-delay: 40ms; }
+      @keyframes h-up { to { opacity: 1; transform: translateY(0); } }
+      @keyframes h-in { to { opacity: 1; transform: translateY(0) scale(1); } }
+    }
+
+    /* Hairline Pipeline Rail (replaces generic boxed 4-stat strip) */
+    .pipeline-rail {
+      border-top: 1px solid var(--border-hairline);
+      background-color: var(--bg-deep);
+    }
+
+    .pipeline-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .pipe-step {
+      padding: 22px 22px 22px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .pipe-step + .pipe-step {
+      padding-left: 22px;
+      border-left: 1px solid var(--border-hairline);
+    }
+
+    .pipe-title {
+      font-size: 0.96rem;
+      font-weight: 640;
+      letter-spacing: -0.015em;
+      color: var(--ink-primary);
+    }
+
+    .pipe-meta {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Theater Walkthrough (Asymmetric 4/8 split, no redundant thumbnail wall) */
+    .walkthrough-theater {
+      display: grid;
+      grid-template-columns: minmax(0, 3.6fr) minmax(0, 8.4fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    .phase-rail {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .phase-group-title {
+      margin: 0 0 6px;
+      padding-left: 12px;
+      font-size: 0.8rem;
+      font-weight: 620;
+      color: var(--ink-muted);
+    }
+
+    .phase-items {
+      display: flex;
+      flex-direction: column;
+      border-left: 1px solid var(--border-hairline);
+    }
+
+    .phase-btn {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px 10px 16px;
+      text-align: left;
+      font-size: 0.92rem;
+      font-weight: 520;
+      color: var(--ink-secondary);
+      border-radius: 0 var(--radius-btn) var(--radius-btn) 0;
+      transition: color 150ms ease, background-color 150ms ease, transform 110ms var(--ease-out);
+    }
+
+    .phase-btn::before {
+      content: "";
+      position: absolute;
+      left: -1px;
+      top: 6px;
+      bottom: 6px;
+      width: 2px;
+      border-radius: 2px;
+      background-color: var(--accent);
+      transform: scaleY(0);
+      transition: transform 200ms var(--ease-out);
+    }
+
+    .phase-btn[aria-selected="true"] {
+      color: var(--ink-primary);
+      background-color: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    .phase-btn[aria-selected="true"]::before {
+      transform: scaleY(1);
+    }
+
+    .phase-btn:active { transform: scale(0.985); }
+
+    @media (hover: hover) and (pointer: fine) {
+      .phase-btn:hover:not([aria-selected="true"]) {
+        color: var(--ink-primary);
+        background-color: var(--bg-surface);
+      }
+    }
+
+    .phase-idx {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .theater-stage-wrap { min-width: 0; }
+
+    .stage-card {
+      border-radius: var(--radius-frame);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      overflow: hidden;
+      box-shadow: var(--shadow-frame);
+    }
+
+    .stage-media {
+      position: relative;
+      background-color: var(--bg-stage);
+      aspect-ratio: 16 / 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: grab;
+    }
+    .stage-media:active { cursor: grabbing; }
+
+    .stage-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+      transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out);
+    }
+    .stage-media img.is-dragging { transition: none; }
+    .stage-media img.is-out-left { opacity: 0; transform: translate3d(-18px, 0, 0); }
+    .stage-media img.is-out-right { opacity: 0; transform: translate3d(18px, 0, 0); }
+
+    .stage-loading {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.92rem;
+      color: #C7CEDD;
+      background-color: var(--bg-stage);
+    }
+    .stage-loading.is-visible { display: flex; }
+
+    .stage-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 20px;
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    .stage-caption-title { margin: 0 0 3px; font-size: 0.98rem; font-weight: 630; color: var(--ink-primary); }
+    .stage-caption-text { margin: 0; font-size: 0.9rem; color: var(--ink-secondary); max-width: 58ch; }
+    .stage-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    /* Open Editorial Preset Explorer + Locked Category C Vault */
+    .explorer-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: 44px;
+      align-items: start;
+    }
+
+    .explorer-open { min-width: 0; }
+
+    .preset-seg-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      width: 100%;
+      margin-bottom: 28px;
+    }
+    .preset-seg-bar .seg-btn { text-align: center; padding: 0 8px; }
+
+    .preset-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      padding-bottom: 22px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .metric-num {
+      font-size: clamp(2rem, 3.2vw, 2.75rem);
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.035em;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-primary);
+    }
+    .metric-num.is-protected { color: var(--protected-ink); }
+    .metric-label { margin-top: 6px; font-size: 0.85rem; color: var(--ink-secondary); }
+
+    .preset-detail {
+      transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+    }
+    .preset-detail.is-switching { opacity: 0.25; transform: translateY(4px); }
+
+    .preset-summary { margin: 0 0 18px; font-size: 0.98rem; line-height: 1.6; color: var(--ink-primary); }
+    .preset-group-label { margin: 0 0 10px; font-size: 0.86rem; font-weight: 620; color: var(--ink-secondary); }
+
+    .chip-group { display: flex; flex-wrap: wrap; gap: 7px; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 11px;
+      border-radius: var(--radius-btn);
+      font-size: 0.83rem;
+      line-height: 1.2;
+      color: var(--ink-primary);
+      background-color: var(--bg-deep);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .chip-note { margin: 18px 0 0; font-size: 0.86rem; line-height: 1.55; color: var(--ink-secondary); }
+
+    /* Contrasting Category C Guard Vault */
+    .guard-vault {
+      min-width: 0;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-top: 2px solid var(--protected-ink);
+      border-radius: var(--radius-panel);
+      padding: 24px;
+      box-shadow: inset 0 1px 0 var(--specular-top);
+    }
+
+    .protected-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .protected-title { margin: 0 0 3px; font-size: 1.05rem; font-weight: 650; color: var(--ink-primary); }
+    .protected-sub { margin: 0; font-size: 0.86rem; color: var(--ink-secondary); }
+
+    .protected-badge {
+      flex-shrink: 0;
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 0.77rem;
+      font-weight: 600;
+      color: var(--protected-ink);
+      background-color: var(--protected-bg);
+      border: 1px solid var(--protected-border);
+      white-space: nowrap;
+    }
+
+    .guard-list { display: flex; flex-direction: column; }
+    .guard-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 11px 0;
+      border-top: 1px solid var(--border-hairline);
+    }
+    .guard-name { font-size: 0.9rem; font-weight: 560; color: var(--ink-primary); line-height: 1.3; }
+    .guard-desc { margin-top: 2px; font-size: 0.8rem; color: var(--ink-secondary); }
+
+    .lock-switch {
+      position: relative;
+      flex-shrink: 0;
+      width: 44px;
+      height: 24px;
+      border-radius: var(--radius-pill);
+      background-color: var(--protected-bg);
+      border: 1px solid var(--protected-border);
+      transition: transform 120ms var(--ease-out);
+    }
+    .lock-switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background-color: var(--protected-ink);
+    }
+    .lock-switch:active { transform: scale(0.93); }
+
+    @keyframes lock-shake {
+      0%, 100% { transform: translateX(0); }
+      22% { transform: translateX(-5px); }
+      52% { transform: translateX(5px); }
+      78% { transform: translateX(-2px); }
+    }
+    .lock-switch.is-shaking { animation: lock-shake 220ms var(--ease-out); }
+
+    .guard-feedback {
+      margin-top: 14px;
+      min-height: 46px;
+      padding: 10px 12px;
+      border-radius: var(--radius-btn);
+      font-size: 0.84rem;
+      line-height: 1.45;
+      color: var(--ink-secondary);
+      background-color: var(--bg-deep);
+      border: 1px solid var(--border-hairline);
+      transition: border-color 160ms ease, color 160ms ease;
+    }
+    .guard-feedback.is-alert { color: var(--protected-ink); border-color: var(--protected-border); }
+
+    /* Shared machined panel */
+    .panel {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-panel);
+      padding: 22px;
+      box-shadow: inset 0 1px 0 var(--specular-top);
+      min-width: 0;
+    }
+
+    /* 100% App-Accurate 46-Icon Anodized Spectrum Studio */
+    .icon-controls-card { padding: 18px 22px; margin-bottom: 20px; }
+
+    .icon-controls-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .swatch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .swatch-label { font-size: 0.88rem; font-weight: 600; color: var(--ink-primary); margin-right: 4px; }
+
+    .app-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1.5px solid #475569;
+      padding: 3px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 150ms ease, transform 120ms var(--ease-out);
+    }
+    .app-swatch-fill { width: 100%; height: 100%; border-radius: 50%; display: block; }
+    .app-swatch:active { transform: scale(0.90); }
+    .app-swatch[aria-pressed="true"] { border-color: var(--ink-primary); box-shadow: 0 0 0 2px var(--accent-border); }
+    @media (hover: hover) and (pointer: fine) {
+      .app-swatch:hover { border-color: var(--ink-primary); transform: scale(1.08); }
+    }
+
+    .tint-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: var(--radius-btn);
+      background-color: var(--bg-deep);
+      border: 1px solid var(--border-hairline);
+    }
+    .tint-status-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      background-color: #5C6A8C;
+      flex-shrink: 0;
+    }
+    .tint-status-text {
+      font-size: 0.84rem;
+      font-weight: 560;
+      color: var(--ink-primary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .tint-sliders-row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto 210px;
+      gap: 14px;
+      align-items: center;
+    }
+    .slider-label-inline { font-size: 0.83rem; font-weight: 520; color: var(--ink-secondary); white-space: nowrap; }
+
+    /* Exact Spectrum & Intensity sliders from ObsidianTheme.xaml */
+    .pz-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 12px;
+      border-radius: 6px;
+      border: 1px solid #334054;
+      cursor: pointer;
+      outline-offset: 3px;
+    }
+    .pz-slider-spectrum {
+      background: linear-gradient(90deg, #FF3B30 0%, #FFCC00 17%, #34C759 33%, #00C7BE 50%, #007AFF 67%, #AF52DE 83%, #FF2D55 96%, #FF3B30 100%);
+    }
+    .pz-slider-intensity {
+      height: 10px;
+      background: linear-gradient(90deg, #525866 0%, #3B82F6 100%);
+    }
+    .pz-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #111319 0%, #111319 28%, #FFFFFF 32%, #FFFFFF 100%);
+      border: 2px solid #111319;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+      transition: transform 110ms var(--ease-out);
+    }
+    .pz-slider:active::-webkit-slider-thumb { transform: scale(1.12); }
+    .pz-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #111319 0%, #111319 28%, #FFFFFF 32%, #FFFFFF 100%);
+      border: 2px solid #111319;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+    }
+
+    .icon-studio-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 8.1fr) minmax(0, 3.9fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .icon-grid-panel { padding: 18px; }
+
+    .icon-filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .icon-filter-row .seg-bar { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .icon-filter-row .seg-bar::-webkit-scrollbar { display: none; }
+    .icon-grid-count { font-size: 0.82rem; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+      gap: 8px;
+    }
+
+    .icon-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 4px 8px;
+      border-radius: var(--radius-tile);
+      background-color: var(--icon-well-bg);
+      border: 1px solid #232836;
+      color: #C7CFE0;
+      transition: background-color 140ms ease, border-color 140ms ease, transform 120ms var(--ease-out);
+    }
+    .icon-tile.is-hidden { display: none; }
+    .icon-tile:active { transform: scale(0.95); }
+    .icon-tile[aria-pressed="true"] {
+      background-color: var(--icon-well-selected);
+      border-color: var(--accent);
+      color: #F2F4F8;
+      box-shadow: 0 0 0 1px var(--accent-border);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .icon-tile:hover:not([aria-pressed="true"]) {
+        background-color: var(--icon-well-hover);
+        border-color: #3A4256;
+        color: #F2F4F8;
+      }
+    }
+    .icon-tile canvas { width: 44px; height: 44px; display: block; }
+    .icon-tile-name {
+      font-size: 0.68rem;
+      line-height: 1.2;
+      text-align: center;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* 3D Icon Inspector + Live Mini Windows 11 Taskbar */
+    .inspector-card {
+      position: sticky;
+      top: calc(var(--header-h) + 20px);
+      padding: 20px;
+    }
+
+    .inspector-3d-wrap { perspective: 700px; margin-bottom: 14px; }
+    .inspector-3d-tile {
+      position: relative;
+      height: 176px;
+      border-radius: var(--radius-panel);
+      background: linear-gradient(180deg, #171B26 0%, #0E1017 100%);
+      border: 1px solid #2C3346;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 32px rgba(0, 0, 0, 0.40);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-style: preserve-3d;
+      overflow: hidden;
+    }
+    .inspector-3d-tile canvas {
+      width: 92px;
+      height: 92px;
+      transform: translateZ(26px);
+      filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.50));
+    }
+    .inspector-glint {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 200ms ease;
+    }
+    .inspector-3d-tile:hover .inspector-glint { opacity: 1; }
+
+    .inspector-name { margin: 0 0 3px; font-size: 1.1rem; font-weight: 660; color: var(--ink-primary); }
+    .inspector-file { margin: 0 0 14px; font-family: var(--font-mono); font-size: 0.79rem; color: var(--ink-secondary); }
+
+    /* Live Mini Windows 11 Taskbar Preview */
+    .taskbar-preview-label {
+      margin: 0 0 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+    .mini-taskbar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 46px;
+      padding: 0 12px;
+      border-radius: var(--radius-tile);
+      background-color: var(--taskbar-bg);
+      border: 1px solid var(--taskbar-border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      margin-bottom: 14px;
+    }
+    .tb-slot {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 140ms ease, transform 120ms var(--ease-out);
+    }
+    .tb-slot.is-active {
+      background-color: rgba(255, 255, 255, 0.10);
+    }
+    .tb-slot.is-active::after {
+      content: "";
+      position: absolute;
+      bottom: 2px;
+      width: 12px;
+      height: 2.5px;
+      border-radius: 2px;
+      background-color: #8BA8FF;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .tb-slot:hover { background-color: rgba(255, 255, 255, 0.12); transform: translateY(-2px); }
+    }
+    .tb-slot canvas { width: 22px; height: 22px; display: block; }
+
+    .size-strip {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px;
+      border-radius: var(--radius-tile);
+      background-color: #0F1118;
+      border: 1px solid #232836;
+      margin-bottom: 14px;
+    }
+    .size-sample {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      color: #98A2B6;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .size-sample canvas { display: block; }
+
+    .inspector-meta { display: flex; flex-direction: column; gap: 7px; font-size: 0.81rem; color: var(--ink-secondary); }
+    .inspector-meta strong { color: var(--ink-primary); font-weight: 600; }
+
+    /* Workflow & Recovery */
+    .split-two {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 44px;
+      align-items: start;
+    }
+    .split-two > * { min-width: 0; }
+
+    .workflow-list { display: flex; flex-direction: column; }
+    .workflow-item { padding: 18px 0; border-top: 1px solid var(--border-hairline); }
+    .workflow-item:last-child { border-bottom: 1px solid var(--border-hairline); }
+    .workflow-item h3 { margin: 0 0 6px; font-size: 1.04rem; font-weight: 640; color: var(--ink-primary); }
+    .workflow-item p { margin: 0; font-size: 0.93rem; line-height: 1.58; color: var(--ink-secondary); }
+
+    .recovery-card h3 { margin: 0 0 8px; font-size: 1.12rem; font-weight: 650; color: var(--ink-primary); }
+    .recovery-card > p { margin: 0 0 18px; font-size: 0.92rem; line-height: 1.58; color: var(--ink-secondary); }
+    .recovery-card code { overflow-wrap: anywhere; word-break: break-word; }
+
+    .cmd-block {
+      margin-bottom: 14px;
+      max-width: 100%;
+      border-radius: var(--radius-tile);
+      background-color: var(--bg-deep);
+      border: 1px solid var(--border-hairline);
+      overflow: hidden;
+    }
+    .cmd-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      font-size: 0.8rem;
+      color: var(--ink-secondary);
+    }
+    .copy-btn {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      flex-shrink: 0;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms var(--ease-out);
+    }
+    .copy-btn:active { transform: scale(0.94); }
+    .copy-btn.is-copied {
+      color: var(--protected-ink);
+      border-color: var(--protected-border);
+      background-color: var(--protected-bg);
+    }
+    .cmd-code {
+      margin: 0;
+      padding: 12px 14px;
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: var(--ink-primary);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .specs-accordion {
+      margin-top: 16px;
+      border-radius: var(--radius-panel);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      box-shadow: inset 0 1px 0 var(--specular-top);
+      overflow: hidden;
+    }
+    .specs-accordion summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 15px 20px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+      cursor: pointer;
+    }
+    .specs-accordion summary::-webkit-details-marker { display: none; }
+    .specs-chevron { transition: transform 200ms var(--ease-out); color: var(--ink-secondary); }
+    .specs-accordion[open] .specs-chevron { transform: rotate(180deg); }
+    .specs-body { padding: 0 20px 20px; border-top: 1px solid var(--border-hairline); }
+    .specs-grid { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .spec-item strong { display: block; font-size: 0.83rem; color: var(--ink-primary); margin-bottom: 2px; }
+    .spec-item span { display: block; font-size: 0.83rem; line-height: 1.45; color: var(--ink-secondary); }
+
+    /* Closing Download Band & Footer */
+    .close-band {
+      padding-block: 64px;
+      border-top: 1px solid var(--border-hairline);
+      background-color: var(--bg-deep);
+      content-visibility: auto;
+      contain-intrinsic-size: auto 220px;
+    }
+    .close-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; }
+    .close-copy h2 { margin: 0 0 8px; font-size: clamp(1.5rem, 2.4vw, 2rem); font-weight: 670; letter-spacing: -0.025em; }
+    .close-copy p { margin: 0; font-size: 0.95rem; color: var(--ink-secondary); }
+    .close-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+    .site-footer { padding-block: 34px 42px; border-top: 1px solid var(--border-hairline); font-size: 0.85rem; color: var(--ink-secondary); }
+    .footer-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 18px; }
+    .footer-links a { transition: color 150ms ease; }
+    @media (hover: hover) and (pointer: fine) { .footer-links a:hover { color: var(--ink-primary); } }
+    .footer-legal { display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; line-height: 1.55; color: var(--ink-muted); max-width: 82ch; }
+    .footer-legal a { color: var(--ink-secondary); text-decoration: underline; text-underline-offset: 2px; }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: var(--z-lightbox);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background-color: rgba(6, 7, 11, 0.90);
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+      transition: opacity 180ms var(--ease-out), visibility 0s linear 180ms;
+    }
+    .lightbox.is-open {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+      transition: opacity 180ms var(--ease-out), visibility 0s;
+    }
+    .lightbox-panel {
+      width: 100%;
+      max-width: 1180px;
+      border-radius: var(--radius-frame);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      transform: scale(0.96);
+      transition: transform 200ms var(--ease-out);
+      box-shadow: var(--shadow-float);
+    }
+    .lightbox.is-open .lightbox-panel { transform: scale(1); }
+    .lightbox-media { background-color: var(--bg-stage); display: flex; align-items: center; justify-content: center; max-height: 76dvh; overflow: hidden; }
+    .lightbox-media img { max-height: 76dvh; width: auto; max-width: 100%; object-fit: contain; }
+    .lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-top: 1px solid var(--border-hairline); }
+    .lightbox-caption { font-size: 0.9rem; color: var(--ink-primary); font-weight: 560; }
+    .lightbox-controls { display: flex; align-items: center; gap: 8px; }
+
+    /* Accessibility */
+    @media (prefers-reduced-transparency: reduce) {
+      .site-header, .site-header.is-scrolled { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: var(--bg-canvas); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+      html.js-ready .reveal { opacity: 1; transform: none; }
+      .hero-3d-rig, .inspector-3d-tile { transform: none !important; }
+    }
+
+    /* Responsive */
+    @media (max-width: 1080px) {
+      .hero-grid { grid-template-columns: 1fr; gap: 30px; }
+      .hero-copy { max-width: 60ch; }
+      .studio-plinth { padding: 16px; perspective: none; }
+      .hero-3d-rig { transform: none !important; }
+      .hero-layer-main { transform: none; }
+      .hero-layer-float, .hero-glint { display: none; }
+      .pipeline-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pipe-step { padding: 18px 16px; border-left: 0; border-bottom: 1px solid var(--border-hairline); }
+      .pipe-step + .pipe-step { padding-left: 16px; border-left: 0; }
+      .pipe-step:nth-child(even) { border-left: 1px solid var(--border-hairline); }
+      .walkthrough-theater, .explorer-grid, .split-two, .icon-studio-layout { grid-template-columns: 1fr; gap: 24px; }
+      .phase-rail { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; scrollbar-width: none; }
+      .phase-rail::-webkit-scrollbar { display: none; }
+      .phase-group { display: contents; }
+      .phase-group-title { display: none; }
+      .phase-items { flex-direction: row; border-left: 0; gap: 6px; }
+      .phase-btn { border-radius: var(--radius-btn); border: 1px solid var(--border-hairline); background-color: var(--bg-deep); padding: 8px 12px; white-space: nowrap; }
+      .phase-btn::before, .phase-idx { display: none; }
+      .inspector-card { position: static; }
+    }
+
+    @media (max-width: 768px) {
+      .nav-links, .header-download { display: none; }
+      .menu-toggle { display: inline-flex; }
+      .section { padding-block: 56px; }
+      .hero { padding-top: 28px; padding-bottom: 40px; }
+      .container { padding-inline: 16px; }
+      .panel, .guard-vault { padding: 18px; }
+      .hero-scene-bar { width: 100%; overflow-x: auto; scrollbar-width: none; }
+      .hero-scene-bar::-webkit-scrollbar { display: none; }
+      .preset-seg-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .preset-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+      .metric-num { font-size: 1.75rem; }
+      .specs-grid { grid-template-columns: 1fr; }
+      .tint-sliders-row { grid-template-columns: 1fr; gap: 10px; }
+      .icon-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+      .icon-tile canvas { width: 38px; height: 38px; }
+      .lightbox { padding: 12px; }
+      .lightbox-bar { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-sentinel" id="topSentinel" aria-hidden="true"></div>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" id="siteHeader">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Project Zero home">
+        <img src="docs/assets/logo.svg" alt="" width="28" height="28">
+        <span>Project Zero</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a class="nav-link" href="#walkthrough">Walkthrough</a>
+        <a class="nav-link" href="#presets">Presets</a>
+        <a class="nav-link" href="#icons">Icons</a>
+        <a class="nav-link" href="#recovery">Recovery</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch to light theme" title="Toggle theme">
+          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"></path>
+          </svg>
+        </button>
+
+        <a class="btn btn-primary btn-sm header-download" data-download-cta href="https://github.com/SoimulAuriu2/project-zero/releases/latest">Download</a>
+
+        <button class="icon-btn menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="mobileDrawer" aria-label="Open menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="mobile-drawer" id="mobileDrawer" aria-label="Mobile navigation">
+    <a href="#walkthrough">Walkthrough</a>
+    <a href="#presets">Presets</a>
+    <a href="#icons">Icons</a>
+    <a href="#recovery">Recovery</a>
+    <a href="https://github.com/SoimulAuriu2/project-zero">Source on GitHub</a>
+    <a class="btn btn-primary" data-download-cta href="https://github.com/SoimulAuriu2/project-zero/releases/latest">Download for Windows 11</a>
+  </nav>
+
+  <main id="main">
+    <!-- Hero: Studio-lit 3D Spatial Showcase -->
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-title h-anim h-title">Custom Windows 11 ISOs,<br>without the ADK.</h1>
+          <p class="hero-sub h-anim h-sub">Build a clean, bootable ISO from official Microsoft media in two minutes. Defender, Windows Update, and Store stay intact.</p>
+          <div class="hero-actions h-anim h-cta">
+            <a class="btn btn-primary" data-download-cta href="https://github.com/SoimulAuriu2/project-zero/releases/latest">Download for Windows 11</a>
+            <a class="btn btn-secondary" href="https://github.com/SoimulAuriu2/project-zero">Source on GitHub</a>
+          </div>
+        </div>
+
+        <div class="hero-showcase h-anim h-stage">
+          <div class="studio-plinth" id="heroStage">
+            <div class="hero-3d-rig" id="heroRig">
+              <button class="hero-layer-main" id="heroMainBtn" type="button" data-open-lightbox="0" aria-label="Inspect Zero Builder screenshot">
+                <img id="heroMainImg" src="docs/screenshots/zerobuilder-review.png" alt="Zero Builder review and build screen showing 43 removed apps, 2 policy changes, and 7 protected components" width="1550" height="1000" fetchpriority="high" decoding="async">
+              </button>
+              <div class="hero-glint" id="heroGlint" aria-hidden="true"></div>
+              <button class="hero-layer-float" id="heroFloatBtn" type="button" data-open-lightbox="2" aria-label="Inspect installer screenshot">
+                <img id="heroFloatImg" src="docs/screenshots/winpe-drive.png" alt="Project Zero C++20 WinPE drive selection installer" width="1400" height="875" decoding="async">
+              </button>
+            </div>
+          </div>
+
+          <div class="seg-bar hero-scene-bar" role="tablist" aria-label="Preview window pair" id="heroSceneBar">
+            <span class="seg-indicator" aria-hidden="true"></span>
+            <button class="seg-btn" type="button" role="tab" data-scene="build" aria-selected="true">Builder + WinPE</button>
+            <button class="seg-btn" type="button" role="tab" data-scene="style" aria-selected="false">Style + Account</button>
+            <button class="seg-btn" type="button" role="tab" data-scene="setup" aria-selected="false">Updates + Apps</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pipeline Rail -->
+    <div class="pipeline-rail">
+      <div class="container pipeline-grid">
+        <div class="pipe-step">
+          <span class="pipe-title">Official Microsoft ISO</span>
+          <span class="pipe-meta">Mounted read-only, untouched</span>
+        </div>
+        <div class="pipe-step">
+          <span class="pipe-title">Fast IMAPI2 build</span>
+          <span class="pipe-meta">~15 MB temp, 0 ADK needed</span>
+        </div>
+        <div class="pipe-step">
+          <span class="pipe-title">C++20 WinPE installer</span>
+          <span class="pipe-meta">UEFI GPT &amp; Legacy BIOS MBR</span>
+        </div>
+        <div class="pipe-step">
+          <span class="pipe-title" id="releaseVersionLabel">Latest release: v1.4.5</span>
+          <span class="pipe-meta">7 essentials locked, GPL-3.0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Theater Walkthrough (Asymmetric 4/8 Split) -->
+    <section class="section reveal" id="walkthrough">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title">See every step from builder to desktop</h2>
+          <p class="section-desc">Walk through Zero Builder, the statically linked C++20 boot installer, and the first-boot setup flow. Swipe or use the rail to switch screens.</p>
+        </div>
+
+        <div class="walkthrough-theater">
+          <div class="phase-rail" id="phaseRail" role="tablist" aria-label="Application screens"></div>
+
+          <div class="theater-stage-wrap">
+            <div class="stage-card">
+              <div class="stage-media" id="stageSwipeArea">
+                <img id="stageImage" src="docs/screenshots/zerobuilder-review.png" alt="Zero Builder Review and build screen" width="1550" height="1000" decoding="async">
+                <div class="stage-loading" id="stageLoading">Loading animated walkthrough...</div>
+              </div>
+              <div class="stage-footer">
+                <div>
+                  <h3 class="stage-caption-title" id="stageTitle">Review and build</h3>
+                  <p class="stage-caption-text" id="stageDesc">Check selected removals, stage .inf hardware drivers, toggle CompactOS and Reserved Storage, and stream a bootable UDF 1.02 ISO directly with Windows IMAPI2.</p>
+                </div>
+                <div class="stage-controls">
+                  <button class="icon-btn" type="button" id="stagePrev" aria-label="Previous screen">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                  </button>
+                  <button class="icon-btn" type="button" id="stageNext" aria-label="Next screen">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                  </button>
+                  <button class="btn btn-secondary btn-sm" type="button" id="stageExpand">Inspect full size</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Open Editorial Preset Explorer + Locked Category C Vault -->
+    <section class="section reveal" id="presets">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title">Choose how much to clean</h2>
+          <p class="section-desc">Presets apply exact JSON definitions from the repository. Everything stays reversible, and core Windows components stay locked at the guard level.</p>
+        </div>
+
+        <div class="explorer-grid">
+          <div class="explorer-open">
+            <div class="seg-bar preset-seg-bar" role="tablist" aria-label="Configuration presets" id="presetTabs">
+              <span class="seg-indicator" aria-hidden="true"></span>
+              <button class="seg-btn" type="button" role="tab" data-preset="minimal" aria-selected="false">Minimal Safe</button>
+              <button class="seg-btn" type="button" role="tab" data-preset="balanced" aria-selected="true">Balanced Privacy</button>
+              <button class="seg-btn" type="button" role="tab" data-preset="gaming" aria-selected="false">Gaming Clean</button>
+              <button class="seg-btn" type="button" role="tab" data-preset="maximum" aria-selected="false">Maximum Clean</button>
+            </div>
+
+            <div class="preset-metrics">
+              <div>
+                <div class="metric-num" id="statApps">43</div>
+                <div class="metric-label">Apps removed</div>
+              </div>
+              <div>
+                <div class="metric-num" id="statPolicies">12</div>
+                <div class="metric-label">Policies &amp; features</div>
+              </div>
+              <div>
+                <div class="metric-num is-protected">7 / 7</div>
+                <div class="metric-label">Essentials locked</div>
+              </div>
+            </div>
+
+            <div class="preset-detail" id="presetDetail" aria-live="polite">
+              <p class="preset-summary" id="presetSummary"></p>
+              <div class="preset-group-label" id="presetPoliciesLabel">Policies and features included</div>
+              <div class="chip-group" id="presetChips"></div>
+              <p class="chip-note" id="presetNote"></p>
+            </div>
+          </div>
+
+          <div class="guard-vault">
+            <div class="protected-head">
+              <div>
+                <h3 class="protected-title">Protected essentials</h3>
+                <p class="protected-sub">Try toggling any item below.</p>
+              </div>
+              <span class="protected-badge">Category C locked</span>
+            </div>
+
+            <div class="guard-list" id="guardList"></div>
+
+            <div class="guard-feedback" id="guardFeedback" role="status" aria-live="polite">
+              ProtectedComponentGuard keeps Microsoft Defender, Store, Update, WinRE, and shared runtimes intact in every preset.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 100% App-Accurate 46-Icon Anodized Spectrum Studio + Live Mini Taskbar -->
+    <section class="section reveal" id="icons">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title">46 system icons, exact anodized tint engine</h2>
+          <p class="section-desc">Pre-indexed pixel engine ported verbatim from IconTintEngine.cs on the real 64px transparent .ico pack. White glyphs, shadows, and alpha edges stay sharp with zero DLL edits.</p>
+        </div>
+
+        <div class="panel icon-controls-card">
+          <div class="icon-controls-top">
+            <div class="swatch-row" role="group" aria-label="Icon finish presets">
+              <span class="swatch-label">Icon finish</span>
+              <button class="btn btn-secondary btn-xs" type="button" id="iconOriginalBtn" data-tint="Default">Original</button>
+              <button class="app-swatch" type="button" data-tint="#737373" title="Monochrome Graphite" aria-label="Monochrome Graphite" aria-pressed="false">
+                <span class="app-swatch-fill" style="background-color: #737373;"></span>
+              </button>
+              <button class="app-swatch" type="button" data-tint="#8B5CF6" title="Anodized Violet" aria-label="Anodized Violet" aria-pressed="false">
+                <span class="app-swatch-fill" style="background-color: #8B5CF6;"></span>
+              </button>
+              <button class="app-swatch" type="button" data-tint="#EF4444" title="Crimson Slate" aria-label="Crimson Slate" aria-pressed="false">
+                <span class="app-swatch-fill" style="background-color: #EF4444;"></span>
+              </button>
+              <button class="app-swatch" type="button" data-tint="#10B981" title="Emerald" aria-label="Emerald" aria-pressed="false">
+                <span class="app-swatch-fill" style="background-color: #10B981;"></span>
+              </button>
+              <button class="app-swatch" type="button" data-tint="#F59E0B" title="Warm Amber" aria-label="Warm Amber" aria-pressed="false">
+                <span class="app-swatch-fill" style="background-color: #F59E0B;"></span>
+              </button>
+              <button class="app-swatch" type="button" data-tint="#EC4899" title="Rose" aria-label="Rose" aria-pressed="false">
+                <span class="app-swatch-fill" style="background-color: #EC4899;"></span>
+              </button>
+              <button class="app-swatch" type="button" data-tint="#06B6D4" title="Glacier Cyan" aria-label="Glacier Cyan" aria-pressed="false">
+                <span class="app-swatch-fill" style="background-color: #06B6D4;"></span>
+              </button>
+            </div>
+
+            <div class="tint-status">
+              <span class="tint-status-dot" id="tintSwatchDot"></span>
+              <span class="tint-status-text" id="tintStatusLabel">Original Titanium-Slate</span>
+              <button class="copy-btn" type="button" id="copyHexBtn" hidden>Copy hex</button>
+            </div>
+          </div>
+
+          <div class="tint-sliders-row">
+            <label class="slider-label-inline" for="spectrumSlider">Spectrum</label>
+            <input class="pz-slider pz-slider-spectrum" id="spectrumSlider" type="range" min="0" max="360" value="217" step="1">
+            <label class="slider-label-inline" for="intensitySlider">Intensity</label>
+            <input class="pz-slider pz-slider-intensity" id="intensitySlider" type="range" min="0" max="100" value="75" step="1">
+          </div>
+        </div>
+
+        <div class="icon-studio-layout">
+          <div class="panel icon-grid-panel">
+            <div class="icon-filter-row">
+              <div class="seg-bar" role="tablist" aria-label="Filter icon pack" id="iconFilterTabs">
+                <span class="seg-indicator" aria-hidden="true"></span>
+                <button class="seg-btn" type="button" role="tab" data-cat="all" aria-selected="true">All 46</button>
+                <button class="seg-btn" type="button" role="tab" data-cat="system" aria-selected="false">System</button>
+                <button class="seg-btn" type="button" role="tab" data-cat="folders" aria-selected="false">Folders</button>
+                <button class="seg-btn" type="button" role="tab" data-cat="drives" aria-selected="false">Drives</button>
+                <button class="seg-btn" type="button" role="tab" data-cat="files" aria-selected="false">File Types</button>
+              </div>
+              <span class="icon-grid-count" id="iconGridCount">Showing 46 icons</span>
+            </div>
+
+            <div class="icon-grid" id="iconGrid" aria-label="46 Project Zero icons"></div>
+          </div>
+
+          <aside class="panel inspector-card" aria-label="Selected icon inspector">
+            <div class="inspector-3d-wrap">
+              <div class="inspector-3d-tile" id="inspectorTile">
+                <canvas id="inspectorCanvas" width="128" height="128" aria-label="Selected icon live preview"></canvas>
+                <div class="inspector-glint" id="inspectorGlint" aria-hidden="true"></div>
+              </div>
+            </div>
+
+            <h3 class="inspector-name" id="inspectorName">Control Panel</h3>
+            <p class="inspector-file" id="inspectorFile">control-panel.ico</p>
+
+            <p class="taskbar-preview-label">Live Windows 11 taskbar preview</p>
+            <div class="mini-taskbar" id="miniTaskbar" aria-label="Live tinted icons in a mini taskbar"></div>
+
+            <div class="size-strip" aria-label="Windows Explorer rendered sizes">
+              <div class="size-sample"><canvas id="size16" width="16" height="16"></canvas><span>16px</span></div>
+              <div class="size-sample"><canvas id="size24" width="24" height="24"></canvas><span>24px</span></div>
+              <div class="size-sample"><canvas id="size32" width="32" height="32"></canvas><span>32px</span></div>
+              <div class="size-sample"><canvas id="size48" width="48" height="48"></canvas><span>48px</span></div>
+            </div>
+
+            <div class="inspector-meta">
+              <div><strong>Category:</strong> <span id="inspectorCat">System</span></div>
+              <div><strong>Applied via:</strong> <span id="inspectorHook">Control Panel CLSID override</span></div>
+              <div><strong>SFC status:</strong> <span>Clean under sfc /scannow and Windows Update</span></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- How a Build Runs & One-Click Recovery -->
+    <section class="section reveal" id="recovery">
+      <div class="container split-two">
+        <div>
+          <div class="section-header" style="margin-bottom: 22px;">
+            <h2 class="section-title">How a build runs</h2>
+            <p class="section-desc">Everything runs locally on your PC using Windows' own servicing and disc authoring APIs.</p>
+          </div>
+
+          <div class="workflow-list">
+            <div class="workflow-item">
+              <h3>Pick an official ISO</h3>
+              <p>Zero Builder mounts your Windows 11 x64 ISO read-only to read editions and provisioned apps from install.wim or install.esd. Your original file is never modified.</p>
+            </div>
+            <div class="workflow-item">
+              <h3>Review your preset</h3>
+              <p>Every removal and policy lives as readable JSON under catalog/modifications/. Add optional .inf driver folders, pick Winget starter apps, or choose an account mode.</p>
+            </div>
+            <div class="workflow-item">
+              <h3>Build in two minutes</h3>
+              <p>In Fast ISO mode, Zero Builder uses about 15 MB of temporary space and streams a UDF 1.02 ISO directly through Windows IMAPI2 with dual BIOS and UEFI boot entries.</p>
+            </div>
+            <div class="workflow-item">
+              <h3>Boot and install</h3>
+              <p>The statically linked C++20 WinPE installer detects UEFI GPT or Legacy BIOS MBR automatically, prevents silent BitLocker auto-encryption, and launches offline setup or Microsoft Online OOBE.</p>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel recovery-card">
+            <h3>Undo changes with Restore-Defaults</h3>
+            <p>Every built installation includes <code>C:\Windows\Setup\ProjectZero\Restore-Defaults.cmd</code>. Right-click it and run as administrator, or run either command below to return to stock Windows 11 icons and policies.</p>
+
+            <div class="cmd-block">
+              <div class="cmd-head">
+                <span>Restore icons and optional policies</span>
+                <button class="copy-btn" type="button" data-copy="cmd-full">Copy</button>
+              </div>
+              <pre class="cmd-code" id="cmd-full">powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1"</pre>
+            </div>
+
+            <div class="cmd-block" style="margin-bottom: 0;">
+              <div class="cmd-head">
+                <span>Restore only the 46 system icons</span>
+                <button class="copy-btn" type="button" data-copy="cmd-icons">Copy</button>
+              </div>
+              <pre class="cmd-code" id="cmd-icons">powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Windows\Setup\ProjectZero\Restore-Defaults.ps1" -IconsOnly</pre>
+            </div>
+          </div>
+
+          <details class="specs-accordion">
+            <summary>
+              <span>Technical specs and requirements</span>
+              <svg class="specs-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </summary>
+            <div class="specs-body">
+              <div class="specs-grid">
+                <div class="spec-item">
+                  <strong>Host requirements</strong>
+                  <span>Windows 11 x64 with administrator rights and 6 to 8 GB of free disk space for output ISO creation.</span>
+                </div>
+                <div class="spec-item">
+                  <strong>Application stack</strong>
+                  <span>.NET 10 WPF desktop builder, statically linked C++20 WinPE installer, and x64 .NET 4.7.2 first-boot setup.</span>
+                </div>
+                <div class="spec-item">
+                  <strong>Firmware and boot</strong>
+                  <span>Dual El Torito BIOS (etfsboot.com) and UEFI (efisys.bin) boot with automatic GPT or MBR partitioning.</span>
+                </div>
+                <div class="spec-item">
+                  <strong>BitLocker and DLL safety</strong>
+                  <span>Prevents silent automatic Device Encryption on install (still manually toggleable) and never patches Windows DLLs.</span>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Closing Band -->
+    <section class="close-band reveal">
+      <div class="container close-inner">
+        <div class="close-copy">
+          <h2>Ready to build a cleaner ISO?</h2>
+          <p>Download the portable ZIP, test the output in a VM first, and keep your original Windows 11 media untouched.</p>
+        </div>
+        <div class="close-actions">
+          <a class="btn btn-primary" data-download-cta href="https://github.com/SoimulAuriu2/project-zero/releases/latest">Download for Windows 11</a>
+          <a class="btn btn-secondary" href="https://ko-fi.com/soimulauriu">Support on Ko-fi</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <span>Made by <strong>SoimulAuriu</strong> under GPL-3.0</span>
+        <div class="footer-links">
+          <a href="https://github.com/SoimulAuriu2/project-zero">GitHub</a>
+          <a href="https://github.com/SoimulAuriu2/project-zero/releases">Releases</a>
+          <a href="https://github.com/SoimulAuriu2/project-zero/issues">Issues</a>
+          <a href="https://github.com/SoimulAuriu2/project-zero/discussions">Discussions</a>
+          <a href="https://github.com/SoimulAuriu2/project-zero/blob/main/LICENSE">License</a>
+          <a href="https://ko-fi.com/soimulauriu">Ko-fi</a>
+        </div>
+      </div>
+      <div class="footer-legal">
+        <span>Optional online wallpapers come from <a href="https://github.com/ilyamiro/shell-wallpapers">ilyamiro/shell-wallpapers</a> and are fetched only when you open the online wallpaper browser inside Zero Builder.</span>
+        <span>Project Zero is an independent open-source tool. It is not affiliated with Microsoft Corporation or Google's Project Zero security research team (<a href="https://googleprojectzero.blogspot.com/">googleprojectzero.blogspot.com</a>). This repository does not distribute Windows ISOs, WIM images, ADK binaries, or activation bypasses.</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightboxCaption" aria-hidden="true">
+    <div class="lightbox-panel">
+      <div class="lightbox-media">
+        <img id="lightboxImage" src="docs/screenshots/zerobuilder-review.png" alt="Screenshot preview" width="1550" height="1000" decoding="async">
+      </div>
+      <div class="lightbox-bar">
+        <span class="lightbox-caption" id="lightboxCaption">Review and build</span>
+        <div class="lightbox-controls">
+          <button class="icon-btn" type="button" id="lightboxPrev" aria-label="Previous screenshot">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+          </button>
+          <button class="icon-btn" type="button" id="lightboxNext" aria-label="Next screenshot">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+          <button class="btn btn-secondary btn-sm" type="button" id="lightboxClose">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var isFinePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      document.documentElement.classList.add('js-ready');
+
+      /* ---------- 1. Data Definitions ---------- */
+
+      var screens = [
+        { id: 'review', group: 'Zero Builder', label: 'Review and build', title: 'Review and build', desc: 'Check selected removals, stage .inf hardware drivers, toggle CompactOS and Reserved Storage, and stream a bootable UDF 1.02 ISO directly with Windows IMAPI2.', src: 'docs/screenshots/zerobuilder-review.png', alt: 'Zero Builder review and build screen showing removed apps, policy count, and protected components', w: 1550, h: 1000 },
+        { id: 'style', group: 'Zero Builder', label: 'Style and account', title: 'Style and account defaults', desc: 'Pick dark mode, bundled 4K wallpapers or the opt-in online wallpaper browser, taskbar alignment, icon tint color, and local or Microsoft Online OOBE account mode.', src: 'docs/screenshots/zerobuilder-style.png', alt: 'Zero Builder style and account configuration screen', w: 1550, h: 1000 },
+        { id: 'winpe', group: 'Boot Installer', label: 'WinPE drive installer', title: 'Native C++20 WinPE drive installer', desc: 'Automatically detects UEFI GPT or Legacy BIOS MBR firmware, supports custom partitions and drvload.exe driver loading, and keeps Standard Setup one click away.', src: 'docs/screenshots/winpe-drive.png', alt: 'Project Zero C++20 WinPE drive selection screen', w: 1400, h: 875 },
+        { id: 'region', group: 'First-Boot Setup', label: 'Offline region', title: 'First-boot region and keyboard setup', desc: 'Choose your country, time zone, and keyboard layout offline on first boot without getting pushed through Microsoft login loops.', src: 'docs/screenshots/setup-region.png', alt: 'Project Zero first-boot region and keyboard layout screen', w: 1400, h: 875 },
+        { id: 'account', group: 'First-Boot Setup', label: 'Local account', title: 'Local account creation', desc: 'Set your administrator username, optional password, and PC name directly on first boot, or pick Microsoft Online OOBE during build.', src: 'docs/screenshots/setup-account.png', alt: 'Project Zero first-boot local account creation screen', w: 1400, h: 875 },
+        { id: 'updates', group: 'First-Boot Setup', label: 'System updates', title: 'Optional system and driver updates', desc: 'Install Defender definitions, hardware drivers, and Windows cumulative updates before reaching the desktop so CPU and disk settle early.', src: 'docs/screenshots/setup-updates.png', alt: 'Project Zero first-boot Defender, driver, and Windows Update screen', w: 1400, h: 875 },
+        { id: 'apps', group: 'First-Boot Setup', label: 'Winget starter apps', title: 'Optional Winget starter apps', desc: 'Pick from 12 curated starter apps installed via Microsoft Winget after desktop sign-in. Zero apps are selected by default.', src: 'docs/screenshots/setup-apps.png', alt: 'Project Zero first-boot Winget starter apps selector', w: 1400, h: 875 },
+        { id: 'demo', group: 'Live Capture', label: 'Animated demo', title: 'End-to-end animated walkthrough', desc: 'A short capture covering Zero Builder configuration, WinPE boot installation, and the first-boot setup flow.', src: 'docs/assets/demo.gif', alt: 'Animated walkthrough of Project Zero from Zero Builder through WinPE and first-boot setup', w: 1280, h: 720, lazyGif: true }
+      ];
+
+      var heroScenes = {
+        build: { mainSrc: 'docs/screenshots/zerobuilder-review.png', mainAlt: 'Zero Builder review and build screen', mainW: 1550, mainH: 1000, mainIdx: 0, floatSrc: 'docs/screenshots/winpe-drive.png', floatAlt: 'Project Zero WinPE drive installer', floatW: 1400, floatH: 875, floatIdx: 2 },
+        style: { mainSrc: 'docs/screenshots/zerobuilder-style.png', mainAlt: 'Zero Builder style and account screen', mainW: 1550, mainH: 1000, mainIdx: 1, floatSrc: 'docs/screenshots/setup-account.png', floatAlt: 'Project Zero local account creation screen', floatW: 1400, floatH: 875, floatIdx: 4 },
+        setup: { mainSrc: 'docs/screenshots/setup-updates.png', mainAlt: 'Project Zero first-boot updates screen', mainW: 1400, mainH: 875, mainIdx: 5, floatSrc: 'docs/screenshots/setup-apps.png', floatAlt: 'Project Zero Winget starter apps screen', floatW: 1400, floatH: 875, floatIdx: 6 }
+      };
+
+      var presets = {
+        minimal: {
+          apps: 35, policies: 3,
+          summary: 'Removes promotional inbox apps and keeps desktop behavior close to stock Windows 11. Best for a light cleanup with minimal policy changes.',
+          label: 'Quiet desktop policies included',
+          chips: ['Widgets feed off', 'Edge background and startup boost off', 'Consumer Features auto-installs off'],
+          note: 'Keeps legacy Windows Media Player filters, PowerShell ISE, WordPad, Hibernation, SysMain, and default window transparency enabled.'
+        },
+        balanced: {
+          apps: 43, policies: 12,
+          summary: 'Removes default-approved consumer apps and applies supported privacy policies without turning off everyday features like Game Bar, Hibernation, or transparency.',
+          label: 'Privacy and background policies included',
+          chips: ['Diagnostic Data: Required', 'Advertising ID off', 'Consumer Features off', 'Activity History off', 'Copilot policy off', 'Widgets feed off', 'Bing Start Search off', 'Lock Screen ads off', 'Delivery Optimization LAN-only', 'Remote Assistance off', 'Edge background off', 'Windows Recall disabled'],
+          note: 'Windows 11 Pro always keeps Required servicing and security telemetry active. Optional diagnostic uploads stay off.'
+        },
+        gaming: {
+          apps: 43, policies: 16,
+          summary: 'Builds on Balanced Privacy with lower background CPU, VRAM, and SSD overhead for games while leaving Remote Assistance and legacy WMP filters untouched.',
+          label: 'Additional gaming and runtime optimizations',
+          chips: ['Game DVR capture off', 'Background Store apps restricted', 'SysMain disabled', 'Hibernation off (reclaims hiberfil.sys)', 'Defender idle scan CPU capped at 25%', 'Plus Balanced Privacy policies (except Remote Assistance)'],
+          note: 'Microsoft Defender real-time protection stays 100% active. Legacy WMP DirectShow filters stay installed for older game cutscenes.'
+        },
+        maximum: {
+          apps: 45, policies: 26,
+          summary: 'Removes all 45 safe Category A apps plus optional legacy capabilities, window blur, and Location services for the smallest idle footprint on low-RAM PCs.',
+          label: 'Extra removals and low-footprint tweaks',
+          chips: ['All Balanced + Gaming policies', 'Window transparency off', 'Location policy off', 'Steps Recorder removed', 'Math Recognizer removed', 'WordPad removed', 'PowerShell ISE removed', 'Fax and Scan removed', 'XPS Document Writer removed', 'Work Folders client removed'],
+          note: 'Every optional capability can still be added back later from Settings -> Optional Features or via Restore-Defaults.ps1.'
+        }
+      };
+
+      var protectedItems = [
+        { name: 'Microsoft Defender & Windows Security', desc: 'Real-time protection, Firewall, and security updates' },
+        { name: 'Microsoft Store', desc: 'Store client, app updates, and GPU control panels' },
+        { name: 'App Installer (winget)', desc: 'MSIX/AppX deployment and winget package manager' },
+        { name: 'Core UWP & WinUI Runtimes', desc: 'VCLibs, UI.Xaml, and .NET Native frameworks' },
+        { name: 'Xbox Services & Gaming Dependencies', desc: 'Controller input, DirectX, and PC Game Pass' },
+        { name: 'Windows Update, Servicing & WinRE', desc: 'Cumulative updates, DISM servicing, and recovery' },
+        { name: 'Core Inbox Utilities', desc: 'Terminal, Calculator, Notepad, Paint, and Snipping Tool' }
+      ];
+
+      // Exact order from MainViewModel.cs lines 2238-2246
+      var iconCatalog = [
+        { file: 'this-pc.ico', label: 'This PC', cat: 'system', hook: 'Shell Icons & Desktop CLSID' },
+        { file: 'network.ico', label: 'Network', cat: 'system', hook: 'Desktop CLSID override' },
+        { file: 'control-panel.ico', label: 'Control Panel', cat: 'system', hook: 'Control Panel CLSID override' },
+        { file: 'settings.ico', label: 'Settings', cat: 'system', hook: 'Start / shell shortcut icon' },
+        { file: 'explorer.ico', label: 'File Explorer', cat: 'system', hook: 'Taskbar File Explorer.lnk' },
+        { file: 'home.ico', label: 'Home', cat: 'system', hook: 'Explorer Home CLSID' },
+        { file: 'gallery.ico', label: 'Gallery', cat: 'system', hook: 'Explorer Gallery CLSID' },
+        { file: 'recycle-empty.ico', label: 'Recycle Empty', cat: 'system', hook: 'Recycle Bin empty CLSID' },
+        { file: 'recycle-full.ico', label: 'Recycle Full', cat: 'system', hook: 'Recycle Bin full CLSID' },
+        { file: 'uac-shield.ico', label: 'UAC Shield', cat: 'system', hook: 'Shell Icons overlay index 77' },
+        { file: 'shortcut-overlay.ico', label: 'Shortcut Badge', cat: 'system', hook: 'Shell Icons overlay index 29' },
+        { file: 'printer.ico', label: 'Printer', cat: 'system', hook: 'Shell Icons device override' },
+        { file: 'app-default.ico', label: 'Default App', cat: 'system', hook: 'Shell Icons fallback index 2' },
+        { file: 'user-folder.ico', label: 'User', cat: 'folders', hook: 'User profile CLSID / desktop.ini' },
+        { file: 'folder.ico', label: 'Folder', cat: 'folders', hook: 'Shell Icons index 3' },
+        { file: 'folder-open.ico', label: 'Open Folder', cat: 'folders', hook: 'Shell Icons index 4' },
+        { file: 'folder-desktop.ico', label: 'Desktop', cat: 'folders', hook: 'Known folder desktop.ini' },
+        { file: 'folder-documents.ico', label: 'Documents', cat: 'folders', hook: 'Known folder desktop.ini' },
+        { file: 'folder-downloads.ico', label: 'Downloads', cat: 'folders', hook: 'Known folder desktop.ini' },
+        { file: 'folder-pictures.ico', label: 'Pictures', cat: 'folders', hook: 'Known folder desktop.ini' },
+        { file: 'folder-music.ico', label: 'Music', cat: 'folders', hook: 'Known folder desktop.ini' },
+        { file: 'folder-videos.ico', label: 'Videos', cat: 'folders', hook: 'Known folder desktop.ini' },
+        { file: 'folder-favorites.ico', label: 'Favorites', cat: 'folders', hook: 'Known folder desktop.ini' },
+        { file: 'drive-os.ico', label: 'OS Drive', cat: 'drives', hook: 'Shell Icons drive overlay' },
+        { file: 'drive-fixed.ico', label: 'Local Disk', cat: 'drives', hook: 'Shell Icons index 8' },
+        { file: 'drive-network.ico', label: 'Net Drive', cat: 'drives', hook: 'Shell Icons index 9' },
+        { file: 'drive-network-off.ico', label: 'Net Offline', cat: 'drives', hook: 'Shell Icons index 10' },
+        { file: 'drive-usb.ico', label: 'USB Blade', cat: 'drives', hook: 'Shell Icons index 7' },
+        { file: 'drive-optical.ico', label: 'Optical Disc', cat: 'drives', hook: 'Shell Icons index 11' },
+        { file: 'file-generic.ico', label: 'Document', cat: 'files', hook: 'Shell Icons index 0' },
+        { file: 'file-text.ico', label: 'Text', cat: 'files', hook: 'ProgID DefaultIcon (.txt)' },
+        { file: 'file-image.ico', label: 'Image', cat: 'files', hook: 'ProgID DefaultIcon (images)' },
+        { file: 'file-audio.ico', label: 'Audio', cat: 'files', hook: 'ProgID DefaultIcon (audio)' },
+        { file: 'file-video.ico', label: 'Video', cat: 'files', hook: 'ProgID DefaultIcon (video)' },
+        { file: 'file-archive.ico', label: 'Archive', cat: 'files', hook: 'ProgID DefaultIcon (.zip/.7z)' },
+        { file: 'file-code.ico', label: 'Code', cat: 'files', hook: 'ProgID DefaultIcon (source files)' },
+        { file: 'file-iso.ico', label: 'ISO Image', cat: 'files', hook: 'ProgID DefaultIcon (.iso)' },
+        { file: 'file-dll.ico', label: 'System DLL', cat: 'files', hook: 'ProgID DefaultIcon (.dll/.sys)' },
+        { file: 'file-msi.ico', label: 'Installer', cat: 'files', hook: 'ProgID DefaultIcon (.msi/.exe)' },
+        { file: 'file-reg.ico', label: 'Registry', cat: 'files', hook: 'ProgID DefaultIcon (.reg)' },
+        { file: 'file-font.ico', label: 'Font File', cat: 'files', hook: 'ProgID DefaultIcon (.ttf/.otf)' },
+        { file: 'file-config.ico', label: 'Config', cat: 'files', hook: 'ProgID DefaultIcon (.json/.ini)' },
+        { file: 'file-ps1.ico', label: 'PowerShell', cat: 'files', hook: 'ProgID DefaultIcon (.ps1)' },
+        { file: 'file-pdf.ico', label: 'PDF Doc', cat: 'files', hook: 'ProgID DefaultIcon (.pdf)' },
+        { file: 'file-web.ico', label: 'Web / URL', cat: 'files', hook: 'ProgID DefaultIcon (.html/.url)' },
+        { file: 'edge.ico', label: 'Edge Browser', cat: 'system', hook: 'Desktop & taskbar .lnk shortcuts' }
+      ];
+
+      /* ---------- 2. Pre-Indexed Fast Port of IconTintEngine.cs ---------- */
+
+      var IconTintEngine = {
+        rgbToHsl: function (r, g, b) {
+          var rf = r / 255.0, gf = g / 255.0, bf = b / 255.0;
+          var max = rf > gf ? (rf > bf ? rf : bf) : (gf > bf ? gf : bf);
+          var min = rf < gf ? (rf < bf ? rf : bf) : (gf < bf ? gf : bf);
+          var light = (max + min) * 0.5;
+          var delta = max - min;
+          if (delta < 1e-6) return { h: 0.0, s: 0.0, l: light };
+          var sat = light > 0.5 ? delta / (2.0 - max - min) : delta / (max + min);
+          var h;
+          if (Math.abs(max - rf) < 1e-9) h = (gf - bf) / delta + (gf < bf ? 6.0 : 0.0);
+          else if (Math.abs(max - gf) < 1e-9) h = (bf - rf) / delta + 2.0;
+          else h = (rf - gf) / delta + 4.0;
+          var hueDeg = (h * 60.0) % 360.0;
+          if (hueDeg < 0) hueDeg += 360.0;
+          return { h: hueDeg, s: sat, l: light };
+        },
+
+        hslToRgb: function (hueDeg, sat, light) {
+          if (sat <= 1e-6) {
+            var v = Math.max(0, Math.min(255, Math.round(light * 255.0)));
+            return { r: v, g: v, b: v };
+          }
+          var h = (((hueDeg % 360.0) + 360.0) % 360.0) / 360.0;
+          var q = light < 0.5 ? light * (1.0 + sat) : light + sat - light * sat;
+          var p = 2.0 * light - q;
+          function hr(t) {
+            if (t < 0.0) t += 1.0;
+            if (t > 1.0) t -= 1.0;
+            if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
+            if (t < 0.5) return q;
+            if (t < 2.0 / 3.0) return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+            return p;
+          }
+          return {
+            r: Math.max(0, Math.min(255, Math.round(hr(h + 1.0 / 3.0) * 255.0))),
+            g: Math.max(0, Math.min(255, Math.round(hr(h) * 255.0))),
+            b: Math.max(0, Math.min(255, Math.round(hr(h - 1.0 / 3.0) * 255.0)))
+          };
+        },
+
+        tryParseTintHex: function (hex) {
+          if (!hex || typeof hex !== 'string') return null;
+          var trimmed = hex.trim();
+          if (!trimmed || trimmed.toLowerCase() === 'default') return null;
+          var clean = trimmed.charAt(0) === '#' ? trimmed.slice(1) : trimmed;
+          if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+          var r = parseInt(clean.slice(0, 2), 16);
+          var g = parseInt(clean.slice(2, 4), 16);
+          var b = parseInt(clean.slice(4, 6), 16);
+          var hsl = IconTintEngine.rgbToHsl(r, g, b);
+          return { h: hsl.h, s: hsl.s, r: r, g: g, b: b, hex: '#' + clean.toUpperCase() };
+        },
+
+        formatHexFromHueSat: function (hueDeg, sat) {
+          var clampedSat = Math.max(0.0, Math.min(1.0, sat));
+          if (clampedSat < 0.03) return '#808080';
+          var wrappedHue = ((hueDeg % 360.0) + 360.0) % 360.0;
+          var rgb = IconTintEngine.hslToRgb(wrappedHue, clampedSat, 0.56);
+          function hx(n) { var s = n.toString(16).toUpperCase(); return s.length === 1 ? '0' + s : s; }
+          return '#' + hx(rgb.r) + hx(rgb.g) + hx(rgb.b);
+        },
+
+        // Pre-index only tintable pixels once so slider drags run in < 1ms
+        buildIndex: function (srcData) {
+          var count = 0;
+          var len = srcData.length;
+          for (var i = 0; i < len; i += 4) {
+            if (srcData[i + 3] === 0) continue;
+            var rf = srcData[i] / 255.0, gf = srcData[i + 1] / 255.0, bf = srcData[i + 2] / 255.0;
+            var max = rf > gf ? (rf > bf ? rf : bf) : (gf > bf ? gf : bf);
+            var min = rf < gf ? (rf < bf ? rf : bf) : (gf < bf ? gf : bf);
+            var l = (max + min) * 0.5;
+            if (l < 0.90 && l > 0.08) count++;
+          }
+          var idxArr = new Uint32Array(count);
+          var sArr = new Float32Array(count);
+          var lArr = new Float32Array(count);
+          var hArr = new Float32Array(count);
+          var wArr = new Float32Array(count);
+          var k = 0;
+          for (var j = 0; j < len; j += 4) {
+            if (srcData[j + 3] === 0) continue;
+            var r2 = srcData[j] / 255.0, g2 = srcData[j + 1] / 255.0, b2 = srcData[j + 2] / 255.0;
+            var mx = r2 > g2 ? (r2 > b2 ? r2 : b2) : (g2 > b2 ? g2 : b2);
+            var mn = r2 < g2 ? (r2 < b2 ? r2 : b2) : (g2 < b2 ? g2 : b2);
+            var srcL = (mx + mn) * 0.5;
+            if (srcL >= 0.90 || srcL <= 0.08) continue;
+            var weight = srcL > 0.80 ? (0.90 - srcL) / 0.10 : (srcL < 0.14 ? (srcL - 0.08) / 0.06 : 1.0);
+            var delta = mx - mn;
+            var srcS = delta < 1e-6 ? 0.0 : (srcL > 0.5 ? delta / (2.0 - mx - mn) : delta / (mx + mn));
+            var srcH = 0.0;
+            if (delta >= 1e-6) {
+              if (Math.abs(mx - r2) < 1e-9) srcH = (g2 - b2) / delta + (g2 < b2 ? 6.0 : 0.0);
+              else if (Math.abs(mx - g2) < 1e-9) srcH = (b2 - r2) / delta + 2.0;
+              else srcH = (r2 - g2) / delta + 4.0;
+              srcH = (srcH * 60.0) % 360.0;
+              if (srcH < 0) srcH += 360.0;
+            }
+            idxArr[k] = j;
+            sArr[k] = srcS;
+            lArr[k] = srcL;
+            hArr[k] = srcH / 360.0;
+            wArr[k] = weight;
+            k++;
+          }
+          return { count: count, idx: idxArr, s: sArr, l: lArr, h: hArr, w: wArr };
+        },
+
+        applyIndexed: function (index, dst, targetHue, targetSat) {
+          var n = index.count;
+          var idxArr = index.idx;
+          var sArr = index.s;
+          var lArr = index.l;
+          var hArr = index.h;
+          var wArr = index.w;
+          var isMono = targetSat < 0.06;
+          var metalSat = Math.max(0.14, Math.min(0.56, 0.16 + targetSat * 0.42));
+          var accentSat = Math.max(0.50, Math.min(0.92, 0.55 + targetSat * 0.35));
+          var hNorm = (((targetHue % 360.0) + 360.0) % 360.0) / 360.0;
+
+          for (var i = 0; i < n; i++) {
+            var pIdx = idxArr[i];
+            var srcS = sArr[i];
+            var srcL = lArr[i];
+            var weight = wArr[i];
+            var h, newSat;
+            if (isMono) {
+              h = hArr[i];
+              newSat = srcS * (1.0 - 0.95 * weight);
+            } else {
+              h = hNorm;
+              newSat = srcS + ((srcS <= 0.45 ? metalSat : accentSat) - srcS) * weight;
+              if (newSat < 0.0) newSat = 0.0;
+              else if (newSat > 1.0) newSat = 1.0;
+            }
+
+            if (newSat <= 1e-6) {
+              var gVal = Math.max(0, Math.min(255, Math.round(srcL * 255.0)));
+              dst[pIdx] = gVal;
+              dst[pIdx + 1] = gVal;
+              dst[pIdx + 2] = gVal;
+            } else {
+              var q = srcL < 0.5 ? srcL * (1.0 + newSat) : srcL + newSat - srcL * newSat;
+              var p = 2.0 * srcL - q;
+              var qmp6 = (q - p) * 6.0;
+              var tr = h + 0.3333333333333333; if (tr > 1.0) tr -= 1.0;
+              var tg = h;
+              var tb = h - 0.3333333333333333; if (tb < 0.0) tb += 1.0;
+
+              var rf = tr < 0.16666666666666666 ? p + qmp6 * tr : (tr < 0.5 ? q : (tr < 0.6666666666666666 ? p + qmp6 * (0.6666666666666666 - tr) : p));
+              var gf = tg < 0.16666666666666666 ? p + qmp6 * tg : (tg < 0.5 ? q : (tg < 0.6666666666666666 ? p + qmp6 * (0.6666666666666666 - tg) : p));
+              var bf = tb < 0.16666666666666666 ? p + qmp6 * tb : (tb < 0.5 ? q : (tb < 0.6666666666666666 ? p + qmp6 * (0.6666666666666666 - tb) : p));
+
+              dst[pIdx] = Math.max(0, Math.min(255, Math.round(rf * 255.0)));
+              dst[pIdx + 1] = Math.max(0, Math.min(255, Math.round(gf * 255.0)));
+              dst[pIdx + 2] = Math.max(0, Math.min(255, Math.round(bf * 255.0)));
+            }
+          }
+        }
+      };
+
+      /* ---------- 3. GPU-Composited Clip-Path Segmented Pill Helper ---------- */
+
+      var segGroups = [];
+      function setupSlidingIndicator(container) {
+        var indicator = container.querySelector('.seg-indicator');
+        if (!indicator) return null;
+        var update = function (immediate) {
+          var active = container.querySelector('.seg-btn[aria-selected="true"]');
+          if (!active) return;
+          var top = active.offsetTop;
+          var left = active.offsetLeft;
+          var right = Math.max(0, container.offsetWidth - (left + active.offsetWidth));
+          var bottom = Math.max(0, container.offsetHeight - (top + active.offsetHeight));
+          if (immediate) indicator.style.transition = 'none';
+          indicator.style.clipPath = 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px round 7px)';
+          indicator.style.opacity = '1';
+          if (immediate) {
+            void indicator.offsetWidth;
+            indicator.style.transition = '';
+          }
+        };
+        segGroups.push(update);
+        return update;
+      }
+
+      /* ---------- 4. Header Sentinel & Section Reveals ---------- */
+
+      var siteHeader = document.getElementById('siteHeader');
+      var topSentinel = document.getElementById('topSentinel');
+      if ('IntersectionObserver' in window && topSentinel) {
+        new IntersectionObserver(function (entries) {
+          siteHeader.classList.toggle('is-scrolled', !entries[0].isIntersecting);
+        }, { threshold: 0 }).observe(topSentinel);
+      }
+
+      var revealEls = document.querySelectorAll('.reveal');
+      if (prefersReducedMotion || !('IntersectionObserver' in window)) {
+        revealEls.forEach(function (el) { el.classList.add('is-visible'); });
+      } else {
+        var revObs = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              revObs.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.06, rootMargin: '0px 0px -30px 0px' });
+        revealEls.forEach(function (el) { revObs.observe(el); });
+      }
+
+      /* ---------- 5. Theme Toggle & Mobile Menu ---------- */
+
+      var themeToggle = document.getElementById('themeToggle');
+      var metaTheme = document.querySelector('meta[name="theme-color"]');
+
+      function syncThemeButton() {
+        var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+        themeToggle.setAttribute('aria-label', isDark ? 'Switch to light theme' : 'Switch to dark theme');
+        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0A0B0F' : '#F4F5F9');
+      }
+      syncThemeButton();
+
+      themeToggle.addEventListener('click', function () {
+        var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('pz-theme', next); } catch (e) {}
+        syncThemeButton();
+      });
+
+      var menuToggle = document.getElementById('menuToggle');
+      var mobileDrawer = document.getElementById('mobileDrawer');
+      function setMenuOpen(open) {
+        mobileDrawer.classList.toggle('is-open', open);
+        menuToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        menuToggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+      }
+      menuToggle.addEventListener('click', function () { setMenuOpen(!mobileDrawer.classList.contains('is-open')); });
+      mobileDrawer.querySelectorAll('a').forEach(function (link) {
+        link.addEventListener('click', function () { setMenuOpen(false); });
+      });
+
+      /* ---------- 6. Studio 3D Spring Tilt (0% idle CPU, dynamic will-change) ---------- */
+
+      function bindSpringTilt(area, target, maxY, maxX, onMove) {
+        if (prefersReducedMotion || !isFinePointer) return;
+        var rx = 0, ry = 0, vx = 0, vy = 0, trx = 0, try_ = 0, raf = 0, lastT = 0;
+        var k = 200, c = 26;
+
+        function step(now) {
+          var dt = Math.min(0.032, (now - lastT) / 1000 || 0.016);
+          lastT = now;
+          vx += ((trx - rx) * k - vx * c) * dt;
+          vy += ((try_ - ry) * k - vy * c) * dt;
+          rx += vx * dt;
+          ry += vy * dt;
+          target.style.transform = 'rotateX(' + rx.toFixed(2) + 'deg) rotateY(' + ry.toFixed(2) + 'deg)';
+          if (Math.abs(trx - rx) > 0.02 || Math.abs(try_ - ry) > 0.02 || Math.abs(vx) > 0.02 || Math.abs(vy) > 0.02) {
+            raf = requestAnimationFrame(step);
+          } else {
+            rx = trx; ry = try_; vx = 0; vy = 0;
+            target.style.transform = (rx === 0 && ry === 0) ? '' : 'rotateX(' + rx.toFixed(2) + 'deg) rotateY(' + ry.toFixed(2) + 'deg)';
+            if (rx === 0 && ry === 0) target.style.willChange = '';
+            raf = 0;
+          }
+        }
+
+        function wake() {
+          target.style.willChange = 'transform';
+          if (!raf) {
+            lastT = performance.now();
+            raf = requestAnimationFrame(step);
+          }
+        }
+
+        area.addEventListener('pointermove', function (e) {
+          if (window.innerWidth <= 1080) return;
+          var r = area.getBoundingClientRect();
+          var nx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+          var ny = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+          try_ = nx * maxY;
+          trx = -ny * maxX;
+          if (onMove) onMove(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+          wake();
+        });
+        area.addEventListener('pointerleave', function () { trx = 0; try_ = 0; wake(); });
+      }
+
+      var heroStage = document.getElementById('heroStage');
+      var heroRig = document.getElementById('heroRig');
+      var heroGlint = document.getElementById('heroGlint');
+      var heroMainBtn = document.getElementById('heroMainBtn');
+      var heroFloatBtn = document.getElementById('heroFloatBtn');
+      var heroMainImg = document.getElementById('heroMainImg');
+      var heroFloatImg = document.getElementById('heroFloatImg');
+      var heroSceneBar = document.getElementById('heroSceneBar');
+      var updateHeroPill = setupSlidingIndicator(heroSceneBar);
+
+      bindSpringTilt(heroStage, heroRig, 6.0, 4.0, function (x, y, w, h) {
+        if (heroGlint) {
+          heroGlint.style.background = 'radial-gradient(460px circle at ' + Math.round((x / w) * 100) + '% ' + Math.round((y / h) * 100) + '%, rgba(255,255,255,0.085), transparent 62%)';
+        }
+      });
+
+      heroSceneBar.querySelectorAll('[data-scene]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var sc = heroScenes[btn.getAttribute('data-scene')];
+          if (!sc) return;
+          heroSceneBar.querySelectorAll('[data-scene]').forEach(function (b) {
+            b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+          });
+          if (updateHeroPill) updateHeroPill(false);
+          heroMainBtn.classList.add('is-swapping');
+          heroFloatBtn.classList.add('is-swapping');
+          setTimeout(function () {
+            heroMainImg.src = sc.mainSrc;
+            heroMainImg.alt = sc.mainAlt;
+            heroMainImg.width = sc.mainW;
+            heroMainImg.height = sc.mainH;
+            heroMainBtn.setAttribute('data-open-lightbox', String(sc.mainIdx));
+            heroFloatImg.src = sc.floatSrc;
+            heroFloatImg.alt = sc.floatAlt;
+            heroFloatImg.width = sc.floatW;
+            heroFloatImg.height = sc.floatH;
+            heroFloatBtn.setAttribute('data-open-lightbox', String(sc.floatIdx));
+            requestAnimationFrame(function () {
+              heroMainBtn.classList.remove('is-swapping');
+              heroFloatBtn.classList.remove('is-swapping');
+            });
+          }, 110);
+        });
+      });
+
+      /* ---------- 7. Theater Walkthrough Phase Rail + Swipe ---------- */
+
+      var activeIndex = 0;
+      var phaseRail = document.getElementById('phaseRail');
+      var phaseButtons = [];
+      var stageImage = document.getElementById('stageImage');
+      var stageSwipeArea = document.getElementById('stageSwipeArea');
+      var stageLoading = document.getElementById('stageLoading');
+      var stageTitle = document.getElementById('stageTitle');
+      var stageDesc = document.getElementById('stageDesc');
+      var stageRequestId = 0;
+
+      var groupMap = {};
+      screens.forEach(function (screen, idx) {
+        if (!groupMap[screen.group]) {
+          var gWrap = document.createElement('div');
+          gWrap.className = 'phase-group';
+          var gTitle = document.createElement('div');
+          gTitle.className = 'phase-group-title';
+          gTitle.textContent = screen.group;
+          var gItems = document.createElement('div');
+          gItems.className = 'phase-items';
+          gWrap.appendChild(gTitle);
+          gWrap.appendChild(gItems);
+          phaseRail.appendChild(gWrap);
+          groupMap[screen.group] = gItems;
+        }
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'phase-btn';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', idx === 0 ? 'true' : 'false');
+
+        var labelSpan = document.createElement('span');
+        labelSpan.textContent = screen.label;
+        var idxSpan = document.createElement('span');
+        idxSpan.className = 'phase-idx';
+        idxSpan.textContent = (idx + 1) + '/' + screens.length;
+        btn.appendChild(labelSpan);
+        btn.appendChild(idxSpan);
+
+        btn.addEventListener('click', function () { selectScreen(idx, idx > activeIndex ? 1 : -1); });
+        groupMap[screen.group].appendChild(btn);
+        phaseButtons.push(btn);
+      });
+
+      function selectScreen(idx, dir) {
+        var nextIdx = (idx + screens.length) % screens.length;
+        var direction = dir || (nextIdx >= activeIndex ? 1 : -1);
+        activeIndex = nextIdx;
+        var s = screens[activeIndex];
+        var reqId = ++stageRequestId;
+
+        phaseButtons.forEach(function (btn, i) {
+          btn.setAttribute('aria-selected', i === activeIndex ? 'true' : 'false');
+        });
+
+        stageTitle.textContent = s.title;
+        stageDesc.textContent = s.desc;
+
+        stageImage.classList.remove('is-out-left', 'is-out-right', 'is-dragging');
+        stageImage.style.transform = '';
+        stageImage.classList.add(direction >= 0 ? 'is-out-left' : 'is-out-right');
+
+        if (s.lazyGif) {
+          stageLoading.textContent = 'Loading animated walkthrough...';
+          stageLoading.classList.add('is-visible');
+        } else {
+          stageLoading.classList.remove('is-visible');
+        }
+
+        var loader = new Image();
+        loader.onload = function () {
+          if (reqId !== stageRequestId) return;
+          stageImage.src = s.src;
+          stageImage.alt = s.alt;
+          stageImage.width = s.w;
+          stageImage.height = s.h;
+          stageLoading.classList.remove('is-visible');
+          stageImage.classList.remove('is-out-left', 'is-out-right');
+          stageImage.classList.add(direction >= 0 ? 'is-out-right' : 'is-out-left');
+          void stageImage.offsetWidth;
+          requestAnimationFrame(function () {
+            stageImage.classList.remove('is-out-left', 'is-out-right');
+          });
+        };
+        loader.onerror = function () {
+          if (reqId !== stageRequestId) return;
+          stageLoading.textContent = 'Preview could not be loaded.';
+        };
+        loader.src = s.src;
+      }
+
+      document.getElementById('stagePrev').addEventListener('click', function () { selectScreen(activeIndex - 1, -1); });
+      document.getElementById('stageNext').addEventListener('click', function () { selectScreen(activeIndex + 1, 1); });
+
+      var dragStartX = 0, dragDX = 0, dragStartT = 0, isDraggingStage = false;
+      stageSwipeArea.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        isDraggingStage = true;
+        dragStartX = e.clientX;
+        dragDX = 0;
+        dragStartT = performance.now();
+        stageSwipeArea.setPointerCapture(e.pointerId);
+        stageImage.classList.add('is-dragging');
+      });
+      stageSwipeArea.addEventListener('pointermove', function (e) {
+        if (!isDraggingStage) return;
+        var raw = e.clientX - dragStartX;
+        var dim = stageSwipeArea.offsetWidth || 600;
+        if ((activeIndex === 0 && raw > 0) || (activeIndex === screens.length - 1 && raw < 0)) {
+          dragDX = (raw * dim * 0.45) / (dim + 0.45 * Math.abs(raw));
+        } else {
+          dragDX = raw * 0.85;
+        }
+        stageImage.style.transform = 'translate3d(' + dragDX.toFixed(1) + 'px,0,0)';
+      });
+      function endStageDrag(e) {
+        if (!isDraggingStage) return;
+        isDraggingStage = false;
+        stageImage.classList.remove('is-dragging');
+        var elapsed = Math.max(1, performance.now() - dragStartT);
+        var velocity = dragDX / elapsed;
+        stageImage.style.transform = '';
+        if (Math.abs(dragDX) > 65 || Math.abs(velocity) > 0.35) {
+          if (dragDX < 0 && activeIndex < screens.length - 1) selectScreen(activeIndex + 1, 1);
+          else if (dragDX > 0 && activeIndex > 0) selectScreen(activeIndex - 1, -1);
+        }
+        try { stageSwipeArea.releasePointerCapture(e.pointerId); } catch (err) {}
+      }
+      stageSwipeArea.addEventListener('pointerup', endStageDrag);
+      stageSwipeArea.addEventListener('pointercancel', endStageDrag);
+
+      /* ---------- 8. Lightbox ---------- */
+
+      var lightbox = document.getElementById('lightbox');
+      var lightboxImage = document.getElementById('lightboxImage');
+      var lightboxCaption = document.getElementById('lightboxCaption');
+      var lightboxIndex = 0;
+      var lastFocused = null;
+
+      function updateLightbox(idx) {
+        lightboxIndex = (idx + screens.length) % screens.length;
+        var s = screens[lightboxIndex];
+        lightboxImage.src = s.src;
+        lightboxImage.alt = s.alt;
+        lightboxImage.width = s.w;
+        lightboxImage.height = s.h;
+        lightboxCaption.textContent = s.title + ' (' + (lightboxIndex + 1) + ' / ' + screens.length + ')';
+      }
+      function openLightbox(idx) {
+        lastFocused = document.activeElement;
+        updateLightbox(idx);
+        lightbox.classList.add('is-open');
+        lightbox.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+        document.getElementById('lightboxClose').focus();
+      }
+      function closeLightbox() {
+        lightbox.classList.remove('is-open');
+        lightbox.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+        if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
+      }
+
+      document.getElementById('stageExpand').addEventListener('click', function () { openLightbox(activeIndex); });
+      document.querySelectorAll('[data-open-lightbox]').forEach(function (el) {
+        el.addEventListener('click', function () { openLightbox(parseInt(el.getAttribute('data-open-lightbox'), 10) || 0); });
+      });
+      document.getElementById('lightboxPrev').addEventListener('click', function () { updateLightbox(lightboxIndex - 1); });
+      document.getElementById('lightboxNext').addEventListener('click', function () { updateLightbox(lightboxIndex + 1); });
+      document.getElementById('lightboxClose').addEventListener('click', closeLightbox);
+      lightbox.addEventListener('click', function (e) { if (e.target === lightbox) closeLightbox(); });
+      document.addEventListener('keydown', function (e) {
+        if (!lightbox.classList.contains('is-open')) return;
+        if (e.key === 'Escape') closeLightbox();
+        else if (e.key === 'ArrowLeft') updateLightbox(lightboxIndex - 1);
+        else if (e.key === 'ArrowRight') updateLightbox(lightboxIndex + 1);
+      });
+
+      /* ---------- 9. Open Preset Explorer & Category C Guard ---------- */
+
+      var presetTabsEl = document.getElementById('presetTabs');
+      var presetBtns = presetTabsEl.querySelectorAll('[data-preset]');
+      var updatePresetPill = setupSlidingIndicator(presetTabsEl);
+      var statApps = document.getElementById('statApps');
+      var statPolicies = document.getElementById('statPolicies');
+      var presetDetail = document.getElementById('presetDetail');
+      var presetSummary = document.getElementById('presetSummary');
+      var presetPoliciesLabel = document.getElementById('presetPoliciesLabel');
+      var presetChips = document.getElementById('presetChips');
+      var presetNote = document.getElementById('presetNote');
+
+      function animateCount(el, to) {
+        var from = parseInt(el.textContent, 10) || 0;
+        if (prefersReducedMotion || from === to) { el.textContent = String(to); return; }
+        var start = performance.now(), dur = 200;
+        function tick(now) {
+          var t = Math.min(1, (now - start) / dur);
+          el.textContent = String(Math.round(from + (to - from) * (1 - Math.pow(1 - t, 3))));
+          if (t < 1) requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      }
+
+      function renderPreset(key, animate) {
+        var data = presets[key];
+        if (!data) return;
+        presetBtns.forEach(function (tab) {
+          tab.setAttribute('aria-selected', tab.getAttribute('data-preset') === key ? 'true' : 'false');
+        });
+        if (updatePresetPill) updatePresetPill(!animate);
+
+        var apply = function () {
+          if (animate) {
+            animateCount(statApps, data.apps);
+            animateCount(statPolicies, data.policies);
+          } else {
+            statApps.textContent = String(data.apps);
+            statPolicies.textContent = String(data.policies);
+          }
+          presetSummary.textContent = data.summary;
+          presetPoliciesLabel.textContent = data.label;
+          presetChips.innerHTML = '';
+          data.chips.forEach(function (label) {
+            var span = document.createElement('span');
+            span.className = 'chip';
+            span.textContent = label;
+            presetChips.appendChild(span);
+          });
+          presetNote.textContent = data.note;
+          presetDetail.classList.remove('is-switching');
+        };
+
+        if (animate && !prefersReducedMotion) {
+          presetDetail.classList.add('is-switching');
+          setTimeout(apply, 80);
+        } else {
+          apply();
+        }
+      }
+
+      presetBtns.forEach(function (tab) {
+        tab.addEventListener('click', function () { renderPreset(tab.getAttribute('data-preset'), true); });
+      });
+      renderPreset('balanced', false);
+
+      var guardList = document.getElementById('guardList');
+      var guardFeedback = document.getElementById('guardFeedback');
+      var feedbackTimer = null;
+
+      protectedItems.forEach(function (item) {
+        var row = document.createElement('div');
+        row.className = 'guard-row';
+        var info = document.createElement('div');
+        var name = document.createElement('div');
+        name.className = 'guard-name';
+        name.textContent = item.name;
+        var desc = document.createElement('div');
+        desc.className = 'guard-desc';
+        desc.textContent = item.desc;
+        info.appendChild(name);
+        info.appendChild(desc);
+
+        var sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = 'lock-switch';
+        sw.setAttribute('role', 'switch');
+        sw.setAttribute('aria-checked', 'true');
+        sw.setAttribute('aria-disabled', 'true');
+        sw.setAttribute('aria-label', item.name + ' is locked on');
+
+        sw.addEventListener('click', function () {
+          sw.classList.remove('is-shaking');
+          void sw.offsetWidth;
+          sw.classList.add('is-shaking');
+          guardFeedback.classList.add('is-alert');
+          guardFeedback.textContent = item.name + ' is locked by ProtectedComponentGuard. Zero Builder cannot disable or remove core security, Store, or update components.';
+          clearTimeout(feedbackTimer);
+          feedbackTimer = setTimeout(function () { guardFeedback.classList.remove('is-alert'); }, 2600);
+        });
+
+        row.appendChild(info);
+        row.appendChild(sw);
+        guardList.appendChild(row);
+      });
+
+      /* ---------- 10. Pre-Indexed Fast 46-Icon Studio + Live Mini Taskbar ---------- */
+
+      var COLS = 10, ROWS = 5, CELL = 64, SW = COLS * CELL, SH = ROWS * CELL;
+      var iconGrid = document.getElementById('iconGrid');
+      var iconGridCount = document.getElementById('iconGridCount');
+      var iconFilterTabs = document.getElementById('iconFilterTabs');
+      var updateIconFilterPill = setupSlidingIndicator(iconFilterTabs);
+
+      var spectrumSlider = document.getElementById('spectrumSlider');
+      var intensitySlider = document.getElementById('intensitySlider');
+      var tintSwatchDot = document.getElementById('tintSwatchDot');
+      var tintStatusLabel = document.getElementById('tintStatusLabel');
+      var copyHexBtn = document.getElementById('copyHexBtn');
+      var appSwatches = document.querySelectorAll('.app-swatch');
+
+      var inspectorTile = document.getElementById('inspectorTile');
+      var inspectorGlint = document.getElementById('inspectorGlint');
+      var inspectorCanvas = document.getElementById('inspectorCanvas');
+      var inspectorCtx = inspectorCanvas.getContext('2d');
+      var inspectorName = document.getElementById('inspectorName');
+      var inspectorFile = document.getElementById('inspectorFile');
+      var inspectorCat = document.getElementById('inspectorCat');
+      var inspectorHook = document.getElementById('inspectorHook');
+      var miniTaskbar = document.getElementById('miniTaskbar');
+
+      var sizeCtxs = [
+        { ctx: document.getElementById('size16').getContext('2d'), s: 16 },
+        { ctx: document.getElementById('size24').getContext('2d'), s: 24 },
+        { ctx: document.getElementById('size32').getContext('2d'), s: 32 },
+        { ctx: document.getElementById('size48').getContext('2d'), s: 48 }
+      ];
+
+      // Live Mini Taskbar slots: File Explorer(4), Edge Browser(45), Settings(3), Control Panel(2), This PC(0)
+      var taskbarIcons = [4, 45, 3, 2, 0];
+      var taskbarSlots = [];
+      taskbarIcons.forEach(function (icIdx) {
+        var slot = document.createElement('button');
+        slot.type = 'button';
+        slot.className = 'tb-slot' + (icIdx === 2 ? ' is-active' : '');
+        slot.setAttribute('aria-label', 'Inspect ' + iconCatalog[icIdx].label);
+        slot.title = iconCatalog[icIdx].label;
+        var cv = document.createElement('canvas');
+        cv.width = 44;
+        cv.height = 44;
+        cv.setAttribute('aria-hidden', 'true');
+        slot.appendChild(cv);
+        slot.addEventListener('click', function () { selectIcon(icIdx); });
+        miniTaskbar.appendChild(slot);
+        taskbarSlots.push({ el: slot, ctx: cv.getContext('2d'), idx: icIdx });
+      });
+
+      bindSpringTilt(inspectorTile, inspectorTile, 11, 11, function (x, y, w, h) {
+        inspectorGlint.style.background = 'radial-gradient(240px circle at ' + Math.round((x / w) * 100) + '% ' + Math.round((y / h) * 100) + '%, rgba(255,255,255,0.14), transparent 65%)';
+      });
+
+      var tileCtxs = [];
+      var tileButtons = [];
+      var selectedIconIdx = 2; // Control Panel
+      var iconTintHex = 'Default';
+      var iconHue = 217;
+      var iconSat = 75;
+      var updatingTint = false;
+      var tintRaf = 0;
+      var currentFilterCat = 'all';
+
+      var srcOff = document.createElement('canvas');
+      srcOff.width = SW; srcOff.height = SH;
+      var srcCtx = srcOff.getContext('2d', { willReadFrequently: true });
+      var dstOff = document.createElement('canvas');
+      dstOff.width = SW; dstOff.height = SH;
+      var dstCtx = dstOff.getContext('2d');
+      var srcImageData = null;
+      var dstImageData = null;
+      var tintIndex = null;
+      var spriteReady = false;
+
+      var catNames = { system: 'System', folders: 'Folders', drives: 'Drives', files: 'File Types' };
+
+      function selectIcon(idx) {
+        selectedIconIdx = idx;
+        tileButtons.forEach(function (b, i) { b.setAttribute('aria-pressed', i === idx ? 'true' : 'false'); });
+        taskbarSlots.forEach(function (t) { t.el.classList.toggle('is-active', t.idx === idx); });
+        drawInspector();
+      }
+
+      iconCatalog.forEach(function (item, idx) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'icon-tile';
+        btn.setAttribute('data-cat', item.cat);
+        btn.setAttribute('aria-pressed', idx === selectedIconIdx ? 'true' : 'false');
+        btn.title = item.label + ' (' + item.file + ')';
+
+        var cv = document.createElement('canvas');
+        cv.width = CELL;
+        cv.height = CELL;
+        cv.setAttribute('aria-hidden', 'true');
+
+        var label = document.createElement('span');
+        label.className = 'icon-tile-name';
+        label.textContent = item.label;
+
+        btn.appendChild(cv);
+        btn.appendChild(label);
+        btn.addEventListener('click', function () { selectIcon(idx); });
+
+        iconGrid.appendChild(btn);
+        tileButtons.push(btn);
+        tileCtxs.push(cv.getContext('2d'));
+      });
+
+      function drawInspector() {
+        var item = iconCatalog[selectedIconIdx];
+        inspectorName.textContent = item.label;
+        inspectorFile.textContent = item.file;
+        inspectorCat.textContent = catNames[item.cat] || 'System';
+        inspectorHook.textContent = item.hook;
+        if (!spriteReady) return;
+
+        var sx = (selectedIconIdx % COLS) * CELL;
+        var sy = Math.floor(selectedIconIdx / COLS) * CELL;
+        inspectorCtx.clearRect(0, 0, 128, 128);
+        inspectorCtx.imageSmoothingEnabled = true;
+        inspectorCtx.imageSmoothingQuality = 'high';
+        inspectorCtx.drawImage(dstOff, sx, sy, CELL, CELL, 0, 0, 128, 128);
+
+        for (var i = 0; i < sizeCtxs.length; i++) {
+          var e = sizeCtxs[i];
+          e.ctx.clearRect(0, 0, e.s, e.s);
+          e.ctx.imageSmoothingEnabled = true;
+          e.ctx.imageSmoothingQuality = 'high';
+          e.ctx.drawImage(dstOff, sx, sy, CELL, CELL, 0, 0, e.s, e.s);
+        }
+      }
+
+      function drawTaskbar() {
+        if (!spriteReady) return;
+        for (var i = 0; i < taskbarSlots.length; i++) {
+          var t = taskbarSlots[i];
+          var sx = (t.idx % COLS) * CELL;
+          var sy = Math.floor(t.idx / COLS) * CELL;
+          t.ctx.clearRect(0, 0, 44, 44);
+          t.ctx.imageSmoothingEnabled = true;
+          t.ctx.imageSmoothingQuality = 'high';
+          t.ctx.drawImage(dstOff, sx, sy, CELL, CELL, 0, 0, 44, 44);
+        }
+      }
+
+      function blitVisibleTiles() {
+        if (!spriteReady) return;
+        for (var i = 0; i < iconCatalog.length; i++) {
+          if (currentFilterCat !== 'all' && iconCatalog[i].cat !== currentFilterCat) continue;
+          var sx = (i % COLS) * CELL;
+          var sy = Math.floor(i / COLS) * CELL;
+          var ctx = tileCtxs[i];
+          ctx.clearRect(0, 0, CELL, CELL);
+          ctx.drawImage(dstOff, sx, sy, CELL, CELL, 0, 0, CELL, CELL);
+        }
+        drawInspector();
+        drawTaskbar();
+      }
+
+      function renderTintedSprite() {
+        tintRaf = 0;
+        if (!spriteReady) return;
+        var parsed = IconTintEngine.tryParseTintHex(iconTintHex);
+        if (!parsed) {
+          dstImageData.data.set(srcImageData.data);
+        } else {
+          IconTintEngine.applyIndexed(tintIndex, dstImageData.data, parsed.h, parsed.s);
+        }
+        dstCtx.putImageData(dstImageData, 0, 0);
+        blitVisibleTiles();
+      }
+
+      function scheduleTintRender() {
+        if (!tintRaf) tintRaf = requestAnimationFrame(renderTintedSprite);
+      }
+
+      function updateIntensityTrack() {
+        var rgb = IconTintEngine.hslToRgb(iconHue, 1.0, 0.56);
+        intensitySlider.style.background = 'linear-gradient(90deg, #525866 0%, rgb(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ') 100%)';
+      }
+
+      function setIconTintHex(hex) {
+        iconTintHex = (!hex || !hex.trim()) ? 'Default' : hex.trim();
+        var parsed = IconTintEngine.tryParseTintHex(iconTintHex);
+        if (!updatingTint) {
+          updatingTint = true;
+          if (parsed) {
+            iconHue = Math.round(parsed.h);
+            iconSat = Math.round(parsed.s * 100);
+          } else {
+            iconHue = 217;
+            iconSat = 75;
+          }
+          spectrumSlider.value = String(iconHue);
+          intensitySlider.value = String(iconSat);
+          updatingTint = false;
+        }
+
+        if (parsed) {
+          tintSwatchDot.style.backgroundColor = parsed.hex;
+          tintStatusLabel.textContent = 'Custom anodized ' + parsed.hex;
+          copyHexBtn.hidden = false;
+        } else {
+          tintSwatchDot.style.backgroundColor = '#5C6A8C';
+          tintStatusLabel.textContent = 'Original Titanium-Slate';
+          copyHexBtn.hidden = true;
+        }
+
+        appSwatches.forEach(function (sw) {
+          var swHex = (sw.getAttribute('data-tint') || '').toUpperCase();
+          sw.setAttribute('aria-pressed', parsed && swHex === parsed.hex ? 'true' : 'false');
+        });
+
+        updateIntensityTrack();
+        scheduleTintRender();
+      }
+
+      document.getElementById('iconOriginalBtn').addEventListener('click', function () { setIconTintHex('Default'); });
+      appSwatches.forEach(function (sw) {
+        sw.addEventListener('click', function () { setIconTintHex(sw.getAttribute('data-tint')); });
+      });
+
+      spectrumSlider.addEventListener('input', function () {
+        iconHue = Math.max(0, Math.min(360, Math.round(parseFloat(spectrumSlider.value) || 0)));
+        if (updatingTint) return;
+        updatingTint = true;
+        setIconTintHex(IconTintEngine.formatHexFromHueSat(iconHue, Math.max(0.05, iconSat / 100.0)));
+        updatingTint = false;
+      });
+      intensitySlider.addEventListener('input', function () {
+        iconSat = Math.max(0, Math.min(100, Math.round(parseFloat(intensitySlider.value) || 0)));
+        if (updatingTint) return;
+        updatingTint = true;
+        setIconTintHex(IconTintEngine.formatHexFromHueSat(iconHue, iconSat / 100.0));
+        updatingTint = false;
+      });
+      copyHexBtn.addEventListener('click', function () {
+        var parsed = IconTintEngine.tryParseTintHex(iconTintHex);
+        if (parsed) copyText(parsed.hex, copyHexBtn);
+      });
+
+      iconFilterTabs.querySelectorAll('[data-cat]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          currentFilterCat = btn.getAttribute('data-cat');
+          iconFilterTabs.querySelectorAll('[data-cat]').forEach(function (b) {
+            b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+          });
+          if (updateIconFilterPill) updateIconFilterPill(false);
+          var shown = 0;
+          tileButtons.forEach(function (tile) {
+            var match = currentFilterCat === 'all' || tile.getAttribute('data-cat') === currentFilterCat;
+            tile.classList.toggle('is-hidden', !match);
+            if (match) shown++;
+          });
+          iconGridCount.textContent = 'Showing ' + shown + (shown === 1 ? ' icon' : ' icons');
+          blitVisibleTiles();
+        });
+      });
+
+      function loadIconSprite() {
+        var img = new Image();
+        img.onload = function () {
+          srcCtx.clearRect(0, 0, SW, SH);
+          srcCtx.drawImage(img, 0, 0, SW, SH);
+          srcImageData = srcCtx.getImageData(0, 0, SW, SH);
+          dstImageData = dstCtx.createImageData(SW, SH);
+          dstImageData.data.set(srcImageData.data);
+          tintIndex = IconTintEngine.buildIndex(srcImageData.data);
+          spriteReady = true;
+          renderTintedSprite();
+        };
+        img.src = window.PZ_ICON_SPRITE_URI || 'docs/assets/icons-46-sprite.png';
+      }
+      if (window.PZ_ICON_SPRITE_URI) loadIconSprite();
+      else window.addEventListener('DOMContentLoaded', loadIconSprite, { once: true });
+      updateIntensityTrack();
+
+      /* ---------- 11. Copy Buttons ---------- */
+
+      function copyText(text, btn) {
+        var markCopied = function () {
+          var original = btn.getAttribute('data-label') || btn.textContent;
+          btn.setAttribute('data-label', original);
+          btn.textContent = 'Copied';
+          btn.classList.add('is-copied');
+          setTimeout(function () {
+            btn.textContent = original;
+            btn.classList.remove('is-copied');
+          }, 1800);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(markCopied).catch(function () { fallbackCopy(text, markCopied); });
+        } else {
+          fallbackCopy(text, markCopied);
+        }
+      }
+      function fallbackCopy(text, done) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+      document.querySelectorAll('[data-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = document.getElementById(btn.getAttribute('data-copy'));
+          if (target) copyText(target.textContent.trim(), btn);
+        });
+      });
+
+      /* ---------- 12. Clip-Path Pill Initial Sync & ResizeObserver ---------- */
+
+      function syncAllPills(immediate) { segGroups.forEach(function (fn) { fn(immediate); }); }
+      syncAllPills(true);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { syncAllPills(true); });
+      if ('ResizeObserver' in window) {
+        new ResizeObserver(function () { syncAllPills(true); }).observe(document.body);
+      } else {
+        window.addEventListener('resize', function () { syncAllPills(true); });
+      }
+
+      /* ---------- 13. Progressive GitHub Release Download ---------- */
+
+      if (typeof fetch === 'function' && typeof AbortController === 'function') {
+        var ctrl = new AbortController();
+        var timer = setTimeout(function () { ctrl.abort(); }, 3500);
+        fetch('https://api.github.com/repos/SoimulAuriu2/project-zero/releases/latest', {
+          signal: ctrl.signal,
+          headers: { Accept: 'application/vnd.github+json' }
+        })
+          .then(function (res) { if (!res.ok) throw new Error('status'); return res.json(); })
+          .then(function (release) {
+            clearTimeout(timer);
+            if (release && release.tag_name) {
+              var label = document.getElementById('releaseVersionLabel');
+              if (label) label.textContent = 'Latest release: ' + release.tag_name;
+            }
+            if (release && Array.isArray(release.assets)) {
+              var zip = release.assets.find(function (a) {
+                return a && typeof a.name === 'string' && a.name.toLowerCase().endsWith('.zip') && a.browser_download_url;
+              });
+              if (zip) {
+                document.querySelectorAll('[data-download-cta]').forEach(function (a) { a.href = zip.browser_download_url; });
+              }
+            }
+          })
+          .catch(function () { clearTimeout(timer); });
+      }
+    })();
+  </script>
+</body>
+</html>
