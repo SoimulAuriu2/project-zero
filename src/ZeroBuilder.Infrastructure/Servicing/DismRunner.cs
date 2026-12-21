@@ -109,6 +109,8 @@ public sealed class DismRunner
 
     private async Task<DismResult> RunAsync(string arguments, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+
         if (!IsDismAvailable())
         {
             return new DismResult(-1, string.Empty, $"DISM executable not found at '{DismExePath}'.");
@@ -140,7 +142,7 @@ public sealed class DismRunner
             if (e.Data is not null)
             {
                 stdout.AppendLine(e.Data);
-                if (e.Data.Contains('%'))
+                if (!ct.IsCancellationRequested && e.Data.Contains('%'))
                 {
                     var m = ProgressRegex.Match(e.Data);
                     if (m.Success && double.TryParse(m.Groups[1].Value, global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out var pct))
@@ -173,6 +175,7 @@ public sealed class DismRunner
                 if (!process.HasExited)
                 {
                     process.Kill(entireProcessTree: true);
+                    process.WaitForExit(3000);
                 }
             }
             catch

@@ -347,6 +347,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
             homePrivacyMods, WallpaperChoice.Wallpaper1, "project-zero-default.png", new StyleAndOobeSettings(), hasCustomIcons: false);
         Assert.Contains("AdvertisingInfo", homeSpecialize);
         Assert.Contains("SilentInstalledAppsEnabled", homeSpecialize);
+        Assert.Contains("SubscribedContent-310093Enabled", homeSpecialize);
+        Assert.Contains("ScoobeSystemSettingEnabled", homeSpecialize);
+        Assert.Contains("Start_IrisRecommendations", homeSpecialize);
         Assert.Contains("BingSearchEnabled", homeSpecialize);
         Assert.Contains("IsDynamicSearchBoxEnabled", homeSpecialize);
         Assert.Contains("AppCaptureEnabled", homeSpecialize);
@@ -357,6 +360,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains(@"ConsentStore\", restorePs);
         Assert.Contains("AdvertisingInfo", restorePs);
         Assert.Contains("'Allow'", restorePs);
+        Assert.Contains("SubscribedContent-310093Enabled", restorePs);
+        Assert.Contains("ScoobeSystemSettingEnabled", restorePs);
+        Assert.Contains("Start_IrisRecommendations", restorePs);
     }
 
     [Fact]
@@ -393,6 +399,9 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("Disable-LocalUser -Name $tempUser", src);
         Assert.Contains(@"System32\WindowsPowerShell\v1.0\powershell.exe", src);
         Assert.Contains("Register-ScheduledTask -TaskName 'ProjectZeroCleanup'", src);
+        Assert.Contains("SubscribedContent-310093Enabled", src);
+        Assert.Contains("ScoobeSystemSettingEnabled", src);
+        Assert.Contains("Start_IrisRecommendations", src);
         Assert.DoesNotContain("\\\"ProjectZeroCleanup\\\"", src);
         Assert.Contains("Win32_UserProfile", src);
         Assert.Contains("--finish-first-logon", src);

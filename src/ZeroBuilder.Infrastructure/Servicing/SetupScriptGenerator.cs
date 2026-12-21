@@ -319,7 +319,9 @@ public static class SetupScriptGenerator
         if (policyIds.Contains("cat-b-privacy-consumer-features"))
         {
             sb.AppendLine("        $cdm = \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager\"");
-            sb.AppendLine("        foreach ($v in @('SilentInstalledAppsEnabled','ContentDeliveryAllowed','OemPreInstalledAppsEnabled','PreInstalledAppsEnabled','PreInstalledAppsEverEnabled','SoftLandingEnabled','SystemPaneSuggestionsEnabled','SubscribedContentEnabled','SubscribedContent-338387Enabled','SubscribedContent-338388Enabled','SubscribedContent-338389Enabled','SubscribedContent-338393Enabled','SubscribedContent-353694Enabled','SubscribedContent-353696Enabled')) { Set-RegDword $cdm $v 0 }");
+            sb.AppendLine("        foreach ($v in @('SilentInstalledAppsEnabled','ContentDeliveryAllowed','OemPreInstalledAppsEnabled','PreInstalledAppsEnabled','PreInstalledAppsEverEnabled','SoftLandingEnabled','SystemPaneSuggestionsEnabled','SubscribedContentEnabled','SubscribedContent-310093Enabled','SubscribedContent-338387Enabled','SubscribedContent-338388Enabled','SubscribedContent-338389Enabled','SubscribedContent-338393Enabled','SubscribedContent-353694Enabled','SubscribedContent-353696Enabled')) { Set-RegDword $cdm $v 0 }");
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement\" 'ScoobeSystemSettingEnabled' 0");
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\" 'Start_IrisRecommendations' 0");
         }
 
         if (policyIds.Contains("cat-b-privacy-lockscreen-tips"))
@@ -648,6 +650,9 @@ public static class SetupScriptGenerator
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' -Name 'GlobalUserDisabled' -Value 0 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search' -Name 'BackgroundAppGlobalToggle' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' -Name 'ShowCopilotButton' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager' -Name 'SubscribedContent-310093Enabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement' -Name 'ScoobeSystemSettingEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' -Name 'Start_IrisRecommendations' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer' -Name 'DisableSearchBoxSuggestions' -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-Item -Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot' -Recurse -Force -ErrorAction SilentlyContinue");
         sb.AppendLine("}");

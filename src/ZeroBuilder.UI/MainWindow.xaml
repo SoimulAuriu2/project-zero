@@ -4,10 +4,12 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Project Zero — Zero Builder"
         Icon="pack://application:,,,/Assets/zero-builder.ico"
-        Width="1240"
-        Height="800"
-        MinWidth="960"
-        MinHeight="640"
+        Width="1180"
+        Height="740"
+        MinWidth="760"
+        MinHeight="500"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
         WindowStartupLocation="CenterScreen"
         AllowDrop="True"
         Drop="Window_Drop"
@@ -105,7 +107,7 @@
                         <Button shell:WindowChrome.IsHitTestVisibleInChrome="True"
                                 Style="{StaticResource CaptionButtonStyle}"
                                 Click="MaximizeButton_Click"
-                                ToolTip="Maximize / Restore">
+                                ToolTip="Maximize / Restore (F11)">
                             <Grid Width="10" Height="10">
                                 <Rectangle x:Name="MaximizeGlyph"
                                            Width="10" Height="10" RadiusX="1.2" RadiusY="1.2"

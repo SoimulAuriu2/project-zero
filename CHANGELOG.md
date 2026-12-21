@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.4.6] - 2026-12-21
+
+### Fixed
+- Fixed "Windows 11 default" system icon preview displaying cyan/custom Project Zero icons on PCs where custom icons are already installed. `NativeWindowsIconsHelper` now extracts stock Windows 11 Fluent icons directly from `%SystemRoot%\System32\imageres.dll` via `PrivateExtractIconsW` (64x64), bypassing `HKLM\...\Explorer\Shell Icons` overrides.
+- Fixed Deep Component Scan appearing to resume after clicking Cancel. Unsubscribed and silenced DISM progress reporting during `finally` unmount/discard, added entry cancellation checks and a brief `WaitForExit` after process-tree kill in `DismRunner`, deleted partial cached ESD-to-WIM exports on cancel, and added a `_isCanceling` UI guard in `MainViewModel`.
+- Fixed Zero Builder overflowing smaller/high-DPI screens (such as 1080p TVs at 150% scaling or 1366x768 laptops) and added an `F11` fullscreen/restore toggle that shrinks and centers the window safely inside `SystemParameters.WorkArea` so titlebar controls remain reachable.
+- Fixed missing taskbar/Alt-Tab icons on some Windows setups by rebuilding `zero-builder.ico` with uncompressed 32-bit BGRA BMP DIB frames (`16, 24, 32, 48, 64`) plus `256` PNG and explicitly binding `WM_SETICON` (`ICON_BIG`/`ICON_SMALL`) in `WindowNativeHelper`.
+- Upgraded all 46 `CustomIcons/pack/*.ico` mipmaps (`16, 24, 32, 48, 64, 128`) from their untouched `256x256` PNG masters using linear-light premultiplied-alpha Mitchell-Netravali bicubic resampling and Paeth PNG encoding, switched WPF previews to the `128x128` frame with layout rounding, and synced `docs/assets/icons-46-sprite.png` and `icons-46-sprite.js`.
+- Suppressed the passive Windows 11 "Get Started" / Welcome Experience shortcut (`MicrosoftWindows.Client.CBS!WebExperienceHost`) in `cat-b-privacy-consumer-features` (Balanced, Gaming, and Maximum Clean) via `SubscribedContent-310093Enabled`, `ScoobeSystemSettingEnabled`, and `Start_IrisRecommendations` without touching the protected CBS shell package, with symmetric rollback in `Restore-Defaults.ps1`.
+
 ## [1.4.5] - 2026-12-21
 
 ### Fixed

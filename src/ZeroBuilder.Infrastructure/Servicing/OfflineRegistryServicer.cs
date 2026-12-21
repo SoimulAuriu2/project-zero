@@ -242,10 +242,12 @@ public sealed class OfflineRegistryServicer
                 if (ids.Contains("cat-b-privacy-consumer-features", StringComparer.OrdinalIgnoreCase))
                 {
                     string cdm = $@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
-                    foreach (var v in new[] { "SilentInstalledAppsEnabled", "ContentDeliveryAllowed", "OemPreInstalledAppsEnabled", "PreInstalledAppsEnabled", "PreInstalledAppsEverEnabled", "SoftLandingEnabled", "SystemPaneSuggestionsEnabled", "SubscribedContentEnabled", "SubscribedContent-338387Enabled", "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled" })
+                    foreach (var v in new[] { "SilentInstalledAppsEnabled", "ContentDeliveryAllowed", "OemPreInstalledAppsEnabled", "PreInstalledAppsEnabled", "PreInstalledAppsEverEnabled", "SoftLandingEnabled", "SystemPaneSuggestionsEnabled", "SubscribedContentEnabled", "SubscribedContent-310093Enabled", "SubscribedContent-338387Enabled", "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled" })
                     {
                         await SetDwordAndVerifyAsync(cdm, v, 0, ct).ConfigureAwait(false);
                     }
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_IrisRecommendations", 0, ct).ConfigureAwait(false);
                 }
 
                 if (ids.Contains("cat-b-privacy-lockscreen-tips", StringComparer.OrdinalIgnoreCase))

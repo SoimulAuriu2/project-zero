@@ -291,4 +291,66 @@ public sealed class IconTintAndWallpaperTests : IDisposable
         Assert.True(File.Exists(updatesArt), $"Expected {updatesArt}");
         Assert.True(new FileInfo(updatesArt).Length > 10_000);
     }
+
+    [Fact]
+    public void All46PackIcons_Contain7ValidRgbaPngFrames_AndTintCleanly()
+    {
+        var packDir = Path.Combine(new PortablePathResolver().AppRoot, "CustomIcons", "pack");
+        var icoFiles = Directory.GetFiles(packDir, "*.ico").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
+        Assert.Equal(46, icoFiles.Length);
+
+        byte[] pngSig = [137, 80, 78, 71, 13, 10, 26, 10];
+        int[] expectedSizes = [16, 24, 32, 48, 64, 128, 256];
+
+        foreach (var path in icoFiles)
+        {
+            var data = File.ReadAllBytes(path);
+            Assert.Equal((ushort)7, BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(4, 2)));
+            var foundSizes = new int[7];
+            for (int i = 0; i < 7; i++)
+            {
+                int dir = 6 + i * 16;
+                int w = data[dir] == 0 ? 256 : data[dir];
+                foundSizes[i] = w;
+                uint size = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(dir + 8, 4));
+                uint offset = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(dir + 12, 4));
+                Assert.True(offset + size <= (uint)data.Length);
+                var frame = data.AsSpan((int)offset, (int)size);
+                Assert.True(frame[..8].SequenceEqual(pngSig), $"{Path.GetFileName(path)} frame {w} is not PNG.");
+                Assert.Equal((byte)8, frame[24]); // bit depth 8
+                Assert.Equal((byte)6, frame[25]); // color type RGBA
+                Assert.Equal((byte)0, frame[28]); // non-interlaced
+            }
+            Assert.Equal(expectedSizes, foundSizes);
+        }
+
+        // Verify tinting recolors every frame of file-pdf.ico and file-iso.ico
+        foreach (var name in new[] { "file-pdf.ico", "file-iso.ico" })
+        {
+            var src = File.ReadAllBytes(Path.Combine(packDir, name));
+            var tinted = IconPackTintService.TintIcoBytes(src, 195.0, 0.85);
+            Assert.NotEqual(src, tinted);
+            Assert.Equal((ushort)7, BinaryPrimitives.ReadUInt16LittleEndian(tinted.AsSpan(4, 2)));
+            for (int i = 0; i < 7; i++)
+            {
+                int dir = 6 + i * 16;
+                uint size = BinaryPrimitives.ReadUInt32LittleEndian(tinted.AsSpan(dir + 8, 4));
+                uint offset = BinaryPrimitives.ReadUInt32LittleEndian(tinted.AsSpan(dir + 12, 4));
+                Assert.True(tinted.AsSpan((int)offset, 8).SequenceEqual(pngSig));
+                Assert.True(size > 100);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task DismRunner_ThrowsImmediatelyWhenCancellationAlreadyRequested()
+    {
+        using var logger = new StructuredLogger(Path.Combine(_tempDir, "logs"));
+        var dism = new DismRunner(logger);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            dism.GetMountedWimInfoAsync(cts.Token));
+    }
 }

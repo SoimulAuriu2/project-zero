@@ -208,6 +208,7 @@ public sealed class InspectionOrchestrator
         int lastReportedPct = -1;
         void OnDismProgress(double pct)
         {
+            if (ct.IsCancellationRequested) return;
             var clamped = Math.Clamp(pct, 0, 100);
             progress?.Report(stageStart + stageSpan * clamped / 100.0);
             var intPct = (int)Math.Round(clamped);
@@ -249,7 +250,16 @@ public sealed class InspectionOrchestrator
                     stageLabel = "Converting install.esd (one time only)";
                     lastReportedPct = -1;
                     status?.Report("Converting install.esd (one time only, 3-8 min)...");
-                    var exportRes = await _dismRunner.ExportEsdToWimAsync(esdPath, edition.Index, targetWimPath, ct).ConfigureAwait(false);
+                    DismResult exportRes;
+                    try
+                    {
+                        exportRes = await _dismRunner.ExportEsdToWimAsync(esdPath, edition.Index, targetWimPath, ct).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        try { if (File.Exists(targetWimPath)) File.Delete(targetWimPath); } catch { /* best effort */ }
+                        throw;
+                    }
                     if (!exportRes.Succeeded)
                     {
                         try { File.Delete(targetWimPath); } catch { /* best effort */ }
@@ -323,10 +333,27 @@ public sealed class InspectionOrchestrator
             }
             finally
             {
+                _dismRunner.ProgressReported -= OnDismProgress;
                 if (mountAttempted)
                 {
-                    status?.Report("Unmounting image...");
+                    status?.Report(ct.IsCancellationRequested
+                        ? "Canceling scan and discarding mount..."
+                        : "Unmounting image...");
                     await _dismRunner.UnmountImageDiscardAsync(mountDir).ConfigureAwait(false);
+                    if (ct.IsCancellationRequested)
+                    {
+                        try
+                        {
+                            if (Directory.Exists(mountDir) && Directory.EnumerateFileSystemEntries(mountDir).Any())
+                            {
+                                await _dismRunner.CleanupMountpointsAsync(CancellationToken.None).ConfigureAwait(false);
+                            }
+                        }
+                        catch
+                        {
+                            // Best effort cleanup after canceled scan.
+                        }
+                    }
                 }
                 try
                 {

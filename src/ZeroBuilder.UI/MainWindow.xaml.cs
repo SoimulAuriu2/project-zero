@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using ZeroBuilder.UI.Helpers;
 using ZeroBuilder.UI.ViewModels;
@@ -12,6 +13,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         WindowNativeHelper.ApplyDarkWindowChrome(this);
+        SourceInitialized += (_, _) => FitWindowToWorkArea(center: true, scaleFactor: 0.92);
+        PreviewKeyDown += OnWindowPreviewKeyDown;
         StateChanged += OnWindowStateChanged;
         DataContextChanged += OnDataContextChanged;
         Loaded += (_, _) =>
@@ -21,6 +24,60 @@ public partial class MainWindow : Window
                 AnimateActiveView(vm.SelectedNavIndex);
             }
         };
+    }
+
+    private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.F11 || e.IsRepeat) return;
+
+        var work = SystemParameters.WorkArea;
+        var exceedsWorkArea =
+            ActualWidth >= work.Width * 0.96 ||
+            ActualHeight >= work.Height * 0.96 ||
+            Top < work.Top - 2 ||
+            Left < work.Left - 2 ||
+            Left + ActualWidth > work.Right + 2 ||
+            Top + ActualHeight > work.Bottom + 2;
+
+        if (WindowState == WindowState.Maximized || exceedsWorkArea)
+        {
+            WindowState = WindowState.Normal;
+            FitWindowToWorkArea(center: true, scaleFactor: 0.84);
+        }
+        else
+        {
+            WindowState = WindowState.Maximized;
+        }
+
+        e.Handled = true;
+    }
+
+    private void FitWindowToWorkArea(bool center, double scaleFactor = 0.92)
+    {
+        var work = SystemParameters.WorkArea;
+        if (work.Width <= 0 || work.Height <= 0) return;
+
+        // Dynamically lower minimums on very small displays or high DPI scaling (e.g. 1080p TV at 150%).
+        var effectiveMinW = Math.Min(760, Math.Max(480, work.Width * 0.90));
+        var effectiveMinH = Math.Min(500, Math.Max(360, work.Height * 0.86));
+        MinWidth = effectiveMinW;
+        MinHeight = effectiveMinH;
+
+        var targetW = Math.Min(1180, work.Width * scaleFactor);
+        var targetH = Math.Min(740, work.Height * Math.Min(scaleFactor, 0.90));
+        targetW = Math.Max(effectiveMinW, Math.Min(targetW, work.Width));
+        targetH = Math.Max(effectiveMinH, Math.Min(targetH, work.Height));
+
+        Width = targetW;
+        Height = targetH;
+
+        if (center)
+        {
+            var left = work.Left + (work.Width - targetW) * 0.5;
+            var top = work.Top + (work.Height - targetH) * 0.5;
+            Left = Math.Max(work.Left, Math.Min(left, work.Right - targetW));
+            Top = Math.Max(work.Top, Math.Min(top, work.Bottom - targetH));
+        }
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)

@@ -150,6 +150,7 @@ public sealed class MainViewModel : ObservableObject
     private string _statusMessage = "Ready — select an official Windows 11 ISO to begin.";
     private double _progressValue;
     private bool _isBusy;
+    private bool _isCanceling;
     private AsyncRelayCommand? _activeAsyncCommand;
     private bool _isIconGalleryOpen;
     private readonly AsyncRelayCommand _cleanWorkCacheCommand;
@@ -215,7 +216,7 @@ public sealed class MainViewModel : ObservableObject
         ApplyGamingCleanCommand = new RelayCommand(() => ApplyProfile(ConfigurationProfileKind.GamingClean, "Gaming clean"), () => !IsBusy);
         ApplyMaximumCleanCommand = new RelayCommand(() => ApplyProfile(ConfigurationProfileKind.MaximumClean, "Max clean (safe)"), () => !IsBusy);
         RejectAllCommand = new RelayCommand(RejectAllModifications, () => !IsBusy);
-        CancelOperationCommand = new RelayCommand(CancelActiveOperation, () => IsBusy);
+        CancelOperationCommand = new RelayCommand(CancelActiveOperation, () => IsBusy && !_isCanceling);
 
         RefreshPreflightCommand = new AsyncRelayCommand(RunPreflightInternalAsync, () => !IsBusy);
         InspectIsoCommand = new AsyncRelayCommand(InspectIsoInternalAsync, () => !IsBusy && File.Exists(SelectedIsoPath));
@@ -1732,8 +1733,27 @@ public sealed class MainViewModel : ObservableObject
 
     private void CancelActiveOperation()
     {
+        if (_isCanceling) return;
+        _isCanceling = true;
         _activeAsyncCommand?.Cancel();
         StatusMessage = "Canceling current operation...";
+        CancelOperationCommand.RaiseCanExecuteChanged();
+    }
+
+    private void ReportStatus(string msg)
+    {
+        if (!_isCanceling || msg.StartsWith("Canceling", StringComparison.OrdinalIgnoreCase))
+        {
+            StatusMessage = msg;
+        }
+    }
+
+    private void ReportProgress(double pct)
+    {
+        if (!_isCanceling)
+        {
+            ProgressValue = pct;
+        }
     }
 
     private async Task RunPreflightInternalAsync(CancellationToken ct)
@@ -1758,8 +1778,8 @@ public sealed class MainViewModel : ObservableObject
     {
         await RunBusyAsync(InspectIsoCommand, ct, async token =>
         {
-            var statusProgress = new Progress<string>(msg => StatusMessage = msg);
-            var hashProgress = new Progress<double>(pct => ProgressValue = pct);
+            var statusProgress = new Progress<string>(ReportStatus);
+            var hashProgress = new Progress<double>(ReportProgress);
 
             var summary = await _orchestrator.InspectIsoMetadataAsync(
                 SelectedIsoPath, ComputeSha256, statusProgress, hashProgress, token);
@@ -1791,7 +1811,7 @@ public sealed class MainViewModel : ObservableObject
 
         await RunBusyAsync(RunDeepInventoryCommand, ct, async token =>
         {
-            var statusProgress = new Progress<string>(msg => StatusMessage = msg);
+            var statusProgress = new Progress<string>(ReportStatus);
             var inventory = await _orchestrator.RunDeepReadOnlyInventoryAsync(
                 SelectedIsoPath,
                 IsoSummary?.Sha256Hash,
@@ -1799,7 +1819,7 @@ public sealed class MainViewModel : ObservableObject
                 WorkDirectory,
                 statusProgress,
                 token,
-                new Progress<double>(p => ProgressValue = p));
+                new Progress<double>(ReportProgress));
 
             ImageInventory = inventory;
             RebuildEvaluatedModifications(inventory);
@@ -1880,8 +1900,8 @@ public sealed class MainViewModel : ObservableObject
                 WallpaperChoice,
                 wallpapersDir,
                 dryRun: true,
-                new Progress<string>(msg => StatusMessage = msg),
-                new Progress<double>(pct => ProgressValue = pct),
+                new Progress<string>(ReportStatus),
+                new Progress<double>(ReportProgress),
                 token,
                 CurrentStyleAndOobeSettings);
 
@@ -1924,8 +1944,8 @@ public sealed class MainViewModel : ObservableObject
                 WallpaperChoice,
                 wallpapersDir,
                 dryRun: false,
-                new Progress<string>(msg => StatusMessage = msg),
-                new Progress<double>(pct => ProgressValue = pct),
+                new Progress<string>(ReportStatus),
+                new Progress<double>(ReportProgress),
                 token,
                 CurrentStyleAndOobeSettings,
                 buildBootableIso: false,
@@ -1974,8 +1994,8 @@ public sealed class MainViewModel : ObservableObject
                 WallpaperChoice,
                 wallpapersDir,
                 dryRun: false,
-                new Progress<string>(msg => StatusMessage = msg),
-                new Progress<double>(pct => ProgressValue = pct),
+                new Progress<string>(ReportStatus),
+                new Progress<double>(ReportProgress),
                 token,
                 CurrentStyleAndOobeSettings,
                 buildBootableIso: true,
@@ -1995,7 +2015,7 @@ public sealed class MainViewModel : ObservableObject
     {
         await RunBusyAsync(_cleanWorkCacheCommand, ct, async token =>
         {
-            var statusProgress = new Progress<string>(msg => StatusMessage = msg);
+            var statusProgress = new Progress<string>(ReportStatus);
             var (freed, hasLockedOrphanMount) = await OfflineOptimizationEngine.CleanupTemporaryWorkFilesAsync(
                 WorkDirectory, _dismRunner, statusProgress, token);
             var mb = freed / (1024d * 1024d);
@@ -2100,6 +2120,7 @@ public sealed class MainViewModel : ObservableObject
     private async Task RunBusyAsync(AsyncRelayCommand command, CancellationToken ct, Func<CancellationToken, Task> work)
     {
         _activeAsyncCommand = command;
+        _isCanceling = false;
         IsBusy = true;
         ProgressValue = 0;
 
@@ -2120,6 +2141,7 @@ public sealed class MainViewModel : ObservableObject
         }
         finally
         {
+            _isCanceling = false;
             ProgressValue = 0;
             _activeAsyncCommand = null;
             IsBusy = false;
@@ -2277,7 +2299,8 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             var decoder = BitmapDecoder.Create(new Uri(fullPath, UriKind.Absolute), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            var frame = decoder.Frames.FirstOrDefault(f => f.PixelWidth == 64)
+            var frame = decoder.Frames.FirstOrDefault(f => f.PixelWidth == 128)
+                ?? decoder.Frames.FirstOrDefault(f => f.PixelWidth == 64)
                 ?? decoder.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault();
             if (frame is null) return null;
 
