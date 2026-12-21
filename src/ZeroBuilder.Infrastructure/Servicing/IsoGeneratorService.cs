@@ -7,7 +7,8 @@ namespace ZeroBuilder.Infrastructure.Servicing;
 /// <summary>
 /// Milestone 3 bootable ISO generator:
 /// Uses Windows ADK oscdimg.exe when available (dual BIOS + UEFI), or automatically falls back
-/// to the built-in Windows IMAPI2 COM API (UEFI El Torito 0xEF + UDF 1.02) with zero downloads.
+/// to the built-in Windows IMAPI2 COM API (dual BIOS etfsboot.com + UEFI efisys.bin on UDF 1.02)
+/// with zero downloads.
 /// Also supports zero-copy overlay builds directly from a mounted read-only ISO drive.
 /// </summary>
 public sealed class IsoGeneratorService
@@ -170,7 +171,11 @@ public sealed class IsoGeneratorService
         IProgress<double>? writeProgress,
         CancellationToken ct)
     {
-        const string engine = "Windows IMAPI2 (UEFI UDF 1.02)";
+        var biosBootPath = Path.Combine(baseIsoRootDir, "boot", "etfsboot.com");
+        var hasBiosBoot = File.Exists(biosBootPath);
+        var engine = hasBiosBoot
+            ? "Windows IMAPI2 (BIOS + UEFI UDF 1.02)"
+            : "Windows IMAPI2 (UEFI UDF 1.02)";
         var uefiPrompt = Path.Combine(baseIsoRootDir, "efi", "microsoft", "boot", "efisys.bin");
         var uefiNoPrompt = Path.Combine(baseIsoRootDir, "efi", "microsoft", "boot", "efisys_noprompt.bin");
         var uefiBoot = File.Exists(uefiPrompt) ? uefiPrompt
@@ -191,13 +196,16 @@ public sealed class IsoGeneratorService
 $ErrorActionPreference = 'Stop'
 $baseDir = '{PsEsc(baseIsoRootDir)}'
 $overlayDir = '{(hasOverlay ? PsEsc(overlayDir!) : string.Empty)}'
+$biosBootImg = '{(hasBiosBoot ? PsEsc(biosBootPath) : string.Empty)}'
 $bootImg = '{PsEsc(uefiBoot)}'
 $outIso = '{PsEsc(outputIsoPath)}'
 $volLabel = '{PsEsc(label)}'
 
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 
@@ -223,6 +231,52 @@ public static class ProjectZeroImapiWriter
             Marshal.ThrowExceptionForHR(hr != 0 ? hr : -2147467259);
         }}
         return stream;
+    }}
+
+    private static object CreateBootOption(Type bootType, string path, int platformId, List<object> toRelease)
+    {{
+        object b = Activator.CreateInstance(bootType);
+        bootType.InvokeMember(""Manufacturer"", BindingFlags.SetProperty, null, b, new object[] {{ ""Microsoft"" }});
+        bootType.InvokeMember(""PlatformId"", BindingFlags.SetProperty, null, b, new object[] {{ platformId }});
+        bootType.InvokeMember(""Emulation"", BindingFlags.SetProperty, null, b, new object[] {{ 0 }});
+        object st = OpenReadOnlyFileStream(path);
+        bootType.InvokeMember(""AssignBootImage"", BindingFlags.InvokeMethod, null, b, new object[] {{ st }});
+        toRelease.Add(st);
+        toRelease.Add(b);
+        return b;
+    }}
+
+    public static object[] ConfigureBootOptions(object fsiObj, string biosPath, string uefiPath)
+    {{
+        var toRelease = new List<object>();
+        var bootType = Type.GetTypeFromProgID(""IMAPI2FS.BootOptions"");
+
+        if (!string.IsNullOrEmpty(biosPath) && File.Exists(biosPath) && !string.IsNullOrEmpty(uefiPath) && File.Exists(uefiPath))
+        {{
+            object bBios = CreateBootOption(bootType, biosPath, 0, toRelease);
+            object bUefi = CreateBootOption(bootType, uefiPath, 0xEF, toRelease);
+            try
+            {{
+                fsiObj.GetType().InvokeMember(
+                    ""BootImageOptionsArray"",
+                    BindingFlags.SetProperty,
+                    null,
+                    fsiObj,
+                    new object[] {{ new object[] {{ bBios, bUefi }} }});
+                return toRelease.ToArray();
+            }}
+            catch
+            {{
+                fsiObj.GetType().InvokeMember(""BootImageOptions"", BindingFlags.SetProperty, null, fsiObj, new object[] {{ bUefi }});
+                return toRelease.ToArray();
+            }}
+        }}
+
+        string singlePath = !string.IsNullOrEmpty(uefiPath) ? uefiPath : biosPath;
+        int singlePlatform = !string.IsNullOrEmpty(uefiPath) ? 0xEF : 0;
+        object single = CreateBootOption(bootType, singlePath, singlePlatform, toRelease);
+        fsiObj.GetType().InvokeMember(""BootImageOptions"", BindingFlags.SetProperty, null, fsiObj, new object[] {{ single }});
+        return toRelease.ToArray();
     }}
 
     public static void WriteStreamToFile(object comStreamObj, string outputPath, long totalBytes)
@@ -300,20 +354,12 @@ function Merge-FsiOverlay($fsiDir, [string]$localDir) {{
     }}
 }}
 
-$boot = New-Object -ComObject IMAPI2FS.BootOptions
-$boot.Manufacturer = 'Microsoft'
-$boot.PlatformId = 0xEF
-$boot.Emulation = 0
-
-$bStream = [ProjectZeroImapiWriter]::OpenReadOnlyFileStream($bootImg)
-$boot.AssignBootImage($bStream)
-
 $fsi = New-Object -ComObject IMAPI2FS.MsftFileSystemImage
 $fsi.FileSystemsToCreate = 4
 $fsi.UDFRevision = 0x102
 $fsi.VolumeName = $volLabel
 $fsi.FreeMediaBlocks = 0
-$fsi.BootImageOptions = $boot
+$bootHandles = [ProjectZeroImapiWriter]::ConfigureBootOptions($fsi.PSObject.BaseObject, $biosBootImg, $bootImg)
 $fsi.Root.AddTree($baseDir, $false)
 
 if (-not [string]::IsNullOrWhiteSpace($overlayDir) -and (Test-Path $overlayDir)) {{
@@ -325,12 +371,11 @@ $res = $fsi.CreateResultImage()
 [ProjectZeroImapiWriter]::WriteStreamToFile($res.ImageStream, $outIso, $totalBytes)
 [void][Runtime.InteropServices.Marshal]::ReleaseComObject($res)
 [void][Runtime.InteropServices.Marshal]::ReleaseComObject($fsi)
-[void][Runtime.InteropServices.Marshal]::ReleaseComObject($bStream)
-[void][Runtime.InteropServices.Marshal]::ReleaseComObject($boot)
+foreach ($h in $bootHandles) {{ try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($h) }} catch {{}} }}
 Write-Output 'IMAPI2_SUCCESS'
 ";
 
-        _logger.Info("ISOBuild", $"Writing UEFI UDF 1.02 ISO via native Windows IMAPI2 -> '{outputIsoPath}'");
+        _logger.Info("ISOBuild", $"Writing {(hasBiosBoot ? "BIOS + UEFI" : "UEFI")} UDF 1.02 ISO via native Windows IMAPI2 -> '{outputIsoPath}'");
         status?.Report("Preparing UDF filesystem layout via Windows IMAPI2...");
 
         var psExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\WindowsPowerShell\v1.0\powershell.exe");

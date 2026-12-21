@@ -120,6 +120,7 @@ namespace pz::winpe
             std::wstring StageText = L"Preparing disk partitions...";
             std::wstring InstallError;
             int RebootCountdownSec = 8;
+            bool RebootTriggered = false;
             DWORD RebootTickStart = 0;
 
             // Pointer state
@@ -1386,9 +1387,16 @@ namespace pz::winpe
             }
             else if (st.Step == ScreenStep::Done)
             {
-                wchar_t rbt[32]{};
-                swprintf_s(rbt, L"Restart now (%ds)", std::max(0, st.RebootCountdownSec));
-                drawBtn(L"nav_restart", rbt, btnRight - 156.0f * s, navCtrlY, 156.0f * s, 38.0f * s, true, true);
+                if (st.RebootTriggered)
+                {
+                    drawBtn(L"nav_restart", L"Restarting...", btnRight - 156.0f * s, navCtrlY, 156.0f * s, 38.0f * s, true, false);
+                }
+                else
+                {
+                    wchar_t rbt[32]{};
+                    swprintf_s(rbt, L"Restart now (%ds)", std::max(0, st.RebootCountdownSec));
+                    drawBtn(L"nav_restart", rbt, btnRight - 156.0f * s, navCtrlY, 156.0f * s, 38.0f * s, true, true);
+                }
             }
 
             // Blit cached backbuffer directly to screen DC
@@ -1405,6 +1413,20 @@ namespace pz::winpe
             DeleteDC(srcDc);
         }
 
+        void TriggerRebootNow(AppState& st)
+        {
+            if (st.RebootTriggered) return;
+            st.RebootTriggered = true;
+            st.RebootCountdownSec = 0;
+            if (st.Hwnd)
+            {
+                KillTimer(st.Hwnd, 2);
+                InvalidateRect(st.Hwnd, nullptr, FALSE);
+                UpdateWindow(st.Hwnd);
+            }
+            RebootNow();
+        }
+
         void HandleClick(AppState& st, const HitControl& ctl)
         {
             if (ctl.Id == L"preview_close")
@@ -1414,7 +1436,7 @@ namespace pz::winpe
             }
             if (ctl.Id == L"nav_restart")
             {
-                RebootNow();
+                TriggerRebootNow(st);
                 return;
             }
             if (ctl.Id == L"standard_setup")
@@ -1857,7 +1879,7 @@ namespace pz::winpe
                     }
                     else if (st->Step == ScreenStep::Done && !st->PreviewMode)
                     {
-                        RebootNow();
+                        TriggerRebootNow(*st);
                         return 0;
                     }
                 }
@@ -1895,7 +1917,11 @@ namespace pz::winpe
                         {
                             st->RebootCountdownSec = rem;
                             needRepaint = true;
-                            if (rem == 0) RebootNow();
+                            if (rem == 0)
+                            {
+                                TriggerRebootNow(*st);
+                                return 0;
+                            }
                         }
                     }
                     if (needRepaint) InvalidateRect(hwnd, nullptr, FALSE);
@@ -1908,6 +1934,7 @@ namespace pz::winpe
                 if (wp == 1)
                 {
                     st->RebootCountdownSec = 8;
+                    st->RebootTriggered = false;
                     st->RebootTickStart = GetTickCount();
                     GoToStep(*st, ScreenStep::Done);
                 }

@@ -1037,13 +1037,11 @@ namespace pz::winpe
 
         if (disableReservedStorage)
         {
-            // Safely disable Windows Reserved Storage (~5-7 GB locked space); Windows Update remains 100% functional
-            auto resStorage = RunProcessCapture(L"dism.exe /English /Image:" + winRoot + L"\\ /Set-ReservedStorageState /State:Disabled");
-            AppendLog(L"DISM Set-ReservedStorageState Disabled exit=" + std::to_wstring(resStorage.ExitCode));
+            AppendLog(L"Reserved Storage disable queued for Windows specialize & online DISM (/Online /Set-ReservedStorageState /State:Disabled).");
         }
         else
         {
-            AppendLog(L"DISM Set-ReservedStorageState skipped by user configuration.");
+            AppendLog(L"Reserved Storage disable skipped by user configuration.");
         }
 
         if (onProgress) onProgress(92, L"Transferring Project Zero setup and drivers...");

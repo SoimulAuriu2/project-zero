@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.4.5] - 2026-12-21
+
+### Fixed
+- Fixed Windows Reserved Storage remaining enabled after install when `DisableReservedStorage` was checked. `DISM /Set-ReservedStorageState` only supports online targets (`/Online`), so `WinPEBackend` no longer runs the silent failing offline `/Image:` command. Instead, `ProjectZero-Specialize.ps1` sets `ReserveManager\ShippedWithReserves = 0`, `setup-plan.json` persists `DisableReservedStorage`, and `ProjectZeroSetup.exe` runs `dism.exe /Online /Set-ReservedStorageState /State:Disabled` on first boot.
+- Fixed a `Set-RegDword` `OverflowException` in `ProjectZero-Specialize.ps1` when applying signed negative DWM accent color DWORD values (`AccentColor`, `ColorizationColor`, `ColorizationAfterglow`, `AccentColorMenu`, `StartColorMenu`). `Set-RegDword` now accepts both signed `int32` and unsigned `uint32` values cleanly, and the script emits unsigned DWORD values.
+- Upgraded built-in zero-ADK Windows IMAPI2 ISO generation to write dual BIOS (`boot\etfsboot.com`, `PlatformId = 0x00`) and UEFI (`efi\microsoft\boot\efisys.bin`, `PlatformId = 0xEF`) El Torito boot entries via `BootImageOptionsArray` on UDF 1.02 when both boot images are present, with automatic UEFI-only fallback if a host rejects multi-boot. Direct Legacy BIOS VM/optical ISO boot now works without Windows ADK `oscdimg.exe`.
+- Fixed the WinPE completion screen freezing on `Restart now (1s)` by adding a `RebootTriggered` re-entry guard, killing timer 2, switching the button to `Restarting...`, and calling `UpdateWindow` synchronously before `RebootNow()`.
+- Guarded `OneDriveSetup.exe /uninstall` inside `ProjectZeroSetup.exe` with an Administrator role check so manual non-elevated launches never trigger unexpected UAC prompts while keeping `app.manifest` at `asInvoker` for reliable `RunOnce` execution.
+
 ## [1.4.4] - 2026-12-20
 
 ### Fixed

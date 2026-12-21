@@ -567,4 +567,115 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         var setupAppSrc = File.ReadAllText(Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Setup", "App.xaml.cs"));
         Assert.Contains("ProjectZero_WingetInstall", setupAppSrc);
     }
+
+    [Fact]
+    public async Task Imapi2BootableIsoWithOverlay_SupportsDualBiosAndUefiWhenEtfsbootPresent()
+    {
+        var baseDir = Path.Combine(_tempDir, "base_dual");
+        var overlayDir = Path.Combine(_tempDir, "overlay_dual");
+        var outIso = Path.Combine(_tempDir, "pz_dual_test.iso");
+
+        Directory.CreateDirectory(Path.Combine(baseDir, "boot"));
+        Directory.CreateDirectory(Path.Combine(baseDir, "efi", "microsoft", "boot"));
+        Directory.CreateDirectory(Path.Combine(baseDir, "sources"));
+        await File.WriteAllBytesAsync(Path.Combine(baseDir, "boot", "etfsboot.com"), new byte[4096]);
+        await File.WriteAllBytesAsync(Path.Combine(baseDir, "efi", "microsoft", "boot", "efisys.bin"), new byte[4096]);
+        await File.WriteAllTextAsync(Path.Combine(baseDir, "sources", "boot.wim"), "stub");
+
+        Directory.CreateDirectory(Path.Combine(overlayDir, "sources"));
+        await File.WriteAllTextAsync(Path.Combine(overlayDir, "autounattend.xml"), "<unattend />");
+
+        using var logger = new StructuredLogger(Path.Combine(_tempDir, "logs_dual"));
+        var isoGen = new IsoGeneratorService(logger);
+        var res = await isoGen.BuildBootableIsoWithOverlayAsync(
+            baseDir, overlayDir, outIso, "PROJECT_ZERO", null, null, CancellationToken.None);
+
+        Assert.True(res.Succeeded, res.Detail);
+        Assert.Contains("BIOS + UEFI", res.EngineUsed, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(outIso));
+        Assert.True(new FileInfo(outIso).Length > 100_000);
+    }
+
+    [Fact]
+    public async Task SetupScriptGenerator_ReservedStorageAndNegativeAccentDword_NoOverflow()
+    {
+        var resolver = new PortablePathResolver();
+        var catalog = new JsonCatalogLoader().LoadModifications(resolver.CatalogDirectory);
+        var evaluated = new ModificationMatcher().Evaluate(catalog, null);
+
+        var styleOn = new StyleAndOobeSettings(
+            ApplyCustomStyle: true,
+            AccentColorHex: "#8B5CF6",
+            DisableReservedStorage: true);
+        var styleOff = new StyleAndOobeSettings(
+            ApplyCustomStyle: true,
+            AccentColorHex: "#8B5CF6",
+            DisableReservedStorage: false);
+
+        var specOn = SetupScriptGenerator.GenerateSpecializeScript(
+            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", styleOn, hasCustomIcons: true);
+        var specOff = SetupScriptGenerator.GenerateSpecializeScript(
+            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", styleOff, hasCustomIcons: true);
+        Assert.Contains("ShippedWithReserves", specOn);
+        Assert.DoesNotContain("ShippedWithReserves", specOff);
+
+        var planOn = FirstBootSetupGenerator.GenerateSetupPlanJson(
+            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", styleOn, hasCustomIcons: true);
+        var planOff = FirstBootSetupGenerator.GenerateSetupPlanJson(
+            evaluated, WallpaperChoice.Wallpaper1, "project-zero-default.png", styleOff, hasCustomIcons: true);
+        Assert.Contains("\"DisableReservedStorage\": true", planOn);
+        Assert.Contains("\"DisableReservedStorage\": false", planOff);
+
+        var setupExecSrc = File.ReadAllText(Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.Setup", "SetupExecutor.cs"));
+        Assert.Contains("/Online /Set-ReservedStorageState /State:Disabled", setupExecSrc);
+
+        var winPeUiSrc = File.ReadAllText(Path.Combine(resolver.AppRoot, "src", "ZeroBuilder.WinPE", "WinPEUi.cpp"));
+        Assert.Contains("RebootTriggered", winPeUiSrc);
+        var updateIdx = winPeUiSrc.IndexOf("UpdateWindow(st.Hwnd);", StringComparison.Ordinal);
+        var rebootIdx = winPeUiSrc.IndexOf("RebootNow();", updateIdx >= 0 ? updateIdx : 0, StringComparison.Ordinal);
+        Assert.True(updateIdx >= 0 && rebootIdx > updateIdx, "WinPEUi.cpp must call UpdateWindow(st.Hwnd) before RebootNow().");
+
+        // Extract and execute the generated Set-RegDword function in Windows PowerShell 5.1
+        var fnStart = specOn.IndexOf("function Normalize-RegRoot", StringComparison.Ordinal);
+        var fnEnd = specOn.IndexOf("\r\n\r\n", fnStart, StringComparison.Ordinal);
+        if (fnEnd < 0) fnEnd = specOn.IndexOf("\n\n", fnStart, StringComparison.Ordinal);
+        Assert.True(fnStart >= 0 && fnEnd > fnStart);
+        var fnBlock = specOn[fnStart..fnEnd];
+
+        var tempKeyName = $"ProjectZero_UnitTest_{Guid.NewGuid():N}";
+        var psScript = $@"
+$ErrorActionPreference = 'Stop'
+$warnings = @()
+function Write-PZLog([string]$msg) {{ $script:warnings += $msg }}
+{fnBlock}
+$testKey = 'HKEY_CURRENT_USER\Software\{tempKeyName}'
+try {{
+    Set-RegDword $testKey 'NegVal' -16015627
+    Set-RegDword $testKey 'UintVal' 4278951669
+    $v1 = [int][Microsoft.Win32.Registry]::GetValue($testKey, 'NegVal', 0)
+    $v2 = [int][Microsoft.Win32.Registry]::GetValue($testKey, 'UintVal', 0)
+    if ($warnings.Count -gt 0) {{ throw ('Unexpected warnings: ' + ($warnings -join '; ')) }}
+    Write-Output ""NEG=$v1|UINT=$v2""
+}} finally {{
+    Remove-Item -Path 'HKCU:\Software\{tempKeyName}' -Recurse -Force -ErrorAction SilentlyContinue
+}}";
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(psScript));
+        var psExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\WindowsPowerShell\v1.0\powershell.exe");
+        using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = psExe,
+            Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        })!;
+        var stdout = await proc.StandardOutput.ReadToEndAsync();
+        var stderr = await proc.StandardError.ReadToEndAsync();
+        await proc.WaitForExitAsync();
+
+        Assert.True(proc.ExitCode == 0, $"PowerShell failed ({proc.ExitCode}): {stderr} {stdout}");
+        Assert.Contains("NEG=-16015627", stdout);
+        Assert.Contains("UINT=-16015627", stdout);
+    }
 }

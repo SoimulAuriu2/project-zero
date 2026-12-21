@@ -43,8 +43,8 @@ public static class SetupScriptGenerator
         sb.AppendLine("}");
         sb.AppendLine("function Set-RegDword([string]$Key, [string]$Name, [object]$Value) {");
         sb.AppendLine("    try {");
-        sb.AppendLine("        $u = [uint32]$Value");
-        sb.AppendLine("        $signed = [System.BitConverter]::ToInt32([System.BitConverter]::GetBytes($u), 0)");
+        sb.AppendLine("        [int64]$n = [int64]$Value");
+        sb.AppendLine("        $signed = if ($n -lt 0) { [int32]$n } else { [System.BitConverter]::ToInt32([System.BitConverter]::GetBytes([uint32]$n), 0) }");
         sb.AppendLine("        [Microsoft.Win32.Registry]::SetValue((Normalize-RegRoot $Key), $Name, $signed, [Microsoft.Win32.RegistryValueKind]::DWord)");
         sb.AppendLine("    } catch { Write-PZLog \"Set-RegDword warn ($Key\\$Name): $_\" }");
         sb.AppendLine("}");
@@ -61,6 +61,10 @@ public static class SetupScriptGenerator
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'DelayedDesktopSwitchTimeout' 0");
         sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE' 'DisablePrivacyExperience' 1");
         sb.AppendLine(@"Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Control\BitLocker' 'PreventDeviceEncryption' 1");
+        if (effectiveStyle.DisableReservedStorage)
+        {
+            sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\ReserveManager' 'ShippedWithReserves' 0");
+        }
         if (effectiveStyle.AccountMode != AccountSetupMode.OnlineMicrosoftAccount)
         {
             sb.AppendLine("# Defer console-flashing tzsync / rgnupdt scheduled tasks until first-boot setup finishes");
@@ -404,12 +408,14 @@ public static class SetupScriptGenerator
                 OfflineRegistryServicer.TryBuildAccentPaletteBytes(effectiveStyle.AccentColorHex, out var palette))
             {
                 var paletteCsv = string.Join(",", palette);
+                var abgrU = unchecked((uint)abgr);
+                var argbU = unchecked((uint)argb);
                 sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\" 'ColorPrevalence' 0");
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'AccentColor' ({abgr})");
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'ColorizationColor' ({argb})");
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'ColorizationAfterglow' ({argb})");
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\" 'AccentColorMenu' ({abgr})");
-                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\" 'StartColorMenu' ({abgr})");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'AccentColor' {abgrU}");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'ColorizationColor' {argbU}");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\DWM\" 'ColorizationAfterglow' {argbU}");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\" 'AccentColorMenu' {abgrU}");
+                sb.AppendLine($"        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\" 'StartColorMenu' {abgrU}");
                 sb.AppendLine($"        [Microsoft.Win32.Registry]::SetValue((Normalize-RegRoot \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\"), 'AccentPalette', ([byte[]]@({paletteCsv})), [Microsoft.Win32.RegistryValueKind]::Binary)");
             }
 

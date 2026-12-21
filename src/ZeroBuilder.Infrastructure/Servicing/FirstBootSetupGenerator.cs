@@ -94,6 +94,7 @@ public static class FirstBootSetupGenerator
             UseClassicContextMenu = effectiveStyle.UseClassicContextMenu,
             RemoveOneDrive = removeOneDrive,
             DisableHibernation = disableHibernation,
+            DisableReservedStorage = effectiveStyle.DisableReservedStorage,
             PrivacyPolicyIds = privacyPolicyIds,
             PreselectedWingetApps = WingetAppCatalog.SanitizeIds(effectiveStyle.PreselectedWingetApps).ToList(),
             AppxPatterns = appxPatterns,

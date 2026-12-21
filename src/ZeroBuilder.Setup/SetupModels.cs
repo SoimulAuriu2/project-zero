@@ -30,6 +30,7 @@ namespace ZeroBuilder.Setup
         [DataMember] public bool UseClassicContextMenu { get; set; }
         [DataMember] public bool RemoveOneDrive { get; set; } = true;
         [DataMember] public bool DisableHibernation { get; set; }
+        [DataMember] public bool DisableReservedStorage { get; set; } = true;
         [DataMember] public List<string> PrivacyPolicyIds { get; set; } = new List<string>();
         [DataMember] public List<string> PreselectedWingetApps { get; set; } = new List<string>();
         [DataMember] public List<string> AppxPatterns { get; set; } = new List<string>();

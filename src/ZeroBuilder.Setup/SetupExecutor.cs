@@ -594,6 +594,10 @@ namespace ZeroBuilder.Setup
                 {
                     ApplyDisableHibernationLive(Log);
                 }
+                if (plan.DisableReservedStorage)
+                {
+                    ApplyDisableReservedStorageLive(Log);
+                }
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(CompletedMarkerPath)!);
@@ -650,6 +654,19 @@ namespace ZeroBuilder.Setup
             catch (Exception ex)
             {
                 log("Hibernation disable warn: " + ex.Message);
+            }
+        }
+
+        private static void ApplyDisableReservedStorageLive(Action<string> log)
+        {
+            try
+            {
+                Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\ReserveManager", "ShippedWithReserves", 0, RegistryValueKind.DWord);
+                RunProcess("dism.exe", "/Online /Set-ReservedStorageState /State:Disabled", log, 20000);
+            }
+            catch (Exception ex)
+            {
+                log("Reserved storage disable warn: " + ex.Message);
             }
         }
 
@@ -728,7 +745,8 @@ Get-Process OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorA
 $od64 = Join-Path $env:SystemRoot 'SysWOW64\OneDriveSetup.exe'
 $od32 = Join-Path $env:SystemRoot 'System32\OneDriveSetup.exe'
 $odExe = if (Test-Path $od64) { $od64 } elseif (Test-Path $od32) { $od32 } else { $null }
-if ($odExe) { Start-Process -FilePath $odExe -ArgumentList '/uninstall' -NoNewWindow -Wait -ErrorAction SilentlyContinue }
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($isAdmin -and $odExe) { Start-Process -FilePath $odExe -ArgumentList '/uninstall' -NoNewWindow -Wait -ErrorAction SilentlyContinue }
 reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v System.IsPinnedToNameSpaceTree /t REG_DWORD /d 0 /f 2>&1 | Out-Null
 reg add 'HKCR\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v System.IsPinnedToNameSpaceTree /t REG_DWORD /d 0 /f 2>&1 | Out-Null
 reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v System.IsPinnedToNameSpaceTree /t REG_DWORD /d 0 /f 2>&1 | Out-Null
