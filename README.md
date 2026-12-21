@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="docs/assets/logo.svg" alt="Project Zero" width="68" height="68" />
 
@@ -223,21 +223,21 @@ cl /nologo /std:c++20 /O2 /MT /DUNICODE /D_UNICODE /EHsc ^
 
 ```text
 Project Zero/
-â”œâ”€â”€ .github/workflows/   # Public CI build, test & tagged ZIP release workflow
-â”œâ”€â”€ Assets/Setup/        # Compiled WinPE + Setup executables and 3D artwork
-â”œâ”€â”€ catalog/             # Declarative release metadata & modification definitions (JSON)
-â”œâ”€â”€ CustomIcons/pack/    # 46 Titanium-Slate system icons (.ico) across Shell, Explorer, Edge shortcuts, Overlays & File Types
-â”œâ”€â”€ docs/screenshots/    # Verified application and installer screenshots
-â”œâ”€â”€ src/
-â”‚   â”œâ”€â”€ ZeroBuilder.Core/            # Domain models, rules, presets
-â”‚   â”œâ”€â”€ ZeroBuilder.Infrastructure/  # DISM, IMAPI2/oscdimg, WIM servicing, logging
-â”‚   â”œâ”€â”€ ZeroBuilder.Application/     # Orchestration, inspection, manifest export
-â”‚   â”œâ”€â”€ ZeroBuilder.UI/              # .NET 10 WPF desktop app
-â”‚   â”œâ”€â”€ ZeroBuilder.WinPE/           # Native C++20 Win32 + GDI+ boot installer
-â”‚   â””â”€â”€ ZeroBuilder.Setup/           # .NET 4.7.2 WPF first-boot setup
-â”œâ”€â”€ tests/ZeroBuilder.Tests/         # xUnit test suite
-â”œâ”€â”€ wallpapers/                      # 4K default wallpapers
-â””â”€â”€ LICENSE                          # GNU General Public License v3.0
+├── .github/workflows/   # Public CI build, test & tagged ZIP release workflow
+├── Assets/Setup/        # Compiled WinPE + Setup executables and 3D artwork
+├── catalog/             # Declarative release metadata & modification definitions (JSON)
+├── CustomIcons/pack/    # 46 Titanium-Slate system icons (.ico) across Shell, Explorer, Edge shortcuts, Overlays & File Types
+├── docs/screenshots/    # Verified application and installer screenshots
+├── src/
+│   ├── ZeroBuilder.Core/            # Domain models, rules, presets
+│   ├── ZeroBuilder.Infrastructure/  # DISM, IMAPI2/oscdimg, WIM servicing, logging
+│   ├── ZeroBuilder.Application/     # Orchestration, inspection, manifest export
+│   ├── ZeroBuilder.UI/              # .NET 10 WPF desktop app
+│   ├── ZeroBuilder.WinPE/           # Native C++20 Win32 + GDI+ boot installer
+│   └── ZeroBuilder.Setup/           # .NET 4.7.2 WPF first-boot setup
+├── tests/ZeroBuilder.Tests/         # xUnit test suite
+├── wallpapers/                      # 4K default wallpapers
+└── LICENSE                          # GNU General Public License v3.0
 ```
 
 ---
