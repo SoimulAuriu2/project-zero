@@ -147,12 +147,17 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 | :--- | :--- | :--- | :--- | :--- |
 | Intel Celeron J1900 (4 cores, 1.99 GHz) | 3.7 GB usable DDR3 | Legacy BIOS (MBR) | Windows 11 Pro 26H2 (build 26300) | Installed on a 59.5 GB SATA SSD. At idle: about 2.0 GB RAM in use, 5% CPU, 1% disk (129 processes). 25.1 GB used on C: after setup. |
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/assets/tested/mini-pc-idle.webp" alt="Task Manager on the Celeron J1900 mini PC at idle" /></td>
-    <td width="50%"><img src="docs/assets/tested/mini-pc-disk.webp" alt="C: drive properties on the Celeron J1900 mini PC" /></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/assets/tested/mini-pc-idle.webp" alt="Task Manager on the Celeron J1900 mini PC at idle" width="880" />
+  <br />
+  <sub>Task Manager on the Celeron J1900 mini PC, idle after first boot.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/assets/tested/mini-pc-disk.webp" alt="C: drive properties on the Celeron J1900 mini PC" width="880" />
+  <br />
+  <sub>C: drive properties after setup: 25.1 GB used of 59.5 GB.</sub>
+</p>
 
 Results on other hardware will vary. Test generated ISOs in a virtual machine before wiping your main PC.
 
