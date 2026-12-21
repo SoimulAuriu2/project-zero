@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 <img src="docs/assets/logo.svg" alt="Project Zero" width="68" height="68" />
 
@@ -34,7 +34,7 @@ A desktop app that builds a cleaner, bootable Windows 11 ISO from official Micro
 
 Most Windows debloaters either ask you to download a multi-gigabyte Windows ADK first, or they let a script delete core components until Windows Update or the Microsoft Store breaks.
 
-Zero Builder works differently. You give it an official Windows 11 ISO that you already downloaded from Microsoft. Your original ISO is never touched. You pick which unwanted apps to remove, which privacy settings to change, and which wallpaper or icon style you want. Zero Builder then writes a brand-new bootable ISO in about two minutes using Windows' built-in disc authoring APIs. No separate `.NET` runtime or Windows ADK download is needed.
+Zero Builder works differently. You give it an official Windows 11 ISO that you already downloaded from Microsoft. Your original ISO is never touched. You pick which unwanted apps to remove, which privacy settings to change, and which wallpaper or icon style you want. Zero Builder then writes a brand-new bootable ISO in about two minutes using Windows' built-in IMAPI2 disc authoring engine natively. No separate `.NET` runtime, no Windows ADK, and no third-party or standalone `oscdimg.exe` download is needed.
 
 ---
 
@@ -53,6 +53,20 @@ You do not need any coding tools or scripts to build your own ISO.
 During installation, the built-in Project Zero installer automatically detects UEFI (GPT) or Legacy BIOS (MBR) firmware, partitions your drive, and injects any staged `.inf` drivers offline. On first boot, Stage 2 launches **Project Zero Setup** (pick your region, keyboard layout, local account name, and PC name offline without a Microsoft account) or runs automatically after **Microsoft Online OOBE** if you choose to sign in with a Microsoft account, letting you install optional Defender/driver/Windows updates and starter apps via Microsoft Winget.
 
 You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of free disk space for the output ISO (or more if you choose Full Offline WIM mode with all editions kept).
+
+---
+
+## Unsigned build and SmartScreen
+
+Release builds are not code-signed yet, so Windows SmartScreen may show "Windows protected your PC" on first run. Click **More info**, then **Run anyway**, only if you downloaded the file from this repository's Releases page.
+
+### Verify Download (SHA-256)
+
+`SHA256SUMS.txt` is published with every GitHub Release (and repeated in the release notes). Compare it with the hash of your download:
+
+```powershell
+Get-FileHash .\ZeroBuilder-win-x64.zip -Algorithm SHA256
+```
 
 ---
 
@@ -127,6 +141,22 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 
 ---
 
+## Tested configurations
+
+| CPU | RAM | Firmware | Windows | Result |
+| :--- | :--- | :--- | :--- | :--- |
+| Intel Celeron J1900 (4 cores, 1.99 GHz) | 3.7 GB usable DDR3 | Legacy BIOS (MBR) | Windows 11 Pro 26H2 (build 26300) | Installed on a 59.5 GB SATA SSD. At idle: about 2.0 GB RAM in use, 5% CPU, 1% disk (129 processes). 25.1 GB used on C: after setup. |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/tested/mini-pc-idle.webp" alt="Task Manager on the Celeron J1900 mini PC at idle" /></td>
+    <td width="50%"><img src="docs/assets/tested/mini-pc-disk.webp" alt="C: drive properties on the Celeron J1900 mini PC" /></td>
+  </tr>
+</table>
+
+Results on other hardware will vary. Test generated ISOs in a virtual machine before wiping your main PC.
+
+---
 ## Undoing changes with Restore-Defaults
 
 Every Windows installation built with Project Zero includes a recovery launcher and script in `C:\Windows\Setup\ProjectZero\`:
@@ -188,21 +218,21 @@ cl /nologo /std:c++20 /O2 /MT /DUNICODE /D_UNICODE /EHsc ^
 
 ```text
 Project Zero/
-├── .github/workflows/   # Public CI build, test & tagged ZIP release workflow
-├── Assets/Setup/        # Compiled WinPE + Setup executables and 3D artwork
-├── catalog/             # Declarative release metadata & modification definitions (JSON)
-├── CustomIcons/pack/    # 46 Titanium-Slate system icons (.ico) across Shell, Explorer, Edge shortcuts, Overlays & File Types
-├── docs/screenshots/    # Verified application and installer screenshots
-├── src/
-│   ├── ZeroBuilder.Core/            # Domain models, rules, presets
-│   ├── ZeroBuilder.Infrastructure/  # DISM, IMAPI2/oscdimg, WIM servicing, logging
-│   ├── ZeroBuilder.Application/     # Orchestration, inspection, manifest export
-│   ├── ZeroBuilder.UI/              # .NET 10 WPF desktop app
-│   ├── ZeroBuilder.WinPE/           # Native C++20 Win32 + GDI+ boot installer
-│   └── ZeroBuilder.Setup/           # .NET 4.7.2 WPF first-boot setup
-├── tests/ZeroBuilder.Tests/         # xUnit test suite
-├── wallpapers/                      # 4K default wallpapers
-└── LICENSE                          # GNU General Public License v3.0
+â”œâ”€â”€ .github/workflows/   # Public CI build, test & tagged ZIP release workflow
+â”œâ”€â”€ Assets/Setup/        # Compiled WinPE + Setup executables and 3D artwork
+â”œâ”€â”€ catalog/             # Declarative release metadata & modification definitions (JSON)
+â”œâ”€â”€ CustomIcons/pack/    # 46 Titanium-Slate system icons (.ico) across Shell, Explorer, Edge shortcuts, Overlays & File Types
+â”œâ”€â”€ docs/screenshots/    # Verified application and installer screenshots
+â”œâ”€â”€ src/
+â”‚   â”œâ”€â”€ ZeroBuilder.Core/            # Domain models, rules, presets
+â”‚   â”œâ”€â”€ ZeroBuilder.Infrastructure/  # DISM, IMAPI2/oscdimg, WIM servicing, logging
+â”‚   â”œâ”€â”€ ZeroBuilder.Application/     # Orchestration, inspection, manifest export
+â”‚   â”œâ”€â”€ ZeroBuilder.UI/              # .NET 10 WPF desktop app
+â”‚   â”œâ”€â”€ ZeroBuilder.WinPE/           # Native C++20 Win32 + GDI+ boot installer
+â”‚   â””â”€â”€ ZeroBuilder.Setup/           # .NET 4.7.2 WPF first-boot setup
+â”œâ”€â”€ tests/ZeroBuilder.Tests/         # xUnit test suite
+â”œâ”€â”€ wallpapers/                      # 4K default wallpapers
+â””â”€â”€ LICENSE                          # GNU General Public License v3.0
 ```
 
 ---
