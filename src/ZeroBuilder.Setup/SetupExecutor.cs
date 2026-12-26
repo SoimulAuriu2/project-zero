@@ -1664,7 +1664,6 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             var pins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                ClearStage2ResumeGuard();
                 var plan = LoadPlanOrDefault();
                 if (plan.PinnedWingetVersions != null)
                 {
