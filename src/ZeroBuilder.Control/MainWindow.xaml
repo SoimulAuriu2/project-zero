@@ -580,7 +580,7 @@
                         <TextBlock Text="Project Zero" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="Control" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
                         <Border Background="{StaticResource SapphireTintBrush}" BorderBrush="{StaticResource SapphireBrush}" BorderThickness="1" CornerRadius="5" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="TxtTitleVersion" Text="v1.5.1" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource SapphireBrush}" />
+                            <TextBlock x:Name="TxtTitleVersion" Text="v1.5.2" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource SapphireBrush}" />
                         </Border>
                     </StackPanel>
 
@@ -694,7 +694,7 @@
                                         <Ellipse x:Name="SidebarDot" Width="7" Height="7" Fill="{StaticResource EmeraldBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
                                         <TextBlock Text="INSTALLED BUILD" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource InkMutedBrush}" />
                                     </StackPanel>
-                                    <TextBlock x:Name="TxtSidebarVersion" Text="v1.5.1" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,2" />
+                                    <TextBlock x:Name="TxtSidebarVersion" Text="v1.5.2" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,2" />
                                     <TextBlock x:Name="TxtSidebarSub" Text="46 icons synced" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Border>
@@ -772,7 +772,7 @@
                                 <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="16,14">
                                     <StackPanel>
                                         <TextBlock Text="Installed build" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" />
-                                        <TextBlock x:Name="TxtMetricVersion" Text="v1.5.1" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,0" />
+                                        <TextBlock x:Name="TxtMetricVersion" Text="v1.5.2" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,0" />
                                         <TextBlock x:Name="TxtMetricMode" Text="Current schema" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,2,0,0" />
                                     </StackPanel>
                                 </Border>

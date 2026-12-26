@@ -97,7 +97,7 @@ namespace ZeroBuilder.Control
 
     public static class ControlEngine
     {
-        public const string CurrentAppVersion = "1.5.1";
+        public const string CurrentAppVersion = "1.5.2";
         public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
         public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
         public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");
@@ -1219,7 +1219,8 @@ namespace ZeroBuilder.Control
             new StarterAppChoice("ShareX.ShareX", "ShareX", "Screenshots & capture"),
             new StarterAppChoice("Obsidian.Obsidian", "Obsidian", "Local markdown notes"),
             new StarterAppChoice("OBSProject.OBSStudio", "OBS Studio", "Recording & streaming"),
-            new StarterAppChoice("RARLab.WinRAR", "WinRAR", "RAR & ZIP archiver")
+            new StarterAppChoice("RARLab.WinRAR", "WinRAR", "RAR & ZIP archiver"),
+            new StarterAppChoice("Google.Chrome", "Google Chrome", "Web browser")
         };
 
         private static byte[] TintIcoBytes(byte[] icoBytes, double targetHue, double targetSat)

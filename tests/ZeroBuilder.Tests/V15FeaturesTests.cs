@@ -165,7 +165,7 @@ public sealed class V15FeaturesTests
 
         var json = FirstBootSetupGenerator.GenerateSetupPlanJson([], WallpaperChoice.Wallpaper1, "bg.png", style, hasCustomIcons: true);
         using var doc = JsonDocument.Parse(json);
-        Assert.Equal("1.5.1", doc.RootElement.GetProperty("BuilderVersion").GetString());
+        Assert.Equal("1.5.2", doc.RootElement.GetProperty("BuilderVersion").GetString());
         Assert.Equal("#10B981", doc.RootElement.GetProperty("IconTintHex").GetString());
         var pins = doc.RootElement.GetProperty("PinnedWingetVersions");
         Assert.Equal(1, pins.GetArrayLength());
@@ -199,10 +199,10 @@ public sealed class V15FeaturesTests
     }
 
     [Fact]
-    public void WingetAppCatalog_IncludesObsStudioAndWinRar()
+    public void WingetAppCatalog_IncludesObsStudioWinRarAndChrome()
     {
-        Assert.Equal(14, WingetAppCatalog.All.Count);
-        var sanitized = WingetAppCatalog.SanitizeIds(["obsproject.obsstudio", "rarlab.winrar"]);
-        Assert.Equal(["OBSProject.OBSStudio", "RARLab.WinRAR"], sanitized);
+        Assert.Equal(15, WingetAppCatalog.All.Count);
+        var sanitized = WingetAppCatalog.SanitizeIds(["obsproject.obsstudio", "rarlab.winrar", "google.chrome"]);
+        Assert.Equal(["OBSProject.OBSStudio", "RARLab.WinRAR", "Google.Chrome"], sanitized);
     }
 }

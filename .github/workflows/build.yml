@@ -62,7 +62,7 @@ jobs:
           New-Item -ItemType Directory -Path "$updStage\Icons" -Force | Out-Null
           Copy-Item "Assets\Setup\ProjectZeroControl.exe" "$updStage\ProjectZeroControl.exe" -Force
           Copy-Item "CustomIcons\pack\*.ico" "$updStage\Icons\" -Force
-          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $matches[1] } else { "1.5.1" }
+          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $matches[1] } else { "1.5.2" }
           $iconCount = (Get-ChildItem "$updStage\Icons\*.ico").Count
           $manifest = "{`"version`":`"$ver`",`"iconCount`":$iconCount,`"releasedUtc`":`"$([DateTimeOffset]::UtcNow.ToString('O'))`"}"
           [System.IO.File]::WriteAllText("$updStage\manifest.json", $manifest, (New-Object System.Text.UTF8Encoding($false)))

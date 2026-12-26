@@ -27,7 +27,8 @@ public static class WingetAppCatalog
         new("ShareX.ShareX", "ShareX", "Screenshots & capture", "Utilities"),
         new("Obsidian.Obsidian", "Obsidian", "Local markdown notes", "Tools"),
         new("OBSProject.OBSStudio", "OBS Studio", "Recording & streaming", "Media"),
-        new("RARLab.WinRAR", "WinRAR", "RAR & ZIP archiver", "Utilities")
+        new("RARLab.WinRAR", "WinRAR", "RAR & ZIP archiver", "Utilities"),
+        new("Google.Chrome", "Google Chrome", "Web browser", "Browsers")
     ];
 
     public static IReadOnlyList<string> SanitizeIds(IEnumerable<string>? rawIds)

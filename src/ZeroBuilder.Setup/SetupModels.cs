@@ -15,7 +15,7 @@ namespace ZeroBuilder.Setup
     public sealed class SetupPlan
     {
         [DataMember] public bool IsOnlineMicrosoftAccount { get; set; }
-        [DataMember] public string BuilderVersion { get; set; } = "1.5.1";
+        [DataMember] public string BuilderVersion { get; set; } = "1.5.2";
         [DataMember] public string IconTintHex { get; set; } = "Default";
         [DataMember] public string DefaultPcName { get; set; } = "ProjectZero";
         [DataMember] public string DefaultAccountName { get; set; } = "User";
@@ -179,7 +179,8 @@ namespace ZeroBuilder.Setup
             new StarterAppOption("ShareX.ShareX", "ShareX", "Screenshots & capture", "Utilities"),
             new StarterAppOption("Obsidian.Obsidian", "Obsidian", "Local markdown notes", "Tools"),
             new StarterAppOption("OBSProject.OBSStudio", "OBS Studio", "Recording & streaming", "Media"),
-            new StarterAppOption("RARLab.WinRAR", "WinRAR", "RAR & ZIP archiver", "Utilities")
+            new StarterAppOption("RARLab.WinRAR", "WinRAR", "RAR & ZIP archiver", "Utilities"),
+            new StarterAppOption("Google.Chrome", "Google Chrome", "Web browser", "Browsers")
         };
     }
 }

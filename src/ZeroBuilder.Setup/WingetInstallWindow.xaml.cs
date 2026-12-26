@@ -86,7 +86,7 @@ namespace ZeroBuilder.Setup
             try
             {
                 string folder = !string.IsNullOrWhiteSpace(_scriptFolder) && Directory.Exists(_scriptFolder)
-                    ? _scriptFolder
+                    ? _scriptFolder!
                     : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
             }
