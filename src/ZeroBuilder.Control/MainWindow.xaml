@@ -580,7 +580,7 @@
                         <TextBlock Text="Project Zero" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="Control" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
                         <Border Background="{StaticResource SapphireTintBrush}" BorderBrush="{StaticResource SapphireBrush}" BorderThickness="1" CornerRadius="5" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="TxtTitleVersion" Text="v1.5.2" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource SapphireBrush}" />
+                            <TextBlock x:Name="TxtTitleVersion" Text="v1.5.3" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource SapphireBrush}" />
                         </Border>
                     </StackPanel>
 
@@ -636,15 +636,22 @@
                                 </Border>
                                 <StackPanel>
                                     <RadioButton x:Name="NavUpdates" Style="{StaticResource NavBtn}" IsChecked="True" Checked="Nav_Changed">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Viewbox Width="14" Height="14" Margin="4,0,11,0" VerticalAlignment="Center">
-                                                <Canvas Width="16" Height="16">
-                                                    <Path Data="M 2.5,7.5 A 5.5,5.5 0 0 1 12.6,4.8 M 12.8,2 L 12.8,5 L 9.8,5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
-                                                    <Path Data="M 13.5,8.5 A 5.5,5.5 0 0 1 3.4,11.2 M 3.2,14 L 3.2,11 L 6.2,11" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
-                                                </Canvas>
-                                            </Viewbox>
-                                            <TextBlock Text="Updates" VerticalAlignment="Center" />
-                                        </StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                                <Viewbox Width="14" Height="14" Margin="4,0,11,0" VerticalAlignment="Center">
+                                                    <Canvas Width="16" Height="16">
+                                                        <Path Data="M 2.5,7.5 A 5.5,5.5 0 0 1 12.6,4.8 M 12.8,2 L 12.8,5 L 9.8,5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                                        <Path Data="M 13.5,8.5 A 5.5,5.5 0 0 1 3.4,11.2 M 3.2,14 L 3.2,11 L 6.2,11" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                                    </Canvas>
+                                                </Viewbox>
+                                                <TextBlock Text="Updates" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Ellipse x:Name="DotUpdatesNav" Grid.Column="1" Width="7" Height="7" Fill="{StaticResource AmberBrush}" Margin="0,0,4,0" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="Update available on GitHub" />
+                                        </Grid>
                                     </RadioButton>
                                     <RadioButton x:Name="NavIcons" Style="{StaticResource NavBtn}" Checked="Nav_Changed">
                                         <StackPanel Orientation="Horizontal">
@@ -688,14 +695,15 @@
                         </StackPanel>
 
                         <StackPanel DockPanel.Dock="Bottom">
-                            <Border Background="#141821" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10">
+                            <Border x:Name="SidebarBuildCard" Background="#141821" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10" Cursor="Hand" ToolTip="Click to open Updates" MouseLeftButtonUp="SidebarBuildCard_Click">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse x:Name="SidebarDot" Width="7" Height="7" Fill="{StaticResource EmeraldBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
                                         <TextBlock Text="INSTALLED BUILD" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource InkMutedBrush}" />
                                     </StackPanel>
-                                    <TextBlock x:Name="TxtSidebarVersion" Text="v1.5.2" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,2" />
-                                    <TextBlock x:Name="TxtSidebarSub" Text="46 icons synced" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="TxtSidebarVersion" Text="v1.5.3" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,1" />
+                                    <TextBlock x:Name="TxtSidebarUpdateStatus" Text="Checking GitHub..." FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource InkMutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
+                                    <TextBlock x:Name="TxtSidebarSub" Text="46 icons synced" FontSize="11" Foreground="{StaticResource InkSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -772,7 +780,7 @@
                                 <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="16,14">
                                     <StackPanel>
                                         <TextBlock Text="Installed build" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" />
-                                        <TextBlock x:Name="TxtMetricVersion" Text="v1.5.2" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,0" />
+                                        <TextBlock x:Name="TxtMetricVersion" Text="v1.5.3" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,0" />
                                         <TextBlock x:Name="TxtMetricMode" Text="Current schema" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,2,0,0" />
                                     </StackPanel>
                                 </Border>
@@ -813,10 +821,26 @@
                             <!-- Live Icon Preview Tray -->
                             <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
                                 <StackPanel>
-                                    <Grid Margin="0,0,0,12">
-                                        <TextBlock Text="Installed icon preview" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                                    <Grid Margin="0,0,0,10">
+                                        <TextBlock Text="Live icon tint preview" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" VerticalAlignment="Center" />
                                         <TextBlock x:Name="TxtIconPreviewCount" Text="C:\Windows\Web\ProjectZero\Icons" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                        <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,8,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Current:" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                <Ellipse x:Name="DotCurrentFinish" Width="9" Height="9" Fill="#5C6A8C" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="TxtCurrentFinish" Text="Original Titanium-Slate" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border x:Name="BadgePreviewFinish" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Preview:" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                <Ellipse x:Name="DotPreviewFinish" Width="9" Height="9" Fill="#5C6A8C" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="TxtPreviewFinish" Text="Original Titanium-Slate" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
                                     <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="10" Padding="14,12">
                                         <Grid>
                                             <ItemsControl x:Name="ListIconPreviews">
@@ -879,7 +903,7 @@
                                         <RadioButton Style="{StaticResource TintSwatch}" Background="#EC4899" Tag="#EC4899" ToolTip="Rose" Checked="TintSwatch_Checked" />
                                         <RadioButton Style="{StaticResource TintSwatch}" Background="#06B6D4" Tag="#06B6D4" ToolTip="Glacier Cyan" Margin="0" Checked="TintSwatch_Checked" />
                                     </StackPanel>
-                                    <TextBlock Text="Recolors all 46 multi-resolution .ico frames cleanly in place without modifying Windows system DLLs." FontSize="12" Foreground="{StaticResource InkMutedBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="Clicking a swatch previews all 8 icons live above without touching your system until you confirm in Review &amp; apply." FontSize="12" Foreground="{StaticResource InkMutedBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -996,7 +1020,7 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Margin="0,0,8,8" Cursor="Hand" FocusVisualStyle="{x:Null}" Click="StarterApp_Click">
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}" Margin="0,0,8,8" Cursor="Hand" FocusVisualStyle="{x:Null}" Click="StarterApp_Click">
                                                     <CheckBox.Template>
                                                         <ControlTemplate TargetType="CheckBox">
                                                             <Border x:Name="Bd" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="9" Padding="12,9">
@@ -1009,10 +1033,13 @@
                                                                         <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                                                                         <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
                                                                     </StackPanel>
-                                                                    <Grid Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center">
+                                                                    <Grid x:Name="SelectCircle" Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center">
                                                                         <Ellipse x:Name="Circle" Width="16" Height="16" Stroke="{StaticResource BorderStrongBrush}" StrokeThickness="1.4" Fill="Transparent" />
                                                                         <Path x:Name="Check" Data="M 4,8.2 L 7,11 L 12,5.5" Stroke="#FFFFFF" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
                                                                     </Grid>
+                                                                    <Border x:Name="InstalledBadge" Grid.Column="1" Visibility="Collapsed" Background="{StaticResource EmeraldTintBrush}" BorderBrush="#1C4234" BorderThickness="1" CornerRadius="5" Padding="6,2" VerticalAlignment="Center">
+                                                                        <TextBlock Text="Installed" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource EmeraldBrush}" />
+                                                                    </Border>
                                                                 </Grid>
                                                             </Border>
                                                             <ControlTemplate.Triggers>
@@ -1027,6 +1054,12 @@
                                                                     <Setter TargetName="Circle" Property="Stroke" Value="{StaticResource SapphireBrush}" />
                                                                     <Setter TargetName="Check" Property="Visibility" Value="Visible" />
                                                                 </Trigger>
+                                                                <DataTrigger Binding="{Binding IsInstalled}" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="#111C19" />
+                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#1C4234" />
+                                                                    <Setter TargetName="SelectCircle" Property="Visibility" Value="Collapsed" />
+                                                                    <Setter TargetName="InstalledBadge" Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>
                                                     </CheckBox.Template>

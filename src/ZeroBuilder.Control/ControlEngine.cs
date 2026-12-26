@@ -83,21 +83,45 @@ namespace ZeroBuilder.Control
     public sealed class StarterAppChoice : INotifyPropertyChanged
     {
         private bool _isSelected;
+        private bool _isInstalled;
         public StarterAppChoice(string id, string name, string summary) { Id = id; Name = name; Summary = summary; }
         public string Id { get; }
         public string Name { get; }
         public string Summary { get; }
+        public bool IsInstalled
+        {
+            get => _isInstalled;
+            set
+            {
+                if (_isInstalled == value) return;
+                _isInstalled = value;
+                if (_isInstalled && _isSelected)
+                {
+                    _isSelected = false;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+                }
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsInstalled)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanSelect)));
+            }
+        }
+        public bool CanSelect => !_isInstalled;
         public bool IsSelected
         {
             get => _isSelected;
-            set { if (_isSelected == value) return; _isSelected = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected))); }
+            set
+            {
+                bool next = !_isInstalled && value;
+                if (_isSelected == next) return;
+                _isSelected = next;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+            }
         }
         public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     public static class ControlEngine
     {
-        public const string CurrentAppVersion = "1.5.2";
+        public const string CurrentAppVersion = "1.5.3";
         public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
         public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
         public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");
@@ -205,7 +229,7 @@ namespace ZeroBuilder.Control
 
         private static readonly (string Key, string Ico)[] ShellIconsMap =
         {
-            ("0", "file-generic.ico"), ("1", "file-text.ico"), ("3", "folder.ico"),
+            ("0", "file-generic.ico"), ("1", "file-text.ico"), ("2", "app-default.ico"), ("3", "folder.ico"),
             ("4", "folder-open.ico"), ("5", "folder-open.ico"), ("7", "drive-usb.ico"),
             ("8", "drive-fixed.ico"), ("9", "drive-network.ico"), ("10", "drive-network-off.ico"),
             ("11", "drive-optical.ico"), ("15", "drive-network.ico"), ("16", "printer.ico"),
@@ -213,6 +237,25 @@ namespace ZeroBuilder.Control
             ("29", "shortcut-overlay.ico"), ("31", "recycle-empty.ico"), ("32", "recycle-full.ico"),
             ("77", "uac-shield.ico"), ("106", "settings.ico"), ("107", "drive-os.ico"),
             ("179", "folder-favorites.ico")
+        };
+
+        private static readonly Dictionary<string, string> StockProgIdDefaultIcons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Folder"] = @"%SystemRoot%\System32\shell32.dll,3",
+            ["Directory"] = @"%SystemRoot%\System32\shell32.dll,3",
+            ["Drive"] = @"%SystemRoot%\System32\shell32.dll,8",
+            ["txtfile"] = @"%SystemRoot%\system32\imageres.dll,-102",
+            ["CompressedFolder"] = @"%SystemRoot%\System32\zipfldr.dll",
+            ["batfile"] = @"%SystemRoot%\System32\imageres.dll,-68",
+            ["cmdfile"] = @"%SystemRoot%\System32\imageres.dll,-68",
+            ["regfile"] = @"%SystemRoot%\regedit.exe,1",
+            ["dllfile"] = @"%SystemRoot%\system32\imageres.dll,-67",
+            ["sysfile"] = @"%SystemRoot%\system32\imageres.dll,-67",
+            ["inifile"] = @"%SystemRoot%\system32\imageres.dll,-69",
+            ["Windows.IsoFile"] = @"%SystemRoot%\System32\imageres.dll,-5205",
+            ["Msi.Package"] = @"%SystemRoot%\System32\msiexec.exe,0",
+            ["MSEdgeHTM"] = @"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe,0",
+            ["MSEdgePDF"] = @"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe,13"
         };
 
         private static readonly (string ProgId, string Ico)[] ProgIdMap =
@@ -387,12 +430,10 @@ namespace ZeroBuilder.Control
                 Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons", kv.Key, $@"{IconsDir}\{kv.Ico},0", RegistryValueKind.String);
             }
 
-            foreach (var root in new[] { @"HKEY_LOCAL_MACHINE\SOFTWARE\Classes", @"HKEY_CURRENT_USER\Software\Classes" })
+            // Write per-user ProgID DefaultIcon overrides so machine-wide HKLM stock defaults stay intact
+            foreach (var p in ProgIdMap)
             {
-                foreach (var p in ProgIdMap)
-                {
-                    try { Registry.SetValue($@"{root}\{p.ProgId}\DefaultIcon", "", $@"{IconsDir}\{p.Ico},0", RegistryValueKind.String); } catch { }
-                }
+                try { Registry.SetValue($@"HKEY_CURRENT_USER\Software\Classes\{p.ProgId}\DefaultIcon", "", $@"{IconsDir}\{p.Ico},0", RegistryValueKind.String); } catch { }
             }
 
             foreach (var clsidRoot in new[]
@@ -520,15 +561,80 @@ namespace ZeroBuilder.Control
             catch { }
         }
 
+        private static void RestoreShortcutIcons()
+        {
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            string publicDesktop = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+            string commonPrograms = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms);
+            string userPrograms = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            string sysDrive = Environment.GetEnvironmentVariable("SystemDrive") ?? "C:";
+            string defaultAppData = Path.Combine(sysDrive + @"\", @"Users\Default\AppData\Roaming");
+
+            var targets = new (string StockIcon, string[] Lnks)[]
+            {
+                (@"%SystemRoot%\explorer.exe,0", new[]
+                {
+                    Path.Combine(appData, @"Microsoft\Windows\Start Menu\Programs\File Explorer.lnk"),
+                    Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\File Explorer.lnk"),
+                    Path.Combine(defaultAppData, @"Microsoft\Windows\Start Menu\Programs\File Explorer.lnk")
+                }),
+                (@"%SystemRoot%\System32\imageres.dll,-27", new[]
+                {
+                    Path.Combine(appData, @"Microsoft\Windows\Start Menu\Programs\System Tools\Control Panel.lnk"),
+                    Path.Combine(defaultAppData, @"Microsoft\Windows\Start Menu\Programs\System Tools\Control Panel.lnk")
+                }),
+                (@"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe,0", new[]
+                {
+                    Path.Combine(publicDesktop, "Microsoft Edge.lnk"),
+                    Path.Combine(userDesktop, "Microsoft Edge.lnk"),
+                    Path.Combine(commonPrograms, "Microsoft Edge.lnk"),
+                    Path.Combine(userPrograms, "Microsoft Edge.lnk"),
+                    Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Microsoft Edge.lnk")
+                })
+            };
+
+            foreach (var t in targets)
+            {
+                foreach (var lnk in t.Lnks)
+                {
+                    if (!File.Exists(lnk)) continue;
+                    string? cur = GetShortcutIcon(lnk);
+                    if (!string.IsNullOrEmpty(cur) && cur!.IndexOf(@"ProjectZero\Icons", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        SetShortcutIcon(lnk, t.StockIcon);
+                    }
+                }
+            }
+        }
+
         public static void ClearAndRefreshIconCache(bool restartExplorer)
         {
+            const string winlogonKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon";
+            int? prevAutoRestart = null;
+
             try
             {
                 if (restartExplorer)
                 {
-                    foreach (var p in Process.GetProcessesByName("explorer"))
+                    try
                     {
-                        try { p.Kill(); p.WaitForExit(3000); } catch { }
+                        using (var wl = Registry.LocalMachine.OpenSubKey(winlogonKey, true))
+                        {
+                            if (wl != null)
+                            {
+                                if (wl.GetValue("AutoRestartShell") is int v) prevAutoRestart = v;
+                                wl.SetValue("AutoRestartShell", 0, RegistryValueKind.DWord);
+                            }
+                        }
+                    }
+                    catch { }
+
+                    RunProcess("taskkill.exe", "/f /im explorer.exe", 5000);
+                    for (int i = 0; i < 20; i++)
+                    {
+                        if (Process.GetProcessesByName("explorer").Length == 0) break;
+                        Thread.Sleep(150);
                     }
                 }
 
@@ -539,29 +645,43 @@ namespace ZeroBuilder.Control
                 string expDir = Path.Combine(local, @"Microsoft\Windows\Explorer");
                 if (Directory.Exists(expDir))
                 {
-                    foreach (var f in Directory.GetFiles(expDir, "iconcache_*.db"))
+                    foreach (var pat in new[] { "iconcache*.db", "thumbcache*.db" })
                     {
-                        try { File.Delete(f); } catch { }
+                        foreach (var f in Directory.GetFiles(expDir, pat))
+                        {
+                            try { File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); } catch { }
+                        }
                     }
                 }
 
+                RunProcess("ie4uinit.exe", "-ClearIconCache", 8000);
                 SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
                 RunProcess("ie4uinit.exe", "-show", 8000);
-
-                if (restartExplorer)
-                {
-                    for (int i = 0; i < 10; i++)
-                    {
-                        if (Process.GetProcessesByName("explorer").Length > 0) return;
-                        Thread.Sleep(150);
-                    }
-                    if (Process.GetProcessesByName("explorer").Length == 0)
-                    {
-                        Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
-                    }
-                }
             }
             catch { }
+            finally
+            {
+                if (restartExplorer)
+                {
+                    try
+                    {
+                        using (var wl = Registry.LocalMachine.OpenSubKey(winlogonKey, true))
+                        {
+                            if (wl != null) wl.SetValue("AutoRestartShell", prevAutoRestart ?? 1, RegistryValueKind.DWord);
+                        }
+                    }
+                    catch { }
+
+                    try
+                    {
+                        if (Process.GetProcessesByName("explorer").Length == 0)
+                        {
+                            Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+                        }
+                    }
+                    catch { }
+                }
+            }
         }
 
         public static void RestoreStockIcons()
@@ -579,19 +699,23 @@ namespace ZeroBuilder.Control
                 }
             }
 
-            foreach (var root in new[] { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Classes", true), Registry.CurrentUser.OpenSubKey(@"Software\Classes", true) })
+            // Clean per-user ProgID overrides
+            using (var cuRoot = Registry.CurrentUser.OpenSubKey(@"Software\Classes", true))
             {
-                if (root == null) continue;
-                using (root)
+                if (cuRoot != null)
                 {
                     foreach (var p in ProgIdMap)
                     {
                         try
                         {
-                            var val = root.OpenSubKey(p.ProgId + @"\DefaultIcon")?.GetValue("") as string;
-                            if (val != null && val.IndexOf("ProjectZero\\Icons", StringComparison.OrdinalIgnoreCase) >= 0)
+                            string? val;
+                            using (var dk = cuRoot.OpenSubKey(p.ProgId + @"\DefaultIcon"))
                             {
-                                root.DeleteSubKeyTree(p.ProgId + @"\DefaultIcon", false);
+                                val = dk?.GetValue("") as string;
+                            }
+                            if (val != null && val.IndexOf(@"ProjectZero\Icons", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                cuRoot.DeleteSubKeyTree(p.ProgId + @"\DefaultIcon", false);
                             }
                         }
                         catch { }
@@ -599,56 +723,124 @@ namespace ZeroBuilder.Control
                 }
             }
 
-            var clsidBases = new (RegistryKey Hive, string Path)[]
+            // Repair HKLM ProgID DefaultIcons overwritten by earlier builds with exact stock Windows 11 values
+            using (var lmRoot = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Classes", true))
             {
-                (Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID"),
-                (Registry.CurrentUser, @"Software\Classes\CLSID"),
-                (Registry.Users, @".DEFAULT\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID"),
-                (Registry.Users, @".DEFAULT\Software\Classes\CLSID")
+                if (lmRoot != null)
+                {
+                    foreach (var p in ProgIdMap)
+                    {
+                        try
+                        {
+                            string? val;
+                            using (var dk = lmRoot.OpenSubKey(p.ProgId + @"\DefaultIcon"))
+                            {
+                                val = dk?.GetValue("") as string;
+                            }
+                            if (val != null && val.IndexOf(@"ProjectZero\Icons", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                if (StockProgIdDefaultIcons.TryGetValue(p.ProgId, out string stockVal))
+                                {
+                                    using (var dk = lmRoot.CreateSubKey(p.ProgId + @"\DefaultIcon"))
+                                    {
+                                        dk?.SetValue("", stockVal, RegistryValueKind.ExpandString);
+                                    }
+                                }
+                                else
+                                {
+                                    lmRoot.DeleteSubKeyTree(p.ProgId + @"\DefaultIcon", false);
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            // Clean CLSID DefaultIcon overrides across current user, .DEFAULT, and any HKLM entries pointing to ProjectZero\Icons
+            var clsidBases = new (RegistryKey Hive, string Path, bool CheckValue)[]
+            {
+                (Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", false),
+                (Registry.CurrentUser, @"Software\Classes\CLSID", false),
+                (Registry.Users, @".DEFAULT\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", false),
+                (Registry.Users, @".DEFAULT\Software\Classes\CLSID", false),
+                (Registry.LocalMachine, @"SOFTWARE\Classes\CLSID", true)
             };
             foreach (var b in clsidBases)
             {
                 foreach (var c in ClsidMap)
                 {
-                    try { b.Hive.DeleteSubKeyTree($@"{b.Path}\{c.Clsid}\DefaultIcon", false); } catch { }
+                    try
+                    {
+                        if (!b.CheckValue)
+                        {
+                            b.Hive.DeleteSubKeyTree($@"{b.Path}\{c.Clsid}\DefaultIcon", false);
+                        }
+                        else
+                        {
+                            string? val;
+                            using (var dk = b.Hive.OpenSubKey($@"{b.Path}\{c.Clsid}\DefaultIcon"))
+                            {
+                                val = dk?.GetValue(c.ValueName) as string;
+                            }
+                            if (val != null && val.IndexOf(@"ProjectZero\Icons", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                b.Hive.DeleteSubKeyTree($@"{b.Path}\{c.Clsid}\DefaultIcon", false);
+                            }
+                        }
+                    }
+                    catch { }
                 }
             }
 
-            foreach (var f in new[]
+            string sysDrive = Environment.GetEnvironmentVariable("SystemDrive") ?? "C:";
+            var profileRoots = new[]
             {
-                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-                Environment.GetFolderPath(Environment.SpecialFolder.Favorites)
-            })
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Path.Combine(sysDrive + @"\", @"Users\Default")
+            };
+            foreach (var prof in profileRoots)
             {
-                try
+                if (string.IsNullOrWhiteSpace(prof) || !Directory.Exists(prof)) continue;
+                foreach (var name in new[] { "Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos", "Favorites" })
                 {
-                    string ini = Path.Combine(f, "desktop.ini");
-                    if (!File.Exists(ini)) continue;
-                    var lines = File.ReadAllLines(ini, Encoding.Unicode);
-                    if (!lines.Any(l => l.IndexOf("ProjectZero\\Icons", StringComparison.OrdinalIgnoreCase) >= 0)) continue;
-                    File.SetAttributes(ini, FileAttributes.Normal);
-                    var kept = lines.Where(l => !l.StartsWith("IconResource=", StringComparison.OrdinalIgnoreCase)).ToList();
-                    if (kept.Any(l => l.StartsWith("LocalizedResourceName=", StringComparison.OrdinalIgnoreCase)))
+                    try
                     {
-                        File.WriteAllLines(ini, kept, Encoding.Unicode);
-                        File.SetAttributes(ini, FileAttributes.Hidden | FileAttributes.System);
+                        string dir = Path.Combine(prof, name);
+                        string ini = Path.Combine(dir, "desktop.ini");
+                        if (!File.Exists(ini)) continue;
+                        var lines = File.ReadAllLines(ini, Encoding.Unicode);
+                        if (!lines.Any(l => l.IndexOf(@"ProjectZero\Icons", StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                        File.SetAttributes(ini, FileAttributes.Normal);
+                        var kept = lines.Where(l => !l.StartsWith("IconResource=", StringComparison.OrdinalIgnoreCase)).ToList();
+                        if (kept.Any(l => l.StartsWith("LocalizedResourceName=", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            File.WriteAllLines(ini, kept, Encoding.Unicode);
+                            File.SetAttributes(ini, FileAttributes.Hidden | FileAttributes.System);
+                        }
+                        else
+                        {
+                            File.Delete(ini);
+                        }
                     }
-                    else
-                    {
-                        File.Delete(ini);
-                    }
+                    catch { }
                 }
-                catch { }
             }
+
+            RestoreShortcutIcons();
 
             var state = DetectInstalledState();
             SaveInstalledVersion(state.Version == "Not installed" ? CurrentAppVersion : state.Version, "WindowsDefault", "Default");
             ClearAndRefreshIconCache(restartExplorer: true);
+        }
+
+        public static byte[] RenderPreviewIconBytes(byte[] rawIcoBytes, string tintHex)
+        {
+            if (TryParseHexRgb(tintHex, out double targetHue, out double targetSat))
+            {
+                return TintIcoBytes(rawIcoBytes, targetHue, targetSat);
+            }
+            return rawIcoBytes;
         }
 
         public static (bool Ok, string Message) ApplyIconTintAndSync(string tintHex, string? sourceIconsDir = null)
@@ -966,20 +1158,30 @@ namespace ZeroBuilder.Control
                 new TweakItem("file-ext", "Appearance & Explorer", "Show File Extensions", "Displays .txt, .exe, .zip extensions in File Explorer.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt", 1) == 0),
                 new TweakItem("hidden-files", "Appearance & Explorer", "Show Hidden Files", "Shows hidden files and folders in Explorer.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Hidden", 2) == 1),
                 new TweakItem("launch-this-pc", "Appearance & Explorer", "Open Explorer to This PC", "Opens File Explorer directly to This PC instead of Home.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "LaunchTo", 2) == 1),
+                new TweakItem("compact-explorer", "Appearance & Explorer", "Compact Explorer View", "Reduces vertical padding between rows in File Explorer.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "UseCompactMode", 0) == 1),
                 new TweakItem("classic-menu", "Appearance & Explorer", "Classic Right-Click Menu", "Uses the full Windows 10 style context menu.", SubKeyExists(Registry.CurrentUser, @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32")),
                 new TweakItem("end-task", "Appearance & Explorer", "End Task on Taskbar Right-Click", "Adds quick End Task to taskbar app menus.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask", 0) == 1),
                 new TweakItem("hide-widgets", "Appearance & Explorer", "Hide Widgets Button", "Hides taskbar Widgets button and disables feed policy.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 1) == 0),
+                new TweakItem("hide-taskbar-search", "Appearance & Explorer", "Hide Taskbar Search Box", "Removes the Search bar from the taskbar (Start typing still works).", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", 1) == 0),
+                new TweakItem("hide-task-view", "Appearance & Explorer", "Hide Task View Button", "Removes the Task View button from the taskbar.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowTaskViewButton", 1) == 0),
                 new TweakItem("taskbar-left", "Appearance & Explorer", "Left-Aligned Taskbar", "Moves taskbar icons to the left side.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAl", 1) == 0),
+                new TweakItem("disable-transparency", "Appearance & Explorer", "Disable Window Transparency", "Turns off Mica/Acrylic blur for faster DWM compositing.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1) == 0),
                 new TweakItem("disable-telemetry", "Privacy & Edge", "Diagnostic Data = Required Only", "Sets AllowTelemetry=1 (Windows Update & Defender stay intact).", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 3) == 1),
                 new TweakItem("disable-ads", "Privacy & Edge", "Disable Advertising ID", "Turns off cross-app Advertising ID and tailored experiences.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo", "DisabledByGroupPolicy", 0) == 1),
                 new TweakItem("disable-consumer", "Privacy & Edge", "Block Promoted Store Stubs", "Sets DisableWindowsConsumerFeatures=1.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableWindowsConsumerFeatures", 0) == 1),
+                new TweakItem("disable-lockscreen-ads", "Privacy & Edge", "Disable Lock Screen Ads & Tips", "Turns off Spotlight promotions and third-party suggestions.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableWindowsSpotlightFeatures", 0) == 1),
+                new TweakItem("disable-activity-history", "Privacy & Edge", "Disable Activity History & Sync", "Stops Windows Activity History logging and cloud sync.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System", "EnableActivityFeed", 1) == 0),
                 new TweakItem("disable-bing-search", "Privacy & Edge", "Disable Start Menu Web Search", "Keeps Start search strictly local.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 0) == 1),
                 new TweakItem("disable-copilot", "Privacy & Edge", "Disable Windows Copilot Policy", "Turns off Windows Copilot sidebar policy.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 0) == 1),
+                new TweakItem("disable-location", "Privacy & Edge", "Disable Location Services", "Disables geolocation policy for Windows and Store apps.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableLocation", 0) == 1),
+                new TweakItem("delivery-opt-lan", "Privacy & Edge", "Limit Update P2P to Local LAN", "Stops internet upload sharing via Delivery Optimization.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", 3) == 1),
+                new TweakItem("disable-remote-assist", "Privacy & Edge", "Disable Remote Assistance", "Blocks unsolicited Remote Assistance invitation sessions.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services", "fAllowToGetHelp", 1) == 0),
                 new TweakItem("disable-bg-apps", "Privacy & Edge", "Restrict Background Store Apps (Safe)", "Uses per-user toggle (safe for Settings & Windows Update).", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 0) == 1),
                 new TweakItem("edge-quiet", "Privacy & Edge", "Edge Quiet Policies", "Disables Startup Boost, Background Mode, Sidebar & First-Run.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", 1) == 0),
                 new TweakItem("disable-gamedvr", "Power & Performance", "Disable Game DVR Background Capture", "Stops silent background clip recording.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR", 1) == 0),
                 new TweakItem("disable-hibernation", "Power & Performance", "Disable Hibernation", "Removes hiberfil.sys and disables Fast Startup hibernation.", ReadDword(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled", 1) == 0),
                 new TweakItem("disable-sysmain", "Power & Performance", "Disable SysMain (Superfetch)", "Sets SysMain service to Disabled.", ReadDword(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SysMain", "Start", 2) == 4),
+                new TweakItem("defender-low-cpu", "Power & Performance", "Cap Defender Idle Scan CPU (25%)", "Keeps Defender 100% active while capping background scan CPU.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows Defender\Scan", "AvgCPULoadFactor", 50) == 25),
                 new TweakItem("clipboard-history", "Power & Performance", "Clipboard History (Win + V)", "Enables Windows clipboard history.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Clipboard", "EnableClipboardHistory", 0) == 1),
                 new TweakItem("storage-sense", "Power & Performance", "Storage Sense (1-Day Cleanup)", "Automatically clears temp files.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy", "01", 0) == 1)
             };
@@ -1104,6 +1306,67 @@ namespace ZeroBuilder.Control
                 case "storage-sense":
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy", "01", enable ? 1 : 0, RegistryValueKind.DWord);
                     break;
+                case "compact-explorer":
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "UseCompactMode", enable ? 1 : 0, RegistryValueKind.DWord);
+                    break;
+                case "hide-taskbar-search":
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", enable ? 0 : 1, RegistryValueKind.DWord);
+                    break;
+                case "hide-task-view":
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowTaskViewButton", enable ? 0 : 1, RegistryValueKind.DWord);
+                    break;
+                case "disable-transparency":
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", enable ? 0 : 1, RegistryValueKind.DWord);
+                    BroadcastSettingChange("ImmersiveColorSet");
+                    break;
+                case "disable-activity-history":
+                    if (enable)
+                    {
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System", "EnableActivityFeed", 0, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System", "PublishUserActivities", 0, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System", "UploadUserActivities", 0, RegistryValueKind.DWord);
+                    }
+                    else
+                    {
+                        using (var sk = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\System", true))
+                        {
+                            sk?.DeleteValue("EnableActivityFeed", false);
+                            sk?.DeleteValue("PublishUserActivities", false);
+                            sk?.DeleteValue("UploadUserActivities", false);
+                        }
+                    }
+                    break;
+                case "disable-lockscreen-ads":
+                    if (enable)
+                    {
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableWindowsSpotlightFeatures", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableThirdPartySuggestions", 1, RegistryValueKind.DWord);
+                    }
+                    else
+                    {
+                        using (var cc = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", true))
+                        {
+                            cc?.DeleteValue("DisableWindowsSpotlightFeatures", false);
+                            cc?.DeleteValue("DisableThirdPartySuggestions", false);
+                        }
+                    }
+                    break;
+                case "delivery-opt-lan":
+                    if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", 1, RegistryValueKind.DWord);
+                    else { try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", false); } catch { } }
+                    break;
+                case "disable-remote-assist":
+                    if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services", "fAllowToGetHelp", 0, RegistryValueKind.DWord);
+                    else { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services", true)?.DeleteValue("fAllowToGetHelp", false); }
+                    break;
+                case "disable-location":
+                    if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableLocation", 1, RegistryValueKind.DWord);
+                    else { try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", false); } catch { } }
+                    break;
+                case "defender-low-cpu":
+                    if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows Defender\Scan", "AvgCPULoadFactor", 25, RegistryValueKind.DWord);
+                    else { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows Defender\Scan", true)?.DeleteValue("AvgCPULoadFactor", false); }
+                    break;
                 }
                 return (true, null);
             }
@@ -1167,23 +1430,164 @@ namespace ZeroBuilder.Control
             return "Cleared legacy AppPrivacy background policy and reset the Windows Settings app.";
         });
 
-        public static Task<string> InstallWingetAppsAsync(IReadOnlyList<string> ids, Action<string> log) => Task.Run(() =>
+        public static HashSet<string> DetectInstalledStarterApps()
         {
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var displayRules = new (string Id, string[] Needles)[]
+            {
+                ("Brave.Brave", new[] { "brave" }),
+                ("Mozilla.Firefox", new[] { "mozilla firefox" }),
+                ("7zip.7zip", new[] { "7-zip" }),
+                ("VideoLAN.VLC", new[] { "vlc media player" }),
+                ("Valve.Steam", new[] { "steam" }),
+                ("Discord.Discord", new[] { "discord" }),
+                ("Notepad++.Notepad++", new[] { "notepad++" }),
+                ("Microsoft.PowerToys", new[] { "powertoys" }),
+                ("voidtools.Everything", new[] { "everything" }),
+                ("Microsoft.VisualStudioCode", new[] { "visual studio code" }),
+                ("ShareX.ShareX", new[] { "sharex" }),
+                ("Obsidian.Obsidian", new[] { "obsidian" }),
+                ("OBSProject.OBSStudio", new[] { "obs studio" }),
+                ("RARLab.WinRAR", new[] { "winrar" }),
+                ("Google.Chrome", new[] { "google chrome" })
+            };
+
+            var uninstallRoots = new (RegistryKey Hive, string Path)[]
+            {
+                (Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                (Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                (Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Uninstall")
+            };
+
+            foreach (var (hive, path) in uninstallRoots)
+            {
+                try
+                {
+                    using (var root = hive.OpenSubKey(path))
+                    {
+                        if (root == null) continue;
+                        foreach (var subName in root.GetSubKeyNames())
+                        {
+                            try
+                            {
+                                using (var sub = root.OpenSubKey(subName))
+                                {
+                                    var name = sub?.GetValue("DisplayName") as string;
+                                    if (string.IsNullOrWhiteSpace(name)) continue;
+                                    foreach (var rule in displayRules)
+                                    {
+                                        if (found.Contains(rule.Id)) continue;
+                                        foreach (var needle in rule.Needles)
+                                        {
+                                            if (rule.Id == "Valve.Steam")
+                                            {
+                                                if (string.Equals(name!.Trim(), "Steam", StringComparison.OrdinalIgnoreCase))
+                                                    found.Add(rule.Id);
+                                            }
+                                            else if (name!.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)
+                                            {
+                                                found.Add(rule.Id);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            string pf = ProgramFilesDir;
+            string pfx86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var pathChecks = new (string Id, string[] Paths)[]
+            {
+                ("Brave.Brave", new[] { Path.Combine(pf, @"BraveSoftware\Brave-Browser\Application\brave.exe"), Path.Combine(local, @"BraveSoftware\Brave-Browser\Application\brave.exe") }),
+                ("Mozilla.Firefox", new[] { Path.Combine(pf, @"Mozilla Firefox\firefox.exe"), Path.Combine(pfx86, @"Mozilla Firefox\firefox.exe") }),
+                ("7zip.7zip", new[] { Path.Combine(pf, @"7-Zip\7zFM.exe"), Path.Combine(pfx86, @"7-Zip\7zFM.exe") }),
+                ("VideoLAN.VLC", new[] { Path.Combine(pf, @"VideoLAN\VLC\vlc.exe"), Path.Combine(pfx86, @"VideoLAN\VLC\vlc.exe") }),
+                ("Valve.Steam", new[] { Path.Combine(pfx86, @"Steam\steam.exe"), Path.Combine(pf, @"Steam\steam.exe") }),
+                ("Discord.Discord", new[] { Path.Combine(local, @"Discord\Update.exe") }),
+                ("Notepad++.Notepad++", new[] { Path.Combine(pf, @"Notepad++\notepad++.exe"), Path.Combine(pfx86, @"Notepad++\notepad++.exe") }),
+                ("Microsoft.PowerToys", new[] { Path.Combine(pf, @"PowerToys\PowerToys.exe"), Path.Combine(local, @"PowerToys\PowerToys.exe") }),
+                ("voidtools.Everything", new[] { Path.Combine(pf, @"Everything\Everything.exe"), Path.Combine(pfx86, @"Everything\Everything.exe") }),
+                ("Microsoft.VisualStudioCode", new[] { Path.Combine(local, @"Programs\Microsoft VS Code\Code.exe"), Path.Combine(pf, @"Microsoft VS Code\Code.exe") }),
+                ("ShareX.ShareX", new[] { Path.Combine(pf, @"ShareX\ShareX.exe") }),
+                ("Obsidian.Obsidian", new[] { Path.Combine(local, @"Obsidian\Obsidian.exe"), Path.Combine(pf, @"Obsidian\Obsidian.exe") }),
+                ("OBSProject.OBSStudio", new[] { Path.Combine(pf, @"obs-studio\bin\64bit\obs64.exe") }),
+                ("RARLab.WinRAR", new[] { Path.Combine(pf, @"WinRAR\WinRAR.exe"), Path.Combine(pfx86, @"WinRAR\WinRAR.exe") }),
+                ("Google.Chrome", new[] { Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"), Path.Combine(pfx86, @"Google\Chrome\Application\chrome.exe") })
+            };
+
+            foreach (var (id, paths) in pathChecks)
+            {
+                if (found.Contains(id)) continue;
+                foreach (var p in paths)
+                {
+                    if (!string.IsNullOrWhiteSpace(p) && File.Exists(p))
+                    {
+                        found.Add(id);
+                        break;
+                    }
+                }
+            }
+
+            return found;
+        }
+
+        public static Task<(int Succeeded, int Total, bool Cancelled, string Summary)> InstallWingetAppsAsync(
+            IReadOnlyList<(string Id, string Name)> apps,
+            Action<int, string, string> reportProgress,
+            CancellationToken ct) => Task.Run(() =>
+        {
+            if (apps == null || apps.Count == 0)
+            {
+                return (0, 0, false, "No apps selected.");
+            }
+
             string? wingetPath = ResolveWingetPath();
             if (string.IsNullOrEmpty(wingetPath))
             {
-                return "Microsoft Winget (App Installer) was not found on this PC. Install App Installer from Microsoft Store first.";
+                const string missing = "Microsoft Winget (App Installer) was not found on this PC. Install App Installer from Microsoft Store first.";
+                reportProgress(100, "Winget not found", missing);
+                return (0, apps.Count, false, missing);
             }
 
-            int ok = 0;
+            reportProgress(6, "Updating Winget catalog...", "Refreshing Microsoft Winget package source...");
             RunProcess(wingetPath!, "source update --name winget --accept-source-agreements --disable-interactivity", 60000);
-            foreach (var id in ids)
+
+            int ok = 0;
+            for (int i = 0; i < apps.Count; i++)
             {
-                log($"Installing {id}...");
+                if (ct.IsCancellationRequested)
+                {
+                    return (ok, apps.Count, true, $"Cancelled after {ok} of {apps.Count} app(s).");
+                }
+
+                var (id, name) = apps[i];
+                int pctStart = Math.Min(94, 10 + (int)Math.Round(85.0 * i / apps.Count));
+                reportProgress(pctStart, $"Installing {i + 1} of {apps.Count} · {name}...", $"Downloading and installing {id} via Microsoft Winget...");
                 int code = RunProcess(wingetPath!, $"install --id \"{id}\" --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 300000);
                 if (code == 0 || code == unchecked((int)0x8A15002B)) ok++;
+                int pctDone = Math.Min(99, 10 + (int)Math.Round(88.0 * (i + 1) / apps.Count));
+                reportProgress(pctDone, $"{name} {(code == 0 || code == unchecked((int)0x8A15002B) ? "installed" : "skipped")}", $"Completed {i + 1} of {apps.Count} starter app(s).");
             }
-            return $"Completed {ok} of {ids.Count} starter app(s).";
+
+            string summary = ok == apps.Count
+                ? $"Installed {ok} of {apps.Count} starter app(s) cleanly."
+                : $"Completed {ok} of {apps.Count} starter app(s). Some packages may require internet or retry.";
+            reportProgress(100, ok == apps.Count ? "All starter apps installed" : "Finished with warnings", summary);
+            return (ok, apps.Count, false, summary);
+        }, ct);
+
+        public static Task<string> InstallWingetAppsAsync(IReadOnlyList<string> ids, Action<string> log) => Task.Run(async () =>
+        {
+            var items = ids.Select(id => (id, id)).ToList();
+            var res = await InstallWingetAppsAsync(items, (_, head, _) => log(head), CancellationToken.None).ConfigureAwait(false);
+            return res.Summary;
         });
 
         public static void RestoreAllDefaults()
@@ -1194,13 +1598,11 @@ namespace ZeroBuilder.Control
             {
                 RunProcess("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"", 30000);
             }
-            else
+            // Always run full stock icon & cache restoration (cleans HKLM/HKCU CLSIDs, ProgIDs, shortcuts, and unlocked cache DBs)
+            RestoreStockIcons();
+            foreach (var t in LoadLiveTweaks())
             {
-                RestoreStockIcons();
-                foreach (var t in LoadLiveTweaks())
-                {
-                    if (t.Category != "Appearance & Explorer") ApplyTweak(t.Id, false);
-                }
+                if (t.Category != "Appearance & Explorer") ApplyTweak(t.Id, false);
             }
         }
 
@@ -1428,6 +1830,21 @@ namespace ZeroBuilder.Control
         }
 
         private static string EscJson(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+
+        private static string? GetShortcutIcon(string lnkPath)
+        {
+            try
+            {
+                var st = Type.GetTypeFromProgID("WScript.Shell");
+                if (st == null) return null;
+                object? wsh = Activator.CreateInstance(st);
+                if (wsh == null) return null;
+                object? sc = st.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, wsh, new object[] { lnkPath });
+                if (sc == null) return null;
+                return sc.GetType().InvokeMember("IconLocation", BindingFlags.GetProperty, null, sc, null) as string;
+            }
+            catch { return null; }
+        }
 
         private static void SetShortcutIcon(string lnkPath, string iconLoc)
         {

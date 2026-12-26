@@ -44,7 +44,8 @@ namespace ZeroBuilder.Control
     {
         private static readonly HashSet<string> ShellRestartTweaks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "file-ext", "hidden-files", "launch-this-pc", "classic-menu", "end-task", "hide-widgets", "taskbar-left", "dark-mode"
+            "file-ext", "hidden-files", "launch-this-pc", "classic-menu", "end-task", "hide-widgets", "taskbar-left", "dark-mode",
+            "compact-explorer", "hide-taskbar-search", "hide-task-view", "disable-transparency"
         };
 
         private static readonly (string File, string Label)[] PreviewIcons =
@@ -63,14 +64,24 @@ namespace ZeroBuilder.Control
         private static readonly Brush AmberBrush = FreezeBrush(0xFB, 0xBF, 0x24);
         private static readonly Brush RoseBrush = FreezeBrush(0xFB, 0x71, 0x85);
         private static readonly Brush SapphireBrush = FreezeBrush(0x3B, 0x82, 0xF6);
+        private static readonly Brush MutedInkBrush = FreezeBrush(0x94, 0xA3, 0xB8);
+        private static readonly Brush DefaultFinishBrush = FreezeBrush(0x5C, 0x6A, 0x8C);
+        private static readonly Brush EmeraldBgBrush = FreezeBrush(0x12, 0x2B, 0x23);
+        private static readonly Brush AmberBgBrush = FreezeBrush(0x2E, 0x24, 0x11);
+        private static readonly Brush RoseBgBrush = FreezeBrush(0x2D, 0x17, 0x1F);
+        private static readonly Brush SapphireBgBrush = FreezeBrush(0x14, 0x20, 0x36);
 
         private ReleaseCheckResult? _latestRelease;
+        private bool _appliedLatestUpdate;
         private List<TweakItem> _allTweaks = new List<TweakItem>();
         private Dictionary<string, bool> _originalTweakStates = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         private bool _originalIconSyncTask;
         private bool _stagedIconSyncTask;
         private string _originalIconTintHex = "Default";
         private string _stagedIconTintHex = "Default";
+        private List<(string Label, byte[] Bytes)> _rawPreviewIcons = new List<(string Label, byte[] Bytes)>();
+        private int _previewRenderVersion;
+        private int _totalInstalledIconCount;
         private bool _isApplyingReview;
         private List<StarterAppChoice> _apps = new List<StarterAppChoice>();
         private readonly DispatcherTimer _toastTimer;
@@ -118,7 +129,9 @@ namespace ZeroBuilder.Control
             _stagedIconSyncTask = syncInstalled;
             ChkIconSyncTask.IsChecked = syncInstalled;
             UpdateSyncMetric();
+            await RefreshInstalledAppsAsync();
             RefreshPendingChanges();
+            await CheckUpdatesCoreAsync(showToast: false);
         }
 
         private static SolidColorBrush FreezeBrush(byte r, byte g, byte b)
@@ -217,15 +230,75 @@ namespace ZeroBuilder.Control
 
         private void BtnJumpToReview_Click(object sender, RoutedEventArgs e) => NavReview.IsChecked = true;
 
+        private void SidebarBuildCard_Click(object sender, MouseButtonEventArgs e) => NavUpdates.IsChecked = true;
+
         private static string NormalizeTintHex(string? hex) =>
             string.IsNullOrWhiteSpace(hex) || hex!.Trim().Equals("Default", StringComparison.OrdinalIgnoreCase)
                 ? "Default"
                 : hex!.Trim();
 
-        private static string FormatTintLabel(string hex) =>
-            string.Equals(NormalizeTintHex(hex), "Default", StringComparison.OrdinalIgnoreCase)
-                ? "Original Titanium-Slate"
-                : $"Finish {hex.Trim()}";
+        private static string FormatTintLabel(string hex)
+        {
+            string norm = NormalizeTintHex(hex);
+            return norm.ToUpperInvariant() switch
+            {
+                "DEFAULT" => "Original Titanium-Slate",
+                "#737373" => "Monochrome Graphite",
+                "#8B5CF6" => "Anodized Violet",
+                "#EF4444" => "Crimson Slate",
+                "#10B981" => "Emerald",
+                "#F59E0B" => "Warm Amber",
+                "#EC4899" => "Rose",
+                "#06B6D4" => "Glacier Cyan",
+                _ => $"Finish {norm}"
+            };
+        }
+
+        private static Brush ResolveFinishBrush(string hex)
+        {
+            string norm = NormalizeTintHex(hex);
+            if (string.Equals(norm, "Default", StringComparison.OrdinalIgnoreCase))
+                return DefaultFinishBrush;
+            try
+            {
+                var col = (Color)ColorConverter.ConvertFromString(norm);
+                var br = new SolidColorBrush(col);
+                br.Freeze();
+                return br;
+            }
+            catch
+            {
+                return DefaultFinishBrush;
+            }
+        }
+
+        private void UpdateFinishBadges()
+        {
+            if (TxtCurrentFinish == null || TxtPreviewFinish == null) return;
+            string currentLabel = FormatTintLabel(_originalIconTintHex);
+            string previewLabel = FormatTintLabel(_stagedIconTintHex);
+            bool tintStaged = !string.Equals(_stagedIconTintHex, _originalIconTintHex, StringComparison.OrdinalIgnoreCase);
+
+            DotCurrentFinish.Fill = ResolveFinishBrush(_originalIconTintHex);
+            TxtCurrentFinish.Text = currentLabel;
+
+            DotPreviewFinish.Fill = ResolveFinishBrush(_stagedIconTintHex);
+            TxtPreviewFinish.Text = tintStaged ? $"{previewLabel} (staged)" : previewLabel;
+            TxtPreviewFinish.Foreground = tintStaged ? SapphireBrush : MutedInkBrush;
+
+            if (tintStaged)
+            {
+                BadgePreviewFinish.Background = SapphireBgBrush;
+                BadgePreviewFinish.BorderBrush = SapphireBrush;
+            }
+            else
+            {
+                BadgePreviewFinish.SetResourceReference(Border.BackgroundProperty, "InputBrush");
+                BadgePreviewFinish.SetResourceReference(Border.BorderBrushProperty, "BorderHairlineBrush");
+            }
+
+            TxtSelectedFinish.Text = tintStaged ? $"{previewLabel} (staged)" : previewLabel;
+        }
 
         // ---- State & Metrics ----
         private void RefreshInstalledState()
@@ -240,17 +313,18 @@ namespace ZeroBuilder.Control
             TxtSidebarSub.Text = st.IconFileCount > 0 ? $"{st.IconFileCount} icons · {st.IconTintHex}" : "No custom icons yet";
             TxtMetricIcons.Text = $"{st.IconFileCount} icons";
             TxtMetricTint.Text = FormatTintLabel(st.IconTintHex);
-            bool tintStaged = !string.Equals(_stagedIconTintHex, _originalIconTintHex, StringComparison.OrdinalIgnoreCase);
-            TxtSelectedFinish.Text = tintStaged
-                ? $"{FormatTintLabel(_stagedIconTintHex)} (staged)"
-                : FormatTintLabel(_stagedIconTintHex);
-            SidebarDot.Fill = st.IsLegacyDetected ? AmberBrush : (st.Version == "Not installed" ? SapphireBrush : EmeraldBrush);
+
+            if (_latestRelease == null && !_appliedLatestUpdate)
+            {
+                SidebarDot.Fill = st.IsLegacyDetected ? AmberBrush : (st.Version == "Not installed" ? SapphireBrush : EmeraldBrush);
+            }
 
             TxtCurrentVersionDetail.Text = st.IsLegacyDetected
                 ? $"Detected legacy Project Zero v{st.Version}. Click Check GitHub and Update now to upgrade cleanly without losing files or apps."
                 : $"Icon pack: {st.IconPack} ({st.IconFileCount} .ico files). Personal files and installed apps stay untouched during updates.";
 
             SyncTintSwatchSelection(_stagedIconTintHex);
+            UpdateFinishBadges();
         }
 
         private void SyncTintSwatchSelection(string? hex)
@@ -283,36 +357,80 @@ namespace ZeroBuilder.Control
 
         private async Task LoadIconPreviewsAsync()
         {
-            var (items, total) = await Task.Run(() =>
+            var (rawList, total) = await Task.Run(() =>
             {
-                var list = new List<IconPreviewEntry>();
+                var raws = new List<(string Label, byte[] Bytes)>();
                 int count = 0;
                 if (Directory.Exists(ControlEngine.IconsDir))
                 {
                     count = Directory.GetFiles(ControlEngine.IconsDir, "*.ico").Length;
+                    string sourceDir = Directory.Exists(ControlEngine.IconsOriginalDir) && Directory.GetFiles(ControlEngine.IconsOriginalDir, "*.ico").Length > 0
+                        ? ControlEngine.IconsOriginalDir
+                        : ControlEngine.IconsDir;
+
                     foreach (var (file, label) in PreviewIcons)
                     {
-                        string path = Path.Combine(ControlEngine.IconsDir, file);
-                        if (!File.Exists(path)) continue;
+                        string path = Path.Combine(sourceDir, file);
+                        if (!File.Exists(path))
+                        {
+                            string fallback = Path.Combine(ControlEngine.IconsDir, file);
+                            if (!File.Exists(fallback)) continue;
+                            path = fallback;
+                        }
                         try
                         {
-                            byte[] bytes = File.ReadAllBytes(path);
-                            using (var ms = new MemoryStream(bytes))
-                            {
-                                var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                                BitmapSource best = dec.Frames.OrderByDescending(f => f.PixelWidth).First();
-                                best.Freeze();
-                                list.Add(new IconPreviewEntry(best, label));
-                            }
+                            raws.Add((label, File.ReadAllBytes(path)));
                         }
                         catch { }
                     }
                 }
-                return (list, count);
+                return (raws, count);
             });
 
-            ListIconPreviews.ItemsSource = items;
-            TxtNoIconsHint.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _rawPreviewIcons = rawList;
+            _totalInstalledIconCount = total;
+            UpdateFinishBadges();
+            await RenderIconPreviewsForTintAsync(_stagedIconTintHex);
+        }
+
+        private async Task RenderIconPreviewsForTintAsync(string tintHex)
+        {
+            int myVersion = ++_previewRenderVersion;
+            var snapshot = _rawPreviewIcons.ToList();
+            int total = _totalInstalledIconCount;
+
+            if (snapshot.Count == 0)
+            {
+                ListIconPreviews.ItemsSource = Array.Empty<IconPreviewEntry>();
+                TxtNoIconsHint.Visibility = Visibility.Visible;
+                TxtIconPreviewCount.Text = total > 0 ? $"{total} .ico files installed" : "Not installed yet";
+                return;
+            }
+
+            var rendered = await Task.Run(() =>
+            {
+                var list = new List<IconPreviewEntry>();
+                foreach (var (label, rawBytes) in snapshot)
+                {
+                    try
+                    {
+                        byte[] tinted = ControlEngine.RenderPreviewIconBytes(rawBytes, tintHex);
+                        using (var ms = new MemoryStream(tinted))
+                        {
+                            var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                            BitmapSource best = dec.Frames.OrderByDescending(f => f.PixelWidth).First();
+                            best.Freeze();
+                            list.Add(new IconPreviewEntry(best, label));
+                        }
+                    }
+                    catch { }
+                }
+                return list;
+            });
+
+            if (myVersion != _previewRenderVersion) return;
+            ListIconPreviews.ItemsSource = rendered;
+            TxtNoIconsHint.Visibility = rendered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             TxtIconPreviewCount.Text = total > 0 ? $"{total} .ico files installed" : "Not installed yet";
         }
 
@@ -330,53 +448,98 @@ namespace ZeroBuilder.Control
         // ---- Updates Tab ----
         private async void BtnCheckUpdates_Click(object sender, RoutedEventArgs e)
         {
+            await CheckUpdatesCoreAsync(showToast: true);
+        }
+
+        private async Task CheckUpdatesCoreAsync(bool showToast)
+        {
             BtnCheckUpdates.IsEnabled = false;
             TxtUpdateBadge.Text = "CHECKING...";
-            TxtStatus.Text = "Checking GitHub releases...";
+            TxtSidebarUpdateStatus.Text = "Checking GitHub...";
+            TxtSidebarUpdateStatus.Foreground = MutedInkBrush;
+            if (showToast) TxtStatus.Text = "Checking GitHub releases...";
 
             var res = await ControlEngine.CheckLatestReleaseAsync();
             BtnCheckUpdates.IsEnabled = true;
+            ApplyReleaseCheckToUi(res, showToast);
+        }
 
+        private void ApplyReleaseCheckToUi(ReleaseCheckResult res, bool showToast)
+        {
             if (!res.Succeeded)
             {
                 TxtUpdateBadge.Text = "OFFLINE";
                 TxtUpdateBadge.Foreground = RoseBrush;
-                BadgeUpdateState.Background = FreezeBrush(0x2D, 0x17, 0x1F);
+                BadgeUpdateState.Background = RoseBgBrush;
                 BadgeUpdateState.BorderBrush = RoseBrush;
                 TxtUpdateTitle.Text = "Could not reach GitHub releases.";
                 TxtUpdateNotes.Text = res.ErrorMessage;
-                ShowToast("Update check failed — check internet connection.", RoseBrush);
+                BtnApplyUpdate.IsEnabled = false;
+                BtnApplyUpdate.Content = "Update unavailable";
+
+                SidebarDot.Fill = RoseBrush;
+                TxtSidebarUpdateStatus.Text = "Offline — couldn't check";
+                TxtSidebarUpdateStatus.Foreground = RoseBrush;
+                DotUpdatesNav.Visibility = Visibility.Collapsed;
+
+                if (showToast) ShowToast("Update check failed — check internet connection.", RoseBrush);
                 return;
             }
 
             _latestRelease = res;
+            _appliedLatestUpdate = false;
+
             if (res.IsUpdateAvailable)
             {
                 TxtUpdateBadge.Text = "UPDATE AVAILABLE";
                 TxtUpdateBadge.Foreground = AmberBrush;
-                BadgeUpdateState.Background = FreezeBrush(0x2E, 0x24, 0x11);
+                BadgeUpdateState.Background = AmberBgBrush;
                 BadgeUpdateState.BorderBrush = AmberBrush;
                 TxtUpdateTitle.Text = $"Project Zero v{res.LatestVersion} is ready to install.";
+
+                bool canApply = !string.IsNullOrWhiteSpace(res.UpdatePackUrl);
+                BtnApplyUpdate.IsEnabled = canApply;
+                BtnApplyUpdate.Content = canApply
+                    ? $"Update to v{res.LatestVersion} (keep all data & apps)"
+                    : "Update pack missing in release";
+
+                SidebarDot.Fill = AmberBrush;
+                TxtSidebarUpdateStatus.Text = $"Update available: v{res.LatestVersion}";
+                TxtSidebarUpdateStatus.Foreground = AmberBrush;
+                DotUpdatesNav.Visibility = Visibility.Visible;
             }
             else
             {
                 TxtUpdateBadge.Text = "UP TO DATE";
                 TxtUpdateBadge.Foreground = EmeraldBrush;
-                BadgeUpdateState.Background = FreezeBrush(0x12, 0x2B, 0x23);
+                BadgeUpdateState.Background = EmeraldBgBrush;
                 BadgeUpdateState.BorderBrush = EmeraldBrush;
                 TxtUpdateTitle.Text = $"You are on the latest release (v{res.LatestVersion}).";
+
+                BtnApplyUpdate.IsEnabled = false;
+                BtnApplyUpdate.Content = "Already up to date";
+
+                SidebarDot.Fill = EmeraldBrush;
+                TxtSidebarUpdateStatus.Text = "Up to date";
+                TxtSidebarUpdateStatus.Foreground = EmeraldBrush;
+                DotUpdatesNav.Visibility = Visibility.Collapsed;
             }
 
             TxtUpdateNotes.Text = string.IsNullOrWhiteSpace(res.ReleaseNotes)
                 ? "Verified via SHA256SUMS.txt. Personal files and installed apps stay untouched."
                 : res.ReleaseNotes;
-            BtnApplyUpdate.IsEnabled = !string.IsNullOrWhiteSpace(res.UpdatePackUrl);
-            ShowToast(res.IsUpdateAvailable ? $"Update v{res.LatestVersion} available." : "Already up to date.", res.IsUpdateAvailable ? AmberBrush : EmeraldBrush);
+
+            if (showToast)
+            {
+                ShowToast(
+                    res.IsUpdateAvailable ? $"Update v{res.LatestVersion} available." : "Already up to date.",
+                    res.IsUpdateAvailable ? AmberBrush : EmeraldBrush);
+            }
         }
 
         private async void BtnApplyUpdate_Click(object sender, RoutedEventArgs e)
         {
-            if (_latestRelease == null) return;
+            if (_latestRelease == null || !_latestRelease.IsUpdateAvailable || _appliedLatestUpdate) return;
             BtnApplyUpdate.IsEnabled = false;
             BtnCheckUpdates.IsEnabled = false;
             UpdateProgressRow.Visibility = Visibility.Visible;
@@ -393,11 +556,30 @@ namespace ZeroBuilder.Control
                 }));
             });
 
-            RefreshInstalledState();
+            if (ok)
+            {
+                _appliedLatestUpdate = true;
+                TxtUpdateBadge.Text = "UP TO DATE";
+                TxtUpdateBadge.Foreground = EmeraldBrush;
+                BadgeUpdateState.Background = EmeraldBgBrush;
+                BadgeUpdateState.BorderBrush = EmeraldBrush;
+                TxtUpdateTitle.Text = $"You are on the latest release (v{_latestRelease.LatestVersion}).";
+                BtnApplyUpdate.IsEnabled = false;
+                BtnApplyUpdate.Content = "Already up to date";
+
+                SidebarDot.Fill = EmeraldBrush;
+                TxtSidebarUpdateStatus.Text = "Up to date";
+                TxtSidebarUpdateStatus.Foreground = EmeraldBrush;
+                DotUpdatesNav.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                BtnApplyUpdate.IsEnabled = _latestRelease.IsUpdateAvailable && !string.IsNullOrWhiteSpace(_latestRelease.UpdatePackUrl);
+            }
+
             _originalIconTintHex = NormalizeTintHex(ControlEngine.DetectInstalledState().IconTintHex);
             _stagedIconTintHex = _originalIconTintHex;
-            SyncTintSwatchSelection(_stagedIconTintHex);
-            TxtSelectedFinish.Text = FormatTintLabel(_stagedIconTintHex);
+            RefreshInstalledState();
             await LoadIconPreviewsAsync();
             bool syncInstalled = await Task.Run(() => ControlEngine.IsIconSyncTaskInstalled());
             _originalIconSyncTask = syncInstalled;
@@ -406,7 +588,6 @@ namespace ZeroBuilder.Control
             UpdateSyncMetric();
             RefreshPendingChanges();
             BtnCheckUpdates.IsEnabled = true;
-            BtnApplyUpdate.IsEnabled = !ok;
             ShowToast(msg, ok ? EmeraldBrush : RoseBrush);
         }
 
@@ -444,7 +625,7 @@ namespace ZeroBuilder.Control
                 bool synced = await Task.Run(() => ControlEngine.SyncIcons(rebuildCache: true, restartExplorer: true));
                 await LoadIconPreviewsAsync();
                 ShowToast(
-                    synced ? "All 46 icons synced and icon cache rebuilt." : "No custom icons found yet. Run an update from the Updates tab first.",
+                    synced ? $"{_totalInstalledIconCount} icons synced and icon cache rebuilt." : "No custom icons found yet. Run an update from the Updates tab first.",
                     synced ? EmeraldBrush : AmberBrush);
             }
             finally
@@ -483,13 +664,12 @@ namespace ZeroBuilder.Control
             if (sender is RadioButton rb && rb.Tag is string hex)
             {
                 _stagedIconTintHex = NormalizeTintHex(hex);
-                bool changed = !string.Equals(_stagedIconTintHex, _originalIconTintHex, StringComparison.OrdinalIgnoreCase);
-                TxtSelectedFinish.Text = changed
-                    ? $"{FormatTintLabel(_stagedIconTintHex)} (staged)"
-                    : FormatTintLabel(_stagedIconTintHex);
+                UpdateFinishBadges();
+                _ = RenderIconPreviewsForTintAsync(_stagedIconTintHex);
                 RefreshPendingChanges();
+                bool changed = !string.Equals(_stagedIconTintHex, _originalIconTintHex, StringComparison.OrdinalIgnoreCase);
                 ShowToast(changed
-                    ? $"Staged {FormatTintLabel(_stagedIconTintHex)}. Open Review & apply."
+                    ? $"Previewing {FormatTintLabel(_stagedIconTintHex)}. Open Review & apply to save."
                     : "Icon finish matches current system state.",
                     changed ? SapphireBrush : EmeraldBrush);
             }
@@ -560,6 +740,17 @@ namespace ZeroBuilder.Control
             BannerRestartExplorer.Visibility = Visibility.Collapsed;
 
         // ---- Apps & Recovery Tab ----
+        private async Task RefreshInstalledAppsAsync()
+        {
+            var installed = await Task.Run(() => ControlEngine.DetectInstalledStarterApps());
+            foreach (var app in _apps)
+            {
+                app.IsInstalled = installed.Contains(app.Id);
+            }
+            UpdateAppsSummary();
+            RefreshPendingChanges();
+        }
+
         private void StarterApp_Click(object sender, RoutedEventArgs e)
         {
             UpdateAppsSummary();
@@ -575,44 +766,59 @@ namespace ZeroBuilder.Control
 
         private void UpdateAppsSummary()
         {
-            int count = _apps.Count(a => a.IsSelected);
-            TxtAppsSummary.Text = count == 0
-                ? "0 selected — installs silently via Microsoft Winget."
-                : $"{count} selected — ready to install via Microsoft Winget.";
+            int installed = _apps.Count(a => a.IsInstalled);
+            int count = _apps.Count(a => a.IsSelected && !a.IsInstalled);
+            if (count == 0)
+            {
+                TxtAppsSummary.Text = installed > 0
+                    ? $"{installed} already installed · 0 selected — installs silently via Microsoft Winget."
+                    : "0 selected — installs silently via Microsoft Winget.";
+            }
+            else
+            {
+                TxtAppsSummary.Text = installed > 0
+                    ? $"{installed} already installed · {count} selected — ready to install via Microsoft Winget."
+                    : $"{count} selected — ready to install via Microsoft Winget.";
+            }
             BtnClearApps.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async Task<(int Succeeded, int Total, bool Cancelled, string Summary)> RunWingetCornerWindowAsync(
+            IReadOnlyList<(string Id, string Name)> apps)
+        {
+            var corner = new WingetCornerWindow(apps);
+            var tcs = new TaskCompletionSource<bool>();
+            corner.Closed += (_, _) => tcs.TrySetResult(true);
+            corner.Show();
+            await tcs.Task;
+            return corner.Result;
         }
 
         private async void BtnInstallApps_Click(object sender, RoutedEventArgs e)
         {
-            var selected = _apps.Where(a => a.IsSelected).Select(a => a.Id).ToList();
+            var selected = _apps
+                .Where(a => a.IsSelected && !a.IsInstalled)
+                .Select(a => (a.Id, a.Name))
+                .ToList();
             if (selected.Count == 0)
             {
-                ShowToast("Select at least one app first.", AmberBrush);
+                ShowToast("Select at least one app that isn't already installed.", AmberBrush);
                 return;
             }
 
             BtnInstallApps.IsEnabled = false;
             AppsProgressRow.Visibility = Visibility.Visible;
-            MotionHelper.AnimateScaleProgress(AppsProgressScale, 0.12);
+            MotionHelper.AnimateScaleProgress(AppsProgressScale, 0.2);
+            TxtStatus.Text = $"Installing {selected.Count} app(s) via Winget corner installer...";
 
-            int done = 0;
-            string res = await ControlEngine.InstallWingetAppsAsync(selected, m =>
-            {
-                done++;
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    TxtStatus.Text = m;
-                    double frac = Math.Min(0.95, (double)done / Math.Max(1, selected.Count));
-                    MotionHelper.AnimateScaleProgress(AppsProgressScale, frac);
-                }));
-            });
+            var res = await RunWingetCornerWindowAsync(selected);
 
             MotionHelper.AnimateScaleProgress(AppsProgressScale, 1.0);
+            AppsProgressRow.Visibility = Visibility.Collapsed;
             foreach (var a in _apps) a.IsSelected = false;
-            UpdateAppsSummary();
-            RefreshPendingChanges();
+            await RefreshInstalledAppsAsync();
             BtnInstallApps.IsEnabled = true;
-            ShowToast(res);
+            ShowToast(res.Summary, res.Succeeded == res.Total && !res.Cancelled ? EmeraldBrush : AmberBrush);
         }
 
         private async void BtnRepairSettings_Click(object sender, RoutedEventArgs e)
@@ -761,7 +967,8 @@ namespace ZeroBuilder.Control
             {
                 _stagedIconTintHex = _originalIconTintHex;
                 SyncTintSwatchSelection(_stagedIconTintHex);
-                TxtSelectedFinish.Text = FormatTintLabel(_stagedIconTintHex);
+                UpdateFinishBadges();
+                _ = RenderIconPreviewsForTintAsync(_stagedIconTintHex);
             }
             else if (key == "icon-sync")
             {
@@ -793,7 +1000,8 @@ namespace ZeroBuilder.Control
 
             _stagedIconTintHex = _originalIconTintHex;
             SyncTintSwatchSelection(_stagedIconTintHex);
-            TxtSelectedFinish.Text = FormatTintLabel(_stagedIconTintHex);
+            UpdateFinishBadges();
+            _ = RenderIconPreviewsForTintAsync(_stagedIconTintHex);
 
             _stagedIconSyncTask = _originalIconSyncTask;
             ChkIconSyncTask.IsChecked = _stagedIconSyncTask;
@@ -818,7 +1026,10 @@ namespace ZeroBuilder.Control
             string targetTint = _stagedIconTintHex;
             bool applyIconSync = _stagedIconSyncTask != _originalIconSyncTask;
             bool targetSync = _stagedIconSyncTask;
-            var appsToInstall = _apps.Where(a => a.IsSelected).Select(a => a.Id).ToList();
+            var appsToInstall = _apps
+                .Where(a => a.IsSelected && !a.IsInstalled)
+                .Select(a => (a.Id, a.Name))
+                .ToList();
 
             int totalSteps = tweaksToApply.Count + (applyIconTint ? 1 : 0) + (applyIconSync ? 1 : 0) + appsToInstall.Count;
             if (totalSteps == 0) return;
@@ -883,12 +1094,11 @@ namespace ZeroBuilder.Control
 
                 if (appsToInstall.Count > 0)
                 {
-                    ReportStep($"Installing {appsToInstall.Count} starter app(s) via Winget...");
-                    wingetResult = await ControlEngine.InstallWingetAppsAsync(appsToInstall, msg =>
-                    {
-                        completed++;
-                        ReportStep(msg);
-                    });
+                    ReportStep($"Launching corner installer for {appsToInstall.Count} app(s)...");
+                    var cornerRes = await RunWingetCornerWindowAsync(appsToInstall);
+                    wingetResult = cornerRes.Summary;
+                    completed += appsToInstall.Count;
+                    ReportStep(wingetResult);
                 }
 
                 TxtReviewProgressLabel.Text = failures.Count == 0 ? "All changes applied." : $"Completed with {failures.Count} warning(s).";
@@ -909,7 +1119,7 @@ namespace ZeroBuilder.Control
                 _stagedIconTintHex = _originalIconTintHex;
 
                 foreach (var a in _apps) a.IsSelected = false;
-                UpdateAppsSummary();
+                await RefreshInstalledAppsAsync();
 
                 RefreshInstalledState();
                 await LoadIconPreviewsAsync();

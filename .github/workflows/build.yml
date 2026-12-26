@@ -51,7 +51,7 @@ jobs:
       - name: Publish portable ZeroBuilder release bundle (self-contained x64)
         run: dotnet publish "src\ZeroBuilder.UI\ZeroBuilder.UI.csproj" -c Release -r win-x64 --self-contained true -o "artifacts\ZeroBuilder" --nologo
 
-      - name: Package portable ZIP release, Update Pack, standalone Control EXE, and SHA256SUMS.txt
+      - name: Package portable ZIP release, Update Pack, and SHA256SUMS.txt
         shell: pwsh
         run: |
           Copy-Item "LICENSE" "artifacts\ZeroBuilder\LICENSE" -Force
@@ -62,16 +62,14 @@ jobs:
           New-Item -ItemType Directory -Path "$updStage\Icons" -Force | Out-Null
           Copy-Item "Assets\Setup\ProjectZeroControl.exe" "$updStage\ProjectZeroControl.exe" -Force
           Copy-Item "CustomIcons\pack\*.ico" "$updStage\Icons\" -Force
-          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $matches[1] } else { "1.5.2" }
+          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $matches[1] } else { "1.5.3" }
           $iconCount = (Get-ChildItem "$updStage\Icons\*.ico").Count
           $manifest = "{`"version`":`"$ver`",`"iconCount`":$iconCount,`"releasedUtc`":`"$([DateTimeOffset]::UtcNow.ToString('O'))`"}"
           [System.IO.File]::WriteAllText("$updStage\manifest.json", $manifest, (New-Object System.Text.UTF8Encoding($false)))
           Compress-Archive -Path "$updStage\*" -DestinationPath "artifacts\ProjectZero-UpdatePack-win-x64.zip" -Force
 
-          Copy-Item "Assets\Setup\ProjectZeroControl.exe" "artifacts\ProjectZeroControl.exe" -Force
-
           $sumLines = @()
-          foreach ($f in @("ZeroBuilder-win-x64.zip", "ProjectZero-UpdatePack-win-x64.zip", "ProjectZeroControl.exe")) {
+          foreach ($f in @("ZeroBuilder-win-x64.zip", "ProjectZero-UpdatePack-win-x64.zip")) {
             $hash = (Get-FileHash "artifacts\$f" -Algorithm SHA256).Hash.ToLower()
             $sumLines += "$hash  $f"
           }
@@ -84,7 +82,6 @@ jobs:
           path: |
             artifacts/ZeroBuilder-win-x64.zip
             artifacts/ProjectZero-UpdatePack-win-x64.zip
-            artifacts/ProjectZeroControl.exe
             artifacts/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -120,7 +117,6 @@ jobs:
           files: |
             artifacts/ZeroBuilder-win-x64.zip
             artifacts/ProjectZero-UpdatePack-win-x64.zip
-            artifacts/ProjectZeroControl.exe
             artifacts/SHA256SUMS.txt
           body_path: hash-notes.md
           generate_release_notes: true
