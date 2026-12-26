@@ -38,7 +38,7 @@ public sealed class StructuredLogger : IDisposable
         LogsDirectory = logsDirectory;
         _maxBufferedEntries = maxBufferedEntries;
 
-        var stamp = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss");
+        var stamp = $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Environment.ProcessId}-{Guid.NewGuid().ToString("N")[..4]}";
         TextLogPath = Path.Combine(logsDirectory, $"session-{stamp}.log");
         JsonlLogPath = Path.Combine(logsDirectory, $"session-{stamp}.jsonl");
 

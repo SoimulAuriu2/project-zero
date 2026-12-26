@@ -275,8 +275,9 @@ public sealed class ReportAndConfigExporter
             {
                 if (string.IsNullOrWhiteSpace(rawId)) continue;
                 var id = rawId.Trim();
-                bool isProtected = ProtectedComponentGuard.IsProtectedIdentifier(id) ||
-                    (catalogById.TryGetValue(id, out var def) && ProtectedComponentGuard.IsLocked(def));
+                bool isProtected = catalogById.TryGetValue(id, out var def)
+                    ? ProtectedComponentGuard.IsLocked(def)
+                    : ProtectedComponentGuard.IsProtectedIdentifier(id);
 
                 if (isProtected)
                 {
@@ -299,9 +300,9 @@ public sealed class ReportAndConfigExporter
         {
             bool isProtected = d.Locked ||
                 d.Category == ModificationCategory.C_Protected ||
-                ProtectedComponentGuard.IsProtectedIdentifier(d.Name) ||
-                ProtectedComponentGuard.IsProtectedIdentifier(d.ModificationId) ||
-                (catalogById.TryGetValue(d.ModificationId, out var def) && ProtectedComponentGuard.IsLocked(def));
+                (catalogById.TryGetValue(d.ModificationId, out var def)
+                    ? ProtectedComponentGuard.IsLocked(def)
+                    : (ProtectedComponentGuard.IsProtectedIdentifier(d.Name) || ProtectedComponentGuard.IsProtectedIdentifier(d.ModificationId)));
 
             if (isProtected)
             {

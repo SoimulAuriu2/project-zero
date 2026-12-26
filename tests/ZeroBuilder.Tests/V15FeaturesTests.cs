@@ -205,4 +205,39 @@ public sealed class V15FeaturesTests
         var sanitized = WingetAppCatalog.SanitizeIds(["obsproject.obsstudio", "rarlab.winrar", "google.chrome"]);
         Assert.Equal(["OBSProject.OBSStudio", "RARLab.WinRAR", "Google.Chrome"], sanitized);
     }
+
+    [Fact]
+    public async Task ShareablePreset_AllowsSafeDefenderLowCpuAndBlocksProtectedDefender()
+    {
+        var root = FindRepoRoot();
+        var tempDir = Path.Combine(Path.GetTempPath(), $"pz_preset_def_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var catalog = new JsonCatalogLoader().LoadModifications(Path.Combine(root, "catalog"));
+            using var logger = new StructuredLogger(tempDir);
+            var exporter = new ReportAndConfigExporter(new PortablePathResolver(), logger);
+
+            var preset = new ShareablePresetConfig(
+                SchemaVersion: ReportAndConfigExporter.ShareablePresetSchemaVersion,
+                BuilderVersion: ReportAndConfigExporter.BuilderVersion,
+                PresetName: "defender-low-cpu-regression",
+                Description: "Regression test for safe Category B Defender scan CPU cap",
+                CreatedUtc: DateTimeOffset.UtcNow,
+                ApprovedModificationIds: ["cat-b-perf-defender-low-cpu", "cat-c-defender"],
+                StyleAndOobe: new StyleAndOobeSettings());
+
+            var file = Path.Combine(tempDir, "preset.json");
+            await exporter.ExportPresetJsonAsync(preset, file);
+
+            var (approvedMap, _, _, _, blockedProtected) = await exporter.LoadPresetOrConfigJsonAsync(file, catalog);
+            Assert.True(approvedMap["cat-b-perf-defender-low-cpu"]);
+            Assert.False(approvedMap["cat-c-defender"]);
+            Assert.Equal(1, blockedProtected);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

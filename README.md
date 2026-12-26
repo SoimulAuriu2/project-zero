@@ -138,7 +138,7 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 | Privacy and background options | Required diagnostic level, Advertising ID, Edge background and startup boost off, Game DVR capture, Consumer Features, Widgets, and Chat | Optional policies and Edge defaults. Everything remains reversible in Windows or with the restore script. |
 | Appearance and setup defaults | Dark mode, bundled 4K wallpapers plus an opt-in online wallpaper browser, 46-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, CompactOS and Reserved Storage toggles, single-edition ISO trimming, silent BitLocker auto-encryption opt-out, and `LabConfig` hardware bypass | Applied during install or on first sign-in without touching your original ISO. |
 | Drivers and starter apps | Optional `.inf` hardware driver folder injection (with pre-build Authenticode `.inf`/`.cat`/`.sys` audit, WinPE boot media, and host driver export) plus 15 curated Microsoft Winget starter apps (0 selected by default, optional version pinning with automatic fallback to latest) | Drivers apply offline via `dism /Add-Driver /Recurse` (never `/ForceUnsigned`); chosen Winget apps install silently inside your real desktop session. |
-| Presets, diff, and Control app | Shareable v1.5 JSON presets, plain-text pre-build diff, optional FAT32 `install.swm` splitting (`DISM /Split-Image`), and **Project Zero Control** (`ProjectZeroControl.exe`) for in-place GitHub updates, one-click reversible toggles, and update-resilient icon syncing | Existing v1.4.7 installs can upgrade to v1.5.0 in place via `ProjectZeroControl.exe` without losing files, apps, or drivers. |
+| Presets, diff, and Control app | Shareable v1.5 JSON presets, plain-text pre-build diff, optional FAT32 `install.swm` splitting (`DISM /Split-Image`), and **Project Zero Control** (`ProjectZeroControl.exe`, 271 KB) for in-place GitHub updates, live icon tint previews, 30 reversible tweaks, and update-resilient icon syncing | Existing `v1.4.0`–`v1.4.7` installs can upgrade in place via `ProjectZeroControl.exe` without losing files, apps, or drivers. |
 
 ---
 
@@ -169,7 +169,7 @@ Starting with v1.5.0, every ISO installs **Project Zero Control** (`C:\Program F
 
 - **In-place updates**: Downloads `ProjectZero-UpdatePack-win-x64.zip` from GitHub Releases, verifies it against `SHA256SUMS.txt`, updates icons and recovery scripts, removes the legacy `AppPrivacy\LetAppsRunInBackground=2` policy that could freeze Settings during updates, and stamps the new version.
 - **Update-resilient icons**: Registers `ProjectZeroIconSync` to run silently at sign-in and after Windows Update installs (Event ID 19) to restore any reverted folder, drive, or Edge ProgID icons.
-- **One-click reversible tweaks**: Reads live system state for appearance, Explorer, privacy, Edge, power, and storage toggles so you can turn them on or off anytime.
+- **One-click reversible tweaks**: Reads live system state across 30 appearance, Explorer, privacy, Edge, power, and storage toggles so you can turn them on or off anytime.
 - **Recovery and starter apps**: Install queued or newly picked Winget apps anytime, repair the Windows Settings app, or restore stock icons and policies in one click.
 
 ---
