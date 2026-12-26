@@ -2,6 +2,12 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.5.9] - 2026-12-26
+
+### Fixed
+- **Winget corner installer cross-thread `IsLoaded` crash (caught in live VM testing)**: In `WingetCornerWindow.xaml.cs`, accessing WPF's `IsLoaded` inside `ControlEngine.InstallWingetAppsAsync`'s background `reportProgress` callback threw `InvalidOperationException` before `Dispatcher.BeginInvoke`, leaving the floating corner installer card stuck at `0%`. Marked `_closing` as `volatile`, moved the `IsLoaded` guard strictly inside `Dispatcher.BeginInvoke` on the UI thread, and surfaced errors directly in `TxtHeadline`/`TxtDetail`.
+- Synchronized `BuilderVersion` and landing page preview labels to `1.5.9`.
+
 ## [1.5.8] - 2026-12-26
 
 ### Security

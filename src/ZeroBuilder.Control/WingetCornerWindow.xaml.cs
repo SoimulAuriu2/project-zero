@@ -13,7 +13,7 @@ namespace ZeroBuilder.Control
         private readonly IReadOnlyList<(string Id, string Name)> _apps;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private bool _completed;
-        private bool _closing;
+        private volatile bool _closing;
 
         public (int Succeeded, int Total, bool Cancelled, string Summary) Result { get; private set; }
 
@@ -49,7 +49,7 @@ namespace ZeroBuilder.Control
                     _apps,
                     (pct, headline, detail) =>
                     {
-                        if (_closing || !IsLoaded) return;
+                        if (_closing) return;
                         Dispatcher.BeginInvoke(new Action(() =>
                         {
                             if (_closing || !IsLoaded) return;
@@ -64,6 +64,8 @@ namespace ZeroBuilder.Control
             catch (Exception ex)
             {
                 Result = (0, _apps.Count, false, "Winget install failed: " + ex.Message);
+                TxtHeadline.Text = "Starter app install failed";
+                TxtDetail.Text = ex.Message;
             }
 
             _completed = true;
