@@ -312,6 +312,7 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public string AppRootDisplay => _paths.AppRoot;
+    public string AppVersionDisplay => $"v{ReportAndConfigExporter.BuilderVersion}";
     public bool IsElevated => HostPreflightInspector.IsProcessElevated();
     public string ElevationPillText => IsElevated ? "Administrator" : "Run as Admin";
     public bool ShowRestartAsAdminButton => !IsElevated;

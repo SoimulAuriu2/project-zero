@@ -1401,7 +1401,21 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Text="Settings &amp; diagnostics" Style="{StaticResource PageTitleStyle}" Margin="0,0,0,16" />
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,16">
+                            <TextBlock Text="Settings &amp; diagnostics" Style="{StaticResource PageTitleStyle}" VerticalAlignment="Center" />
+                            <Border Background="{StaticResource SapphireTintBrush}"
+                                    BorderBrush="{StaticResource SapphireBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="8,2"
+                                    Margin="12,3,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding AppVersionDisplay, Mode=OneWay}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource SapphireBrush}" />
+                            </Border>
+                        </StackPanel>
 
                         <!-- Settings + Host Health -->
                         <Grid Grid.Row="1" Margin="0,0,0,16">
@@ -1427,6 +1441,10 @@
                                     </Grid>
                                     <CheckBox Content="Compute SHA-256 checksum during ISO inspection" IsChecked="{Binding ComputeSha256}" Margin="0,0,0,8" />
                                     <TextBlock Text="{Binding AppRootDisplay, StringFormat=Portable root: {0}}" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0">
+                                        <Run Text="Version: " />
+                                        <Run Text="{Binding AppVersionDisplay, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                    </TextBlock>
                                 </StackPanel>
                             </Border>
 
@@ -1496,10 +1514,13 @@
                         <!-- Credits & Repository -->
                         <Border Grid.Row="3" Margin="0,12,0,0" Padding="4,2">
                             <Grid>
-                                <TextBlock Text="Made by SoimulAuriu · GPL-3.0 open-source Windows 11 customizer"
-                                           Style="{StaticResource CaptionTextStyle}"
+                                <TextBlock Style="{StaticResource CaptionTextStyle}"
                                            VerticalAlignment="Center"
-                                           HorizontalAlignment="Left" />
+                                           HorizontalAlignment="Left">
+                                    <Run Text="Zero Builder " />
+                                    <Run Text="{Binding AppVersionDisplay, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                    <Run Text=" · Made by SoimulAuriu · GPL-3.0 open-source Windows 11 customizer" />
+                                </TextBlock>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                     <Button Style="{StaticResource GhostButtonStyle}"
                                             Content="Wallpapers · ilyamiro/shell-wallpapers"
