@@ -342,11 +342,17 @@ function Merge-FsiOverlay($fsiDir, [string]$localDir) {{
             $existing = $fsiDir.Item($name)
             if ($null -ne $existing) {{ $fsiDir.Remove($name) }}
         }} catch {{}}
-        if ($name -ieq 'install.wim') {{
+        if ($name -ieq 'install.wim' -or $name -ieq 'install.swm') {{
             try {{
                 $esd = $fsiDir.Item('install.esd')
                 if ($null -ne $esd) {{ $fsiDir.Remove('install.esd') }}
             }} catch {{}}
+            if ($name -ieq 'install.swm') {{
+                try {{
+                    $wim = $fsiDir.Item('install.wim')
+                    if ($null -ne $wim) {{ $fsiDir.Remove('install.wim') }}
+                }} catch {{}}
+            }}
         }}
         $st = [ProjectZeroImapiWriter]::OpenReadOnlyFileStream($file)
         $fsiDir.AddFile($name, $st)

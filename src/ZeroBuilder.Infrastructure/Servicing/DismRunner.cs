@@ -50,6 +50,9 @@ public sealed class DismRunner
     public Task<DismResult> ExportSingleEditionWimAsync(string sourcePath, int index, string destinationWimPath, CancellationToken ct) =>
         RunAsync($"/English /Export-Image /SourceImageFile:\"{SafeArg(sourcePath)}\" /SourceIndex:{index} /DestinationImageFile:\"{SafeArg(destinationWimPath)}\" /Compress:max /CheckIntegrity", ct);
 
+    public Task<DismResult> SplitImageAsync(string sourceWimPath, string destinationSwmPath, int fileSizeMb, CancellationToken ct) =>
+        RunAsync($"/English /Split-Image /ImageFile:\"{SafeArg(sourceWimPath)}\" /SWMFile:\"{SafeArg(destinationSwmPath)}\" /FileSize:{fileSizeMb}", ct);
+
     public Task<DismResult> MountImageReadOnlyAsync(string wimPath, int index, string mountDir, CancellationToken ct) =>
         RunAsync($"/English /Mount-Image /ImageFile:\"{SafeArg(wimPath)}\" /Index:{index} /MountDir:\"{SafeArg(mountDir)}\" /ReadOnly", ct);
 

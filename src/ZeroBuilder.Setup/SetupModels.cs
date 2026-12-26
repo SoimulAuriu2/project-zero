@@ -5,9 +5,18 @@ using System.Runtime.Serialization;
 namespace ZeroBuilder.Setup
 {
     [DataContract]
+    public sealed class PinnedAppEntry
+    {
+        [DataMember] public string Id { get; set; } = string.Empty;
+        [DataMember] public string Version { get; set; } = string.Empty;
+    }
+
+    [DataContract]
     public sealed class SetupPlan
     {
         [DataMember] public bool IsOnlineMicrosoftAccount { get; set; }
+        [DataMember] public string BuilderVersion { get; set; } = "1.5.0";
+        [DataMember] public string IconTintHex { get; set; } = "Default";
         [DataMember] public string DefaultPcName { get; set; } = "ProjectZero";
         [DataMember] public string DefaultAccountName { get; set; } = "User";
         [DataMember] public string WallpaperPath { get; set; } = @"C:\Windows\Web\Wallpaper\ProjectZero\project-zero-default.png";
@@ -33,6 +42,7 @@ namespace ZeroBuilder.Setup
         [DataMember] public bool DisableReservedStorage { get; set; } = true;
         [DataMember] public List<string> PrivacyPolicyIds { get; set; } = new List<string>();
         [DataMember] public List<string> PreselectedWingetApps { get; set; } = new List<string>();
+        [DataMember] public List<PinnedAppEntry> PinnedWingetVersions { get; set; } = new List<PinnedAppEntry>();
         [DataMember] public List<string> AppxPatterns { get; set; } = new List<string>();
         [DataMember] public List<string> CapabilityPatterns { get; set; } = new List<string>();
         [DataMember] public List<string> FeatureNames { get; set; } = new List<string>();

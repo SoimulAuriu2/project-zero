@@ -137,7 +137,8 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 | Consumer apps | Promotional and optional inbox apps such as Clipchamp, News, Solitaire, consumer Teams, Outlook web app, Copilot, and OneDrive | Removed only when checked or selected by a preset. Each lists what it does and how to get it back. |
 | Privacy and background options | Required diagnostic level, Advertising ID, Edge background and startup boost off, Game DVR capture, Consumer Features, Widgets, and Chat | Optional policies and Edge defaults. Everything remains reversible in Windows or with the restore script. |
 | Appearance and setup defaults | Dark mode, bundled 4K wallpapers plus an opt-in online wallpaper browser, 46-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, CompactOS and Reserved Storage toggles, single-edition ISO trimming, silent BitLocker auto-encryption opt-out, and `LabConfig` hardware bypass | Applied during install or on first sign-in without touching your original ISO. |
-| Drivers and starter apps | Optional `.inf` hardware driver folder injection (including WinPE boot media and host driver export) plus 12 curated Microsoft Winget starter apps (0 selected by default) | Drivers apply offline via `dism /Add-Driver /Recurse`; chosen Winget apps install silently inside your real desktop session. |
+| Drivers and starter apps | Optional `.inf` hardware driver folder injection (with pre-build Authenticode `.inf`/`.cat`/`.sys` audit, WinPE boot media, and host driver export) plus 12 curated Microsoft Winget starter apps (0 selected by default, optional version pinning with automatic fallback to latest) | Drivers apply offline via `dism /Add-Driver /Recurse` (never `/ForceUnsigned`); chosen Winget apps install silently inside your real desktop session. |
+| Presets, diff, and Control app | Shareable v1.5 JSON presets, plain-text pre-build diff, optional FAT32 `install.swm` splitting (`DISM /Split-Image`), and **Project Zero Control** (`ProjectZeroControl.exe`) for in-place GitHub updates, one-click reversible toggles, and update-resilient icon syncing | Existing v1.4.7 installs can upgrade to v1.5.0 in place via `ProjectZeroControl.exe` without losing files, apps, or drivers. |
 
 ---
 
@@ -162,6 +163,17 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 Results on other hardware will vary. Test generated ISOs in a virtual machine before wiping your main PC.
 
 ---
+## Project Zero Control and Updater
+
+Starting with v1.5.0, every ISO installs **Project Zero Control** (`C:\Program Files\Project Zero\ProjectZeroControl.exe`) with shortcuts in **Start Menu -> Project Zero**. It is also published as a standalone download (`ProjectZeroControl.exe`) on every GitHub Release so existing v1.4.x installs can upgrade in place to v1.5.0 without reinstalling Windows or losing personal data and apps.
+
+- **In-place updates**: Downloads `ProjectZero-UpdatePack-win-x64.zip` from GitHub Releases, verifies it against `SHA256SUMS.txt`, updates icons and recovery scripts, removes the legacy `AppPrivacy\LetAppsRunInBackground=2` policy that could freeze Settings during updates, and stamps the new version.
+- **Update-resilient icons**: Registers `ProjectZeroIconSync` to run silently at sign-in and after Windows Update installs (Event ID 19) to restore any reverted folder, drive, or Edge ProgID icons.
+- **One-click reversible tweaks**: Reads live system state for appearance, Explorer, privacy, Edge, power, and storage toggles so you can turn them on or off anytime.
+- **Recovery and starter apps**: Install queued or newly picked Winget apps anytime, repair the Windows Settings app, or restore stock icons and policies in one click.
+
+---
+
 ## Undoing changes with Restore-Defaults
 
 Every Windows installation built with Project Zero includes a recovery launcher and script in `C:\Windows\Setup\ProjectZero\`:
@@ -189,7 +201,7 @@ Because custom icons are applied strictly through registry keys, shortcuts, and 
 
 Zero Builder mounts your source ISO read-only to read edition metadata and provisioned apps from `install.wim` or `install.esd`. In the default Fast ISO mode, it uses roughly 15 MB of temporary space, generates `autounattend.xml` and `setup-plan.json`, injects the C++20 installer (`ProjectZeroWinPE.exe`) into `boot.wim`, stages `ProjectZeroSetup.exe` under `sources\$OEM$`, and streams a UDF 1.02 ISO directly with Windows' `IMAPI2FS` COM API and 64-bit `SHCreateStreamOnFileEx` so WIM files over 4 GB write cleanly without `oscdimg.exe` or external binaries. Built-in IMAPI2 writes dual BIOS (`etfsboot.com`) and UEFI (`efisys.bin`) El Torito boot entries when both boot files are present on the source ISO, supporting both Rufus USB flash drives and direct UEFI or Legacy BIOS optical and VM boot without requiring Windows ADK.
 
-On boot, `ProjectZeroWinPE.exe` is statically linked (`/MT`) against inbox WinPE libraries (`user32`, `gdi32`, `gdiplus`, `comdlg32`, `advapi32`, `shell32`, `ole32`), automatically detects UEFI vs Legacy BIOS firmware (`IsUefiFirmware`), partitions GPT or MBR accordingly (handling both clean installs and existing MBR System partitions), configures `bcdboot` (`/f UEFI` or `/f BIOS`), supports `drvload.exe` driver loading, applies Windows with `dism.exe`, scales cleanly from `800x600` to `4K`, switches to the highest supported firmware display mode, and offers a one-click Standard Setup (`X:\sources\setup.exe`) fallback. On first boot, the 64-bit `.NET Framework 4.7.2` setup app (`ProjectZeroSetup.exe`) runs in software rendering mode (`RenderMode.SoftwareOnly`) so it works cleanly before GPU drivers load.
+On boot, `ProjectZeroWinPE.exe` is statically linked (`/MT`) against inbox WinPE libraries (`user32`, `gdi32`, `gdiplus`, `comdlg32`, `advapi32`, `shell32`, `ole32`), automatically detects UEFI vs Legacy BIOS firmware (`IsUefiFirmware`), partitions GPT or MBR accordingly (handling clean installs, existing MBR System partitions, and dual-boot/multi-boot installations by reusing an existing EFI System partition on the same or another GPT disk), supports split `install.swm` images for FAT32 USB sticks, configures `bcdboot` (`/f UEFI` or `/f BIOS`), supports `drvload.exe` driver loading, applies Windows with `dism.exe`, scales cleanly from `800x600` to `4K`, switches to the highest supported firmware display mode, and offers a one-click Standard Setup (`X:\sources\setup.exe`) fallback. On first boot, the 64-bit `.NET Framework 4.7.2` setup app (`ProjectZeroSetup.exe`) runs in software rendering mode (`RenderMode.SoftwareOnly`) so it works cleanly before GPU drivers load.
 
 ---
 
@@ -234,7 +246,8 @@ Project Zero/
 │   ├── ZeroBuilder.Application/     # Orchestration, inspection, manifest export
 │   ├── ZeroBuilder.UI/              # .NET 10 WPF desktop app
 │   ├── ZeroBuilder.WinPE/           # Native C++20 Win32 + GDI+ boot installer
-│   └── ZeroBuilder.Setup/           # .NET 4.7.2 WPF first-boot setup
+│   ├── ZeroBuilder.Setup/           # .NET 4.7.2 WPF first-boot setup
+│   └── ZeroBuilder.Control/         # .NET 4.7.2 WPF updater, icon sync, and reversible tweak app
 ├── tests/ZeroBuilder.Tests/         # xUnit test suite
 ├── wallpapers/                      # 4K default wallpapers
 └── LICENSE                          # GNU General Public License v3.0

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -12,9 +14,10 @@ namespace ZeroBuilder.Setup
         private readonly bool _previewMode;
         private readonly IReadOnlyList<string> _appIds;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
-        private Task? _installTask;
+        private Task<SetupExecutor.WingetQueueResult>? _installTask;
         private bool _completed;
         private bool _cancelling;
+        private string? _scriptFolder;
 
         public WingetInstallWindow(bool previewMode, IReadOnlyList<string> appIds)
         {
@@ -49,9 +52,10 @@ namespace ZeroBuilder.Setup
                 })),
                 _cts.Token);
 
+            SetupExecutor.WingetQueueResult? res = null;
             try
             {
-                await _installTask;
+                res = await _installTask;
             }
             catch { }
 
@@ -62,9 +66,31 @@ namespace ZeroBuilder.Setup
                 return;
             }
 
+            if (res != null && (res.WasOffline || res.SucceededCount < res.TotalCount))
+            {
+                _scriptFolder = !string.IsNullOrWhiteSpace(res.ScriptPath)
+                    ? Path.GetDirectoryName(res.ScriptPath)
+                    : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                BtnOpenFolder.Visibility = Visibility.Visible;
+                BtnAction.Content = "Close";
+                return;
+            }
+
             BtnAction.Content = "Done";
             await Task.Delay(2200);
             Close();
+        }
+
+        private void BtnOpenFolder_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string folder = !string.IsNullOrWhiteSpace(_scriptFolder) && Directory.Exists(_scriptFolder)
+                    ? _scriptFolder
+                    : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+            }
+            catch { }
         }
 
         private void Card_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

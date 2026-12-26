@@ -42,20 +42,40 @@ jobs:
       - name: Build Stage 2 first-boot setup (ProjectZeroSetup.exe)
         run: dotnet build "src\ZeroBuilder.Setup\ZeroBuilder.Setup.csproj" -c Release --nologo
 
+      - name: Build Project Zero Control & Updater (ProjectZeroControl.exe)
+        run: dotnet build "src\ZeroBuilder.Control\ZeroBuilder.Control.csproj" -c Release --nologo
+
       - name: Restore, build, and run tests
         run: dotnet test "src\ZeroBuilder.sln" -c Release --nologo
 
       - name: Publish portable ZeroBuilder release bundle (self-contained x64)
         run: dotnet publish "src\ZeroBuilder.UI\ZeroBuilder.UI.csproj" -c Release -r win-x64 --self-contained true -o "artifacts\ZeroBuilder" --nologo
 
-      - name: Package portable ZIP release and SHA256SUMS.txt
+      - name: Package portable ZIP release, Update Pack, standalone Control EXE, and SHA256SUMS.txt
         shell: pwsh
         run: |
           Copy-Item "LICENSE" "artifacts\ZeroBuilder\LICENSE" -Force
           Copy-Item "README.md" "artifacts\ZeroBuilder\README.md" -Force
           Compress-Archive -Path "artifacts\ZeroBuilder\*" -DestinationPath "artifacts\ZeroBuilder-win-x64.zip" -Force
-          $hash = (Get-FileHash "artifacts\ZeroBuilder-win-x64.zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  ZeroBuilder-win-x64.zip" | Set-Content -Path "artifacts\SHA256SUMS.txt" -Encoding ASCII
+
+          $updStage = "artifacts\update-pack"
+          New-Item -ItemType Directory -Path "$updStage\Icons" -Force | Out-Null
+          Copy-Item "Assets\Setup\ProjectZeroControl.exe" "$updStage\ProjectZeroControl.exe" -Force
+          Copy-Item "CustomIcons\pack\*.ico" "$updStage\Icons\" -Force
+          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $matches[1] } else { "1.5.0" }
+          $iconCount = (Get-ChildItem "$updStage\Icons\*.ico").Count
+          $manifest = "{`"version`":`"$ver`",`"iconCount`":$iconCount,`"releasedUtc`":`"$([DateTimeOffset]::UtcNow.ToString('O'))`"}"
+          [System.IO.File]::WriteAllText("$updStage\manifest.json", $manifest, (New-Object System.Text.UTF8Encoding($false)))
+          Compress-Archive -Path "$updStage\*" -DestinationPath "artifacts\ProjectZero-UpdatePack-win-x64.zip" -Force
+
+          Copy-Item "Assets\Setup\ProjectZeroControl.exe" "artifacts\ProjectZeroControl.exe" -Force
+
+          $sumLines = @()
+          foreach ($f in @("ZeroBuilder-win-x64.zip", "ProjectZero-UpdatePack-win-x64.zip", "ProjectZeroControl.exe")) {
+            $hash = (Get-FileHash "artifacts\$f" -Algorithm SHA256).Hash.ToLower()
+            $sumLines += "$hash  $f"
+          }
+          [System.IO.File]::WriteAllText("artifacts\SHA256SUMS.txt", (($sumLines -join "`n") + "`n"), [System.Text.Encoding]::ASCII)
 
       - name: Upload portable build artifact
         uses: actions/upload-artifact@v4
@@ -63,6 +83,8 @@ jobs:
           name: ZeroBuilder-portable-win-x64
           path: |
             artifacts/ZeroBuilder-win-x64.zip
+            artifacts/ProjectZero-UpdatePack-win-x64.zip
+            artifacts/ProjectZeroControl.exe
             artifacts/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -97,6 +119,8 @@ jobs:
         with:
           files: |
             artifacts/ZeroBuilder-win-x64.zip
+            artifacts/ProjectZero-UpdatePack-win-x64.zip
+            artifacts/ProjectZeroControl.exe
             artifacts/SHA256SUMS.txt
           body_path: hash-notes.md
           generate_release_notes: true

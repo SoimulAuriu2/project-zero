@@ -295,6 +295,8 @@ public sealed class OfflineOptimizationEngine
 
             var approved = evaluated.Where(e => e.IsApproved).ToList();
             var offlinePolicyIds = new List<string>();
+            var pendingCapAudits = new List<(int ItemIndex, List<(string Identity, string BeforeState)> Targets)>();
+            var pendingFeatAudits = new List<(int ItemIndex, List<(string Name, string BeforeState)> Targets)>();
 
             var stepIdx = 0;
             foreach (var item in approved)
@@ -379,10 +381,14 @@ public sealed class OfflineOptimizationEngine
 
                         var removed = new List<string>();
                         var failedMsg = string.Empty;
+                        int lastExit = 0;
+                        var beforeTargets = new List<(string Identity, string BeforeState)>();
                         foreach (var cap in matches)
                         {
+                            beforeTargets.Add((cap.CapabilityIdentity, cap.State));
                             status?.Report($"Removing capability {cap.CapabilityIdentity}...");
                             var res = await _dismRunner.RemoveCapabilityAsync(mountDir, cap.CapabilityIdentity, ct).ConfigureAwait(false);
+                            lastExit = res.ExitCode;
                             if (res.Succeeded)
                             {
                                 removed.Add(cap.CapabilityIdentity);
@@ -394,11 +400,18 @@ public sealed class OfflineOptimizationEngine
                         }
 
                         itemSw.Stop();
+                        var capItemIdx = executionItems.Count;
                         executionItems.Add(new ModificationExecutionItem(
                             item.Definition.Id, item.Definition.Name, item.Definition.TargetType,
                             string.IsNullOrEmpty(failedMsg) ? ModificationExecutionStatus.AppliedAndVerified : ModificationExecutionStatus.Failed,
                             string.IsNullOrEmpty(failedMsg) ? $"Removed {string.Join(", ", removed)}" : failedMsg,
-                            itemSw.ElapsedMilliseconds));
+                            itemSw.ElapsedMilliseconds,
+                            DismExitCode: lastExit,
+                            BeforeState: string.Join(", ", beforeTargets.Select(t => $"{t.Identity}={t.BeforeState}"))));
+                        if (string.IsNullOrEmpty(failedMsg))
+                        {
+                            pendingCapAudits.Add((capItemIdx, beforeTargets));
+                        }
                         break;
                     }
 
@@ -421,10 +434,14 @@ public sealed class OfflineOptimizationEngine
 
                         var disabled = new List<string>();
                         var failedMsg = string.Empty;
+                        int lastExit = 0;
+                        var beforeTargets = new List<(string Name, string BeforeState)>();
                         foreach (var feat in matches)
                         {
+                            beforeTargets.Add((feat.FeatureName, feat.State));
                             status?.Report($"Disabling optional feature {feat.FeatureName}...");
                             var res = await _dismRunner.DisableFeatureAsync(mountDir, feat.FeatureName, ct).ConfigureAwait(false);
+                            lastExit = res.ExitCode;
                             if (res.Succeeded)
                             {
                                 disabled.Add(feat.FeatureName);
@@ -436,11 +453,18 @@ public sealed class OfflineOptimizationEngine
                         }
 
                         itemSw.Stop();
+                        var featItemIdx = executionItems.Count;
                         executionItems.Add(new ModificationExecutionItem(
                             item.Definition.Id, item.Definition.Name, item.Definition.TargetType,
                             string.IsNullOrEmpty(failedMsg) ? ModificationExecutionStatus.AppliedAndVerified : ModificationExecutionStatus.Failed,
                             string.IsNullOrEmpty(failedMsg) ? $"Disabled {string.Join(", ", disabled)}" : failedMsg,
-                            itemSw.ElapsedMilliseconds));
+                            itemSw.ElapsedMilliseconds,
+                            DismExitCode: lastExit,
+                            BeforeState: string.Join(", ", beforeTargets.Select(t => $"{t.Name}={t.BeforeState}"))));
+                        if (string.IsNullOrEmpty(failedMsg))
+                        {
+                            pendingFeatAudits.Add((featItemIdx, beforeTargets));
+                        }
                         break;
                     }
 
@@ -518,6 +542,86 @@ public sealed class OfflineOptimizationEngine
                 throw new InvalidOperationException("Post-servicing integrity check failed: a protected component (Store or SecHealthUI) went missing. Discarding changes.");
             }
 
+            if (pendingCapAudits.Count > 0)
+            {
+                var capAfterRes = await _dismRunner.GetCapabilitiesAsync(mountDir, ct).ConfigureAwait(false);
+                if (capAfterRes.Succeeded)
+                {
+                    var capsAfterMap = DismOutputParser.ParseCapabilities(capAfterRes.StdOut)
+                        .GroupBy(c => c.CapabilityIdentity, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(g => g.Key, g => g.First().State, StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var (itemIndex, targets) in pendingCapAudits)
+                    {
+                        var cur = executionItems[itemIndex];
+                        var afterStates = new List<string>();
+                        bool anyUnchanged = false;
+                        foreach (var (identity, beforeState) in targets)
+                        {
+                            var afterState = capsAfterMap.TryGetValue(identity, out var s) ? s : "Not Present";
+                            afterStates.Add($"{identity}={afterState}");
+                            if (afterState.Equals("Installed", StringComparison.OrdinalIgnoreCase))
+                            {
+                                anyUnchanged = true;
+                            }
+                        }
+
+                        executionItems[itemIndex] = anyUnchanged
+                            ? cur with
+                            {
+                                Status = ModificationExecutionStatus.UnchangedByDependency,
+                                AfterState = string.Join(", ", afterStates),
+                                Detail = $"DISM exited {cur.DismExitCode}, but state remained '{string.Join(", ", afterStates)}' (likely held by a language pack or parent feature dependency)."
+                            }
+                            : cur with
+                            {
+                                AfterState = string.Join(", ", afterStates),
+                                Detail = $"{cur.Detail} (exit={cur.DismExitCode}; {cur.BeforeState} -> {string.Join(", ", afterStates)})"
+                            };
+                    }
+                }
+            }
+
+            if (pendingFeatAudits.Count > 0)
+            {
+                var featAfterRes = await _dismRunner.GetFeaturesAsync(mountDir, ct).ConfigureAwait(false);
+                if (featAfterRes.Succeeded)
+                {
+                    var featsAfterMap = DismOutputParser.ParseFeatures(featAfterRes.StdOut)
+                        .GroupBy(f => f.FeatureName, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(g => g.Key, g => g.First().State, StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var (itemIndex, targets) in pendingFeatAudits)
+                    {
+                        var cur = executionItems[itemIndex];
+                        var afterStates = new List<string>();
+                        bool anyUnchanged = false;
+                        foreach (var (name, beforeState) in targets)
+                        {
+                            var afterState = featsAfterMap.TryGetValue(name, out var s) ? s : "Disabled";
+                            afterStates.Add($"{name}={afterState}");
+                            if (afterState.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
+                            {
+                                anyUnchanged = true;
+                            }
+                        }
+
+                        executionItems[itemIndex] = anyUnchanged
+                            ? cur with
+                            {
+                                Status = ModificationExecutionStatus.UnchangedByDependency,
+                                AfterState = string.Join(", ", afterStates),
+                                Detail = $"DISM exited {cur.DismExitCode}, but state remained '{string.Join(", ", afterStates)}' (likely held by a parent feature dependency)."
+                            }
+                            : cur with
+                            {
+                                AfterState = string.Join(", ", afterStates),
+                                Detail = $"{cur.Detail} (exit={cur.DismExitCode}; {cur.BeforeState} -> {string.Join(", ", afterStates)})"
+                            };
+                    }
+                }
+            }
+
             status?.Report("Committing serviced WIM changes (/Commit)...");
             progress?.Report(92);
             var commitRes = await _dismRunner.UnmountImageCommitAsync(mountDir).ConfigureAwait(false);
@@ -569,9 +673,27 @@ public sealed class OfflineOptimizationEngine
 
                 var stageSources = Path.Combine(stageDir, "sources");
                 Directory.CreateDirectory(stageSources);
-                File.Move(workingWimPath, Path.Combine(stageSources, "install.wim"), overwrite: true);
-
                 var effectiveStyle = styleSettings ?? new StyleAndOobeSettings();
+                const long SplitThresholdBytes = 3_800L * 1024L * 1024L;
+                if (effectiveStyle.SplitInstallWimForFat32 && new FileInfo(workingWimPath).Length > SplitThresholdBytes)
+                {
+                    status?.Report("Splitting install.wim into FAT32-safe install.swm chunks (3800 MB)...");
+                    var swmRes = await _dismRunner.SplitImageAsync(workingWimPath, Path.Combine(stageSources, "install.swm"), 3800, ct).ConfigureAwait(false);
+                    if (!swmRes.Succeeded)
+                    {
+                        warnings.Add($"DISM /Split-Image failed (exit {swmRes.ExitCode}); keeping unsplit install.wim.");
+                        File.Move(workingWimPath, Path.Combine(stageSources, "install.wim"), overwrite: true);
+                    }
+                    else
+                    {
+                        try { File.Delete(workingWimPath); } catch { }
+                    }
+                }
+                else
+                {
+                    File.Move(workingWimPath, Path.Combine(stageSources, "install.wim"), overwrite: true);
+                }
+
                 bool hasCustomIcons = effectiveStyle.ApplyCustomStyle
                     && effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal
                     && !string.IsNullOrWhiteSpace(customIconsPackDirectory)
@@ -583,7 +705,8 @@ public sealed class OfflineOptimizationEngine
                     null,
                     effectiveStyle,
                     hasCustomIcons,
-                    preferredEditionIndex: 1);
+                    preferredEditionIndex: 1,
+                    editionName: edition.Name);
                 await File.WriteAllTextAsync(Path.Combine(stageSources, "pz-edition.txt"), "1", Encoding.ASCII, ct).ConfigureAwait(false);
                 await File.WriteAllTextAsync(
                     Path.Combine(stageSources, "pz-install-opts.txt"),
@@ -777,7 +900,7 @@ public sealed class OfflineOptimizationEngine
             bool willTrimEditions = effectiveStyle.TrimOtherEditions && iso.Editions.Count > 1;
             int winPePreferredIdx = willTrimEditions ? 1 : edition.Index;
             StageFirstBootSetupAssets(
-                oemWindowsDir, evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons, winPePreferredIdx);
+                oemWindowsDir, evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons, winPePreferredIdx, edition.Name);
 
             if (!string.IsNullOrWhiteSpace(effectiveStyle.DriverFolderPath) &&
                 Directory.Exists(effectiveStyle.DriverFolderPath) &&
@@ -853,6 +976,63 @@ public sealed class OfflineOptimizationEngine
                 var sourceBootWim = Path.Combine(lease.RootPath, "sources", "boot.wim");
                 var overlayBootWim = Path.Combine(overlayDir, "sources", "boot.wim");
                 progress?.Report(36);
+
+                if (effectiveStyle.SplitInstallWimForFat32)
+                {
+                    const long SplitThresholdBytes = 3_800L * 1024L * 1024L;
+                    var trimmedWimPath = Path.Combine(overlaySourcesDir, "install.wim");
+                    string? activeImg = File.Exists(trimmedWimPath)
+                        ? trimmedWimPath
+                        : !string.IsNullOrWhiteSpace(iso.ImageRelativePath)
+                            ? Path.Combine(lease.RootPath, iso.ImageRelativePath)
+                            : null;
+
+                    if (!string.IsNullOrWhiteSpace(activeImg) && File.Exists(activeImg) && new FileInfo(activeImg).Length > SplitThresholdBytes)
+                    {
+                        string wimToSplit = activeImg;
+                        bool tempWimCreated = false;
+                        if (activeImg.EndsWith(".esd", StringComparison.OrdinalIgnoreCase))
+                        {
+                            status?.Report("Converting install.esd to temporary WIM before FAT32 splitting...");
+                            var tmpWim = Path.Combine(overlaySourcesDir, "_tmp_split.wim");
+                            var expRes = await _dismRunner.ExportEsdToWimAsync(activeImg, edition.Index, tmpWim, ct).ConfigureAwait(false);
+                            if (expRes.Succeeded && File.Exists(tmpWim))
+                            {
+                                wimToSplit = tmpWim;
+                                tempWimCreated = true;
+                            }
+                            else
+                            {
+                                warnings.Add($"Could not convert install.esd to WIM for splitting (DISM exit {expRes.ExitCode}); keeping original image.");
+                                wimToSplit = string.Empty;
+                            }
+                        }
+
+                        if (!string.IsNullOrEmpty(wimToSplit))
+                        {
+                            status?.Report("Splitting install.wim into FAT32-safe install.swm chunks (3800 MB)...");
+                            var swmRes = await _dismRunner.SplitImageAsync(wimToSplit, Path.Combine(overlaySourcesDir, "install.swm"), 3800, ct).ConfigureAwait(false);
+                            if (swmRes.Succeeded)
+                            {
+                                if (File.Exists(trimmedWimPath)) { try { File.Delete(trimmedWimPath); } catch { } }
+                                if (tempWimCreated) { try { File.Delete(wimToSplit); } catch { } }
+                                executionItems.Add(new ModificationExecutionItem(
+                                    "split-install-wim",
+                                    "FAT32 Split-Image (install.swm)",
+                                    ModificationTargetType.OptionalFeature,
+                                    ModificationExecutionStatus.AppliedAndVerified,
+                                    "Split image into <=3800 MB install*.swm chunks via DISM /Split-Image.",
+                                    0));
+                            }
+                            else
+                            {
+                                if (tempWimCreated) { try { File.Delete(wimToSplit); } catch { } }
+                                warnings.Add($"DISM /Split-Image failed (exit {swmRes.ExitCode}); keeping unsplit image.");
+                            }
+                        }
+                    }
+                }
+
                 var winPeDriverDir = effectiveStyle.InjectDriversToWinPe ? effectiveStyle.DriverFolderPath : null;
                 await TryInjectBootWimAsync(sourceBootWim, overlayBootWim, workDirectory, warnings, status, ct, winPeDriverDir).ConfigureAwait(false);
 
@@ -1021,7 +1201,12 @@ public sealed class OfflineOptimizationEngine
         sb.AppendLine("## Execution Items");
         foreach (var item in report.Items)
         {
-            sb.AppendLine($"- **[{item.Status}]** `{item.ModificationId}` — {item.Name}: {item.Detail} ({item.DurationMs} ms)");
+            var extra = item.DismExitCode.HasValue ? $" | exit={item.DismExitCode}" : string.Empty;
+            if (!string.IsNullOrWhiteSpace(item.BeforeState) || !string.IsNullOrWhiteSpace(item.AfterState))
+            {
+                extra += $" | state: {item.BeforeState ?? "?"} -> {item.AfterState ?? "?"}";
+            }
+            sb.AppendLine($"- **[{item.Status}]** `{item.ModificationId}` — {item.Name}: {item.Detail}{extra} ({item.DurationMs} ms)");
         }
 
         await File.WriteAllTextAsync(mdPath, sb.ToString(), Encoding.UTF8).ConfigureAwait(false);
@@ -1036,7 +1221,8 @@ public sealed class OfflineOptimizationEngine
         string? stagedWallpaperName,
         StyleAndOobeSettings effectiveStyle,
         bool hasCustomIcons,
-        int? preferredEditionIndex = null)
+        int? preferredEditionIndex = null,
+        string? editionName = null)
     {
         var oobeDir = Path.Combine(oemWindowsDir, "Setup", "ProjectZero");
         Directory.CreateDirectory(oobeDir);
@@ -1047,6 +1233,16 @@ public sealed class OfflineOptimizationEngine
         File.WriteAllText(Path.Combine(oobeDir, "Restore-Defaults.ps1"), SetupScriptGenerator.GenerateRestoreDefaultsScript(), new UTF8Encoding(true));
         File.WriteAllText(Path.Combine(oobeDir, "Restore-Defaults.cmd"), SetupScriptGenerator.GenerateRestoreDefaultsLauncherCmd(), Encoding.ASCII);
 
+        var versionPayload = new
+        {
+            version = ReportAndConfigExporter.BuilderVersion,
+            iconPack = effectiveStyle.IconPack.ToString(),
+            iconTintHex = effectiveStyle.IconTintHex,
+            builtUtc = DateTimeOffset.UtcNow.ToString("O"),
+            editionName = editionName ?? string.Empty
+        };
+        File.WriteAllText(Path.Combine(oobeDir, "version.json"), JsonSerializer.Serialize(versionPayload, JsonOptions), new UTF8Encoding(false));
+
         var assetsSetupDir = BootWimServicer.ResolveAssetsSetupDirectory(_paths.AppRoot);
         if (string.IsNullOrWhiteSpace(assetsSetupDir))
         {
@@ -1054,7 +1250,7 @@ public sealed class OfflineOptimizationEngine
             return;
         }
 
-        foreach (var file in new[] { "ProjectZeroSetup.exe", "ProjectZeroSetup.exe.config" })
+        foreach (var file in new[] { "ProjectZeroSetup.exe", "ProjectZeroSetup.exe.config", "ProjectZeroControl.exe", "ProjectZeroControl.exe.config" })
         {
             var src = Path.Combine(assetsSetupDir, file);
             if (File.Exists(src))
@@ -1083,7 +1279,9 @@ public sealed class OfflineOptimizationEngine
         {
             await using var lease = await _isoMounter.MountReadOnlyAsync(isoPath, ct).ConfigureAwait(false);
             var root = lease.RootPath;
-            var hasInstall = File.Exists(Path.Combine(root, "sources", "install.wim")) || File.Exists(Path.Combine(root, "sources", "install.esd"));
+            var hasInstall = File.Exists(Path.Combine(root, "sources", "install.wim"))
+                || File.Exists(Path.Combine(root, "sources", "install.esd"))
+                || File.Exists(Path.Combine(root, "sources", "install.swm"));
             string[] requiredRel =
             [
                 @"sources\boot.wim",

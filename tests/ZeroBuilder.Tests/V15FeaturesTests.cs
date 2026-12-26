@@ -1,0 +1,200 @@
+using System.IO;
+using System.Text.Json;
+using ZeroBuilder.Application.Services;
+using ZeroBuilder.Core.Models;
+using ZeroBuilder.Core.Services;
+using ZeroBuilder.Infrastructure.Catalog;
+using ZeroBuilder.Infrastructure.Logging;
+using ZeroBuilder.Infrastructure.Paths;
+using ZeroBuilder.Infrastructure.Servicing;
+
+namespace ZeroBuilder.Tests;
+
+public sealed class V15FeaturesTests
+{
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "catalog")))
+        {
+            dir = dir.Parent;
+        }
+        Assert.NotNull(dir);
+        return dir!.FullName;
+    }
+
+    [Fact]
+    public async Task ShareablePreset_RoundTripsAndBlocksProtectedCategoryC()
+    {
+        var root = FindRepoRoot();
+        var tempDir = Path.Combine(Path.GetTempPath(), $"pz_preset_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var paths = new PortablePathResolver(root);
+            using var logger = new StructuredLogger(Path.Combine(tempDir, "logs"));
+            var loader = new JsonCatalogLoader();
+            var catalog = loader.LoadModifications(paths.CatalogDirectory);
+            var exporter = new ReportAndConfigExporter(paths, logger);
+
+            var evaluated = catalog.Select(d => new EvaluatedModification(
+                d,
+                detectedInImage: true,
+                matchedImageItems: [],
+                isApproved: !ProtectedComponentGuard.IsLocked(d) && d.DefaultApproved,
+                isLocked: ProtectedComponentGuard.IsLocked(d),
+                statusSummary: "Test")).ToList();
+
+            var style = new StyleAndOobeSettings(
+                IconPack: SystemIconPackChoice.ProjectZeroMinimal,
+                IconTintHex: "#8B5CF6",
+                WallpaperChoice: WallpaperChoice.Custom,
+                CustomWallpaperPath: @"C:\Secret\my-wall.png",
+                DriverFolderPath: @"C:\Local\Drivers",
+                SplitInstallWimForFat32: true,
+                PreselectedWingetApps: ["Brave.Brave", "7zip.7zip"],
+                PinnedWingetVersions: new Dictionary<string, string>
+                {
+                    ["Brave.Brave"] = "1.75.175",
+                    ["NotSelected.App"] = "9.9.9"
+                });
+
+            var preset = exporter.CreateShareablePreset("Gaming Rig", "Clean test preset", evaluated, style);
+            Assert.Null(preset.StyleAndOobe!.DriverFolderPath);
+            Assert.Null(preset.StyleAndOobe.CustomWallpaperPath);
+            Assert.Equal(WallpaperChoice.Wallpaper1, preset.StyleAndOobe.WallpaperChoice);
+            Assert.True(preset.StyleAndOobe.SplitInstallWimForFat32);
+            Assert.NotNull(preset.StyleAndOobe.PinnedWingetVersions);
+            Assert.True(preset.StyleAndOobe.PinnedWingetVersions!.ContainsKey("Brave.Brave"));
+            Assert.False(preset.StyleAndOobe.PinnedWingetVersions.ContainsKey("NotSelected.App"));
+
+            var presetPath = Path.Combine(tempDir, "gaming.json");
+            await exporter.ExportPresetJsonAsync(preset, presetPath);
+
+            // Tamper JSON to try injecting a protected Defender / Store identifier
+            var rawJson = await File.ReadAllTextAsync(presetPath);
+            using var doc = JsonDocument.Parse(rawJson);
+            var tamperedIds = preset.ApprovedModificationIds!.Append("cat-c-defender").Append("Microsoft.WindowsStore").ToList();
+            var tampered = preset with { ApprovedModificationIds = tamperedIds };
+            await exporter.ExportPresetJsonAsync(tampered, presetPath);
+
+            var (approvedMap, loadedStyle, _, displayName, blockedCount) = await exporter.LoadPresetOrConfigJsonAsync(presetPath, catalog);
+            Assert.Equal("Gaming Rig", displayName);
+            Assert.True(blockedCount >= 2);
+            Assert.False(approvedMap["cat-c-defender"]);
+            Assert.False(approvedMap["Microsoft.WindowsStore"]);
+            Assert.NotNull(loadedStyle);
+            Assert.True(loadedStyle!.SplitInstallWimForFat32);
+            Assert.Equal("#8B5CF6", loadedStyle.IconTintHex);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void PreBuildDiffGenerator_IncludesAllRequiredSections()
+    {
+        var root = FindRepoRoot();
+        var catalog = new JsonCatalogLoader().LoadModifications(Path.Combine(root, "catalog"));
+        var evaluated = catalog.Select(d => new EvaluatedModification(
+            d, true, ["TestPkg"], !ProtectedComponentGuard.IsLocked(d) && d.DefaultApproved, ProtectedComponentGuard.IsLocked(d), "Ready")).ToList();
+
+        var style = new StyleAndOobeSettings(
+            ComputerName: "Workstation",
+            SplitInstallWimForFat32: true,
+            DriverFolderPath: @"C:\Drivers",
+            PreselectedWingetApps: ["7zip.7zip"],
+            PinnedWingetVersions: new Dictionary<string, string> { ["7zip.7zip"] = "24.09" });
+
+        var audit = new DriverFolderAuditResult(
+            @"C:\Drivers", 1, 0, 1,
+            [new DriverFileAuditEntry("net\\bad.sys", ".sys", false, false, "", false, "Unsigned kernel driver")],
+            "1 unsigned driver file");
+
+        var diff = PreBuildDiffGenerator.GeneratePlainDiff(null, null, evaluated, style, audit, IsoBuildMode.FastLightIso);
+
+        Assert.Contains("[1] TARGET IMAGE", diff);
+        Assert.Contains("[2] PACKAGES REMOVED", diff);
+        Assert.Contains("[3] CAPABILITIES & OPTIONAL FEATURES", diff);
+        Assert.Contains("[4] REGISTRY & PRIVACY POLICIES", diff);
+        Assert.Contains("[5] UNATTEND, OOBE & STYLE SETTINGS", diff);
+        Assert.Contains("[6] DRIVERS ADDED", diff);
+        Assert.Contains("[7] WINGET STARTER APPS", diff);
+        Assert.Contains("[8] PROTECTED (UNTOUCHED)", diff);
+        Assert.Contains("net\\bad.sys", diff);
+        Assert.Contains("7zip.7zip [pinned 24.09", diff);
+        Assert.Contains("install.swm", diff);
+    }
+
+    [Fact]
+    public void SpecializeScript_EnforcesIconConsistencyAndOmitsUnsafeAppPrivacyPolicy()
+    {
+        var root = FindRepoRoot();
+        var catalog = new JsonCatalogLoader().LoadModifications(Path.Combine(root, "catalog"));
+        var evaluated = catalog.Select(d => new EvaluatedModification(
+            d, true, [],
+            d.Id is "cat-b-privacy-bg-apps" or "cat-b-edge-background-off",
+            ProtectedComponentGuard.IsLocked(d),
+            "Ready")).ToList();
+
+        var style = new StyleAndOobeSettings(
+            ApplyCustomStyle: true,
+            IconPack: SystemIconPackChoice.ProjectZeroMinimal);
+
+        var script = SetupScriptGenerator.GenerateSpecializeScript(evaluated, WallpaperChoice.Wallpaper1, "bg.png", style, hasCustomIcons: true);
+
+        Assert.Contains(@"Set-RegString $si '5'", script);
+        Assert.Contains(@"$cls\Folder\DefaultIcon", script);
+        Assert.Contains(@"$cls\Directory\DefaultIcon", script);
+        Assert.Contains(@"$cls\Drive\DefaultIcon", script);
+        Assert.Contains("{1777F761-68AD-4D8A-87BD-30B759FA33DD}", script);
+        Assert.Contains("HideFirstRunExperience", script);
+        Assert.Contains("AutoImportAtFirstRun", script);
+        Assert.DoesNotContain("LetAppsRunInBackground", script);
+    }
+
+    [Fact]
+    public void FirstBootSetupPlan_EmitsV15MetadataAndPinnedVersions()
+    {
+        var style = new StyleAndOobeSettings(
+            IconTintHex: "#10B981",
+            PreselectedWingetApps: ["Brave.Brave", "7zip.7zip"],
+            PinnedWingetVersions: new Dictionary<string, string> { ["Brave.Brave"] = "1.75.175" });
+
+        var json = FirstBootSetupGenerator.GenerateSetupPlanJson([], WallpaperChoice.Wallpaper1, "bg.png", style, hasCustomIcons: true);
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal("1.5.0", doc.RootElement.GetProperty("BuilderVersion").GetString());
+        Assert.Equal("#10B981", doc.RootElement.GetProperty("IconTintHex").GetString());
+        var pins = doc.RootElement.GetProperty("PinnedWingetVersions");
+        Assert.Equal(1, pins.GetArrayLength());
+        Assert.Equal("Brave.Brave", pins[0].GetProperty("Id").GetString());
+        Assert.Equal("1.75.175", pins[0].GetProperty("Version").GetString());
+    }
+
+    [Fact]
+    public async Task DriverInspectorService_FlagsUnsignedInfAndSys()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"pz_drv_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(tempDir, "test.inf"), "[Version]\r\nSignature=\"$WINDOWS NT$\"\r\n");
+            await File.WriteAllBytesAsync(Path.Combine(tempDir, "test.sys"), [0x4D, 0x5A, 0x90, 0x00]);
+
+            var inspector = new DriverInspectorService();
+            var result = await inspector.InspectFolderAsync(tempDir, CancellationToken.None);
+
+            Assert.Equal(1, result.InfCount);
+            Assert.Equal(1, result.SysCount);
+            Assert.True(result.HasWarnings);
+            Assert.Contains(result.FlaggedEntries, e => e.RelativePath == "test.inf" && !e.ChainTrusted);
+            Assert.Contains(result.FlaggedEntries, e => e.RelativePath == "test.sys" && !e.HasCatalogMatch);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+}

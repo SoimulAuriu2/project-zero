@@ -209,6 +209,27 @@
                             <RadioButton Style="{StaticResource SidebarNavRadioStyle}"
                                          Content="Settings &amp; logs"
                                          IsChecked="{Binding SelectedNavIndex, Converter={StaticResource IndexEquals}, ConverterParameter=6}" />
+                            <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="10,10,10,10" />
+                            <TextBlock Text="Presets (JSON)"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource InkMutedBrush}"
+                                       Margin="12,0,0,6" />
+                            <UniformGrid Columns="2" Margin="4,0,4,0">
+                                <Button Style="{StaticResource SecondaryButtonStyle}"
+                                        Content="Import"
+                                        Command="{Binding ImportPresetCommand}"
+                                        Padding="8,5"
+                                        FontSize="12"
+                                        Margin="0,0,3,0"
+                                        ToolTip="Import a shareable v1.5 preset or saved v1.0 config JSON" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}"
+                                        Content="Export"
+                                        Command="{Binding ExportPresetCommand}"
+                                        Padding="8,5"
+                                        FontSize="12"
+                                        Margin="3,0,0,0"
+                                        ToolTip="Export current toggles and settings as a shareable v1.5 JSON preset" />
+                            </UniformGrid>
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -1058,7 +1079,7 @@
                                         <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding EnableCompactOs}" VerticalAlignment="Center" />
                                     </Grid>
                                     <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,0,0,12" />
-                                    <Grid>
+                                    <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -1069,6 +1090,19 @@
                                                        Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding DisableReservedStorage}" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,0,0,12" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                            <TextBlock Text="Split install.wim for FAT32 USB sticks (install.swm)" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                            <TextBlock Text="Optional — uses DISM /Split-Image (3800 MB chunks, no ADK needed) so ISO contents can be copied straight onto a FAT32 drive."
+                                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding SplitInstallWimForFat32}" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -1121,6 +1155,19 @@
                                         </StackPanel>
                                         <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding InjectDriversToWinPe}" VerticalAlignment="Center" />
                                     </Grid>
+
+                                    <Border Visibility="{Binding HasDriverAuditWarnings, Converter={StaticResource BoolToVis}}"
+                                            Background="{StaticResource AmberTintBrush}"
+                                            BorderBrush="#4A3916"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="12,10"
+                                            Margin="0,12,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding DriverAuditSummaryText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding DriverAuditDetailsText}" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
 
@@ -1148,52 +1195,86 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                          Margin="0,0,8,8"
-                                                          Cursor="Hand"
-                                                          FocusVisualStyle="{x:Null}">
-                                                    <CheckBox.Template>
-                                                        <ControlTemplate TargetType="CheckBox">
-                                                            <Border x:Name="Bd"
-                                                                    Background="{StaticResource InputBrush}"
-                                                                    BorderBrush="{StaticResource BorderHairlineBrush}"
-                                                                    BorderThickness="1"
-                                                                    CornerRadius="8"
-                                                                    Padding="11,9">
-                                                                <Grid>
-                                                                    <Grid.ColumnDefinitions>
-                                                                        <ColumnDefinition Width="*" />
-                                                                        <ColumnDefinition Width="Auto" />
-                                                                    </Grid.ColumnDefinitions>
-                                                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                                                        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                                                        <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
-                                                                    </StackPanel>
-                                                                    <Grid Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center">
-                                                                        <Ellipse x:Name="Circle" Width="16" Height="16" Stroke="{StaticResource BorderStrongBrush}" StrokeThickness="1.4" Fill="Transparent" />
-                                                                        <Path x:Name="Check" Data="M 4,8.2 L 7,11 L 12,5.5" Stroke="#FFFFFF" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                                                <StackPanel Margin="0,0,8,8">
+                                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                              Cursor="Hand"
+                                                              FocusVisualStyle="{x:Null}">
+                                                        <CheckBox.Template>
+                                                            <ControlTemplate TargetType="CheckBox">
+                                                                <Border x:Name="Bd"
+                                                                        Background="{StaticResource InputBrush}"
+                                                                        BorderBrush="{StaticResource BorderHairlineBrush}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="8"
+                                                                        Padding="11,9">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="*" />
+                                                                            <ColumnDefinition Width="Auto" />
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                                                            <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                                            <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                                                                        </StackPanel>
+                                                                        <Grid Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center">
+                                                                            <Ellipse x:Name="Circle" Width="16" Height="16" Stroke="{StaticResource BorderStrongBrush}" StrokeThickness="1.4" Fill="Transparent" />
+                                                                            <Path x:Name="Check" Data="M 4,8.2 L 7,11 L 12,5.5" Stroke="#FFFFFF" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                                                                        </Grid>
                                                                     </Grid>
-                                                                </Grid>
-                                                            </Border>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource ElevatedBrush}" />
-                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
-                                                                </Trigger>
-                                                                <Trigger Property="IsChecked" Value="True">
-                                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource SapphireTintBrush}" />
-                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource SapphireBrush}" />
-                                                                    <Setter TargetName="Circle" Property="Fill" Value="{StaticResource SapphireBrush}" />
-                                                                    <Setter TargetName="Circle" Property="Stroke" Value="{StaticResource SapphireBrush}" />
-                                                                    <Setter TargetName="Check" Property="Visibility" Value="Visible" />
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </CheckBox.Template>
-                                                </CheckBox>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource ElevatedBrush}" />
+                                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+                                                                    </Trigger>
+                                                                    <Trigger Property="IsChecked" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource SapphireTintBrush}" />
+                                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource SapphireBrush}" />
+                                                                        <Setter TargetName="Circle" Property="Fill" Value="{StaticResource SapphireBrush}" />
+                                                                        <Setter TargetName="Circle" Property="Stroke" Value="{StaticResource SapphireBrush}" />
+                                                                        <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </CheckBox.Template>
+                                                    </CheckBox>
+                                                    <TextBox Visibility="{Binding IsSelected, Converter={StaticResource BoolToVis}}"
+                                                             Text="{Binding PinnedVersion, UpdateSourceTrigger=PropertyChanged}"
+                                                             Tag="Version (optional, blank = latest)"
+                                                             ToolTip="Optional exact Winget version. Automatically falls back to latest if unavailable."
+                                                             FontSize="11"
+                                                             Padding="8,4"
+                                                             Margin="0,4,0,0" />
+                                                </StackPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Plain Pre-Build Diff Card -->
+                            <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <StackPanel Margin="0,0,220,0">
+                                            <TextBlock Text="Pre-build diff" Style="{StaticResource SectionTitleStyle}" />
+                                            <TextBlock Text="Exact summary of every package removed, policy set, driver audited, unattend setting, and starter app before building."
+                                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                            <Button Style="{StaticResource GhostButtonStyle}" Content="Copy diff" Command="{Binding CopyPreBuildDiffCommand}" Margin="0,0,6,0" />
+                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Export .txt" Command="{Binding ExportPreBuildDiffCommand}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBox Text="{Binding PreBuildDiffText, Mode=OneWay}"
+                                             IsReadOnly="True"
+                                             FontFamily="Cascadia Mono, Consolas"
+                                             FontSize="11.5"
+                                             MaxHeight="220"
+                                             VerticalScrollBarVisibility="Auto"
+                                             HorizontalScrollBarVisibility="Auto"
+                                             TextWrapping="NoWrap"
+                                             AcceptsReturn="True" />
                                 </StackPanel>
                             </Border>
 

@@ -475,6 +475,12 @@ namespace pz::winpe
                 outImagePath = esd;
                 return root;
             }
+            std::wstring swm = root + L"sources\\install.swm";
+            if (GetFileAttributesW(swm.c_str()) != INVALID_FILE_ATTRIBUTES)
+            {
+                outImagePath = swm;
+                return root;
+            }
             return {};
         };
 
@@ -883,6 +889,7 @@ namespace pz::winpe
         if (onProgress) onProgress(4, L"Preparing disk partitions...");
 
         bool useWholeDiskClean = target.WholeDiskCleanInstall;
+        int sysDiskNum = target.DiskNumber;
         int sysPartNum = 0;
 
         if (!useWholeDiskClean)
@@ -899,14 +906,34 @@ namespace pz::winpe
                         if (!p.IsUnallocated)
                         {
                             ++nonFreePartCount;
-                            if (ToLower(p.Type) == L"system") sysPartNum = p.PartitionNumber;
+                            if (ToLower(p.Type) == L"system") { sysDiskNum = d.DiskNumber; sysPartNum = p.PartitionNumber; }
                             else if (!uefi && sysPartNum == 0 && IsMbrSystemPartitionCandidate(p, target.PartitionNumber))
                             {
+                                sysDiskNum = d.DiskNumber;
                                 sysPartNum = p.PartitionNumber;
                             }
                         }
                     }
                     break;
+                }
+            }
+            // Cross-disk UEFI dual-boot support: reuse an existing EFI System partition on another disk
+            if (uefi && sysPartNum == 0)
+            {
+                for (const auto& d : currentDisks)
+                {
+                    if (d.DiskNumber == target.DiskNumber || !d.IsGpt) continue;
+                    for (const auto& p : d.Partitions)
+                    {
+                        if (!p.IsUnallocated && ToLower(p.Type) == L"system")
+                        {
+                            sysDiskNum = d.DiskNumber;
+                            sysPartNum = p.PartitionNumber;
+                            AppendLog(L"Dual-boot: reusing EFI System partition on Disk " + std::to_wstring(sysDiskNum) + L" Part " + std::to_wstring(sysPartNum));
+                            break;
+                        }
+                    }
+                    if (sysPartNum > 0) break;
                 }
             }
             if (uefi && sysPartNum == 0)
@@ -967,14 +994,15 @@ namespace pz::winpe
         else
         {
             std::wstringstream dp;
-            dp << L"select disk " << target.DiskNumber << L"\r\n";
             if (sysPartNum > 0)
             {
-                dp << L"select partition " << sysPartNum << L"\r\n";
+                dp << L"select disk " << sysDiskNum << L"\r\n"
+                   << L"select partition " << sysPartNum << L"\r\n";
                 if (!uefi) dp << L"active\r\n";
                 dp << L"assign letter=" << sysLetter << L"\r\n";
             }
-            dp << L"select partition " << target.PartitionNumber << L"\r\n"
+            dp << L"select disk " << target.DiskNumber << L"\r\n"
+               << L"select partition " << target.PartitionNumber << L"\r\n"
                << L"format quick fs=ntfs label=\"Windows\"\r\n";
             if (!uefi && sysPartNum == 0)
             {
@@ -998,8 +1026,14 @@ namespace pz::winpe
         ReadInstallOptions(mediaRoot, useCompactOs, disableReservedStorage);
         AppendLog(std::wstring(L"Install options: compact=") + (useCompactOs ? L"1" : L"0") + L" reserved_off=" + (disableReservedStorage ? L"1" : L"0"));
 
+        std::wstring imgLower = ToLower(imagePath);
+        std::wstring swmArg;
+        if (imgLower.size() >= 4 && imgLower.substr(imgLower.size() - 4) == L".swm")
+        {
+            swmArg = L" /SWMFile:\"" + mediaRoot + L"sources\\install*.swm\"";
+        }
         std::wstring dismCmd = L"dism.exe /English /Apply-Image /ImageFile:\"" + imagePath +
-            L"\" /Index:" + std::to_wstring(editionIndex) + L" /ApplyDir:" + winRoot + L"\\" +
+            L"\"" + swmArg + L" /Index:" + std::to_wstring(editionIndex) + L" /ApplyDir:" + winRoot + L"\\" +
             (useCompactOs ? L" /Compact" : L"");
         AppendLog(L"Running: " + dismCmd);
 

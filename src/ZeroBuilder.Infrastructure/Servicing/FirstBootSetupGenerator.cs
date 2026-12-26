@@ -68,9 +68,25 @@ public static class FirstBootSetupGenerator
         var removeOneDrive = approved.Any(e => e.Definition.Id.Equals("cat-a-onedrive", StringComparison.OrdinalIgnoreCase));
         var disableHibernation = approved.Any(e => e.Definition.Id.Equals("cat-b-perf-hibernation-off", StringComparison.OrdinalIgnoreCase));
 
+        var cleanWingetIds = WingetAppCatalog.SanitizeIds(effectiveStyle.PreselectedWingetApps).ToList();
+        var pinnedEntries = new List<object>();
+        if (effectiveStyle.PinnedWingetVersions is { Count: > 0 })
+        {
+            var idSet = new HashSet<string>(cleanWingetIds, StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in effectiveStyle.PinnedWingetVersions)
+            {
+                if (idSet.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                {
+                    pinnedEntries.Add(new { Id = kv.Key, Version = kv.Value.Trim() });
+                }
+            }
+        }
+
         var payload = new
         {
             PreferredEditionIndex = preferredEditionIndex ?? 0,
+            BuilderVersion = "1.5.0",
+            IconTintHex = string.IsNullOrWhiteSpace(effectiveStyle.IconTintHex) ? "Default" : effectiveStyle.IconTintHex,
             IsOnlineMicrosoftAccount = effectiveStyle.AccountMode == AccountSetupMode.OnlineMicrosoftAccount,
             DefaultPcName = defaultPcName,
             DefaultAccountName = defaultAccName,
@@ -96,7 +112,8 @@ public static class FirstBootSetupGenerator
             DisableHibernation = disableHibernation,
             DisableReservedStorage = effectiveStyle.DisableReservedStorage,
             PrivacyPolicyIds = privacyPolicyIds,
-            PreselectedWingetApps = WingetAppCatalog.SanitizeIds(effectiveStyle.PreselectedWingetApps).ToList(),
+            PreselectedWingetApps = cleanWingetIds,
+            PinnedWingetVersions = pinnedEntries,
             AppxPatterns = appxPatterns,
             CapabilityPatterns = capPatterns,
             FeatureNames = featPatterns

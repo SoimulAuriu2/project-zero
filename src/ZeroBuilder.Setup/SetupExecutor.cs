@@ -91,6 +91,30 @@ namespace ZeroBuilder.Setup
         [DllImport("shell32.dll")]
         private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
+        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool PathMakeSystemFolderW(string pszPath);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DeleteFileW(string lpFileName);
+
+        public sealed class WingetQueueResult
+        {
+            public bool WasOffline { get; set; }
+            public int SucceededCount { get; set; }
+            public int TotalCount { get; set; }
+            public string? ScriptPath { get; set; }
+        }
+
+        private static void ReleaseComObjectSafe(object? obj)
+        {
+            if (obj != null && Marshal.IsComObject(obj))
+            {
+                try { Marshal.FinalReleaseComObject(obj); } catch { }
+            }
+        }
+
         public static void EnsureExplorerShellRestored()
         {
             try
@@ -263,6 +287,15 @@ namespace ZeroBuilder.Setup
                 if (ct.IsCancellationRequested) return false;
 
                 reportStatus(22, "Searching Windows & driver updates...", "Scanning Windows Update catalog for hardware drivers and security patches...", "Checking...");
+                object? session = null;
+                object? searcher = null;
+                object? searchResult = null;
+                object? updates = null;
+                object? selectedColl = null;
+                object? downloader = null;
+                object? dlRes = null;
+                object? installer = null;
+                object? instRes = null;
                 try
                 {
                     var sessionType = Type.GetTypeFromProgID("Microsoft.Update.Session");
@@ -274,11 +307,10 @@ namespace ZeroBuilder.Setup
                         return false;
                     }
 
-                    object session = Activator.CreateInstance(sessionType)!;
-                    object searcher = sessionType.InvokeMember("CreateUpdateSearcher", BindingFlags.InvokeMethod, null, session, null)!;
+                    session = Activator.CreateInstance(sessionType)!;
+                    searcher = sessionType.InvokeMember("CreateUpdateSearcher", BindingFlags.InvokeMethod, null, session, null)!;
                     var wuaCb = new WuaCallback();
 
-                    object? searchResult = null;
                     Exception? lastSearchErr = null;
                     for (int attempt = 0; attempt < 2; attempt++)
                     {
@@ -303,6 +335,7 @@ namespace ZeroBuilder.Setup
                             }
 
                             searchResult = searcher.GetType().InvokeMember("EndSearch", BindingFlags.InvokeMethod, null, searcher, new object[] { searchJob });
+                            ReleaseComObjectSafe(searchJob);
                             lastSearchErr = null;
                             break;
                         }
@@ -339,11 +372,11 @@ namespace ZeroBuilder.Setup
                         throw lastSearchErr ?? new InvalidOperationException("Windows Update search did not return a result.");
                     }
 
-                    object updates = searchResult.GetType().InvokeMember("Updates", BindingFlags.GetProperty, null, searchResult, null)!;
+                    updates = searchResult.GetType().InvokeMember("Updates", BindingFlags.GetProperty, null, searchResult, null)!;
                     int totalFound = Convert.ToInt32(updates.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, updates, null));
                     Log($"Found {totalFound} pending Windows/driver update(s).");
 
-                    object selectedColl = Activator.CreateInstance(collType)!;
+                    selectedColl = Activator.CreateInstance(collType)!;
                     int selectedCount = 0;
                     int deferredLargeCount = 0;
                     var selectedTitles = new List<string>();
@@ -397,7 +430,7 @@ namespace ZeroBuilder.Setup
 
                     // Batch download with live progress polling & clean RequestAbort on cancel
                     reportStatus(26, $"Downloading {selectedCount} update(s)...", selectedTitles[0], "Downloading...");
-                    object downloader = sessionType.InvokeMember("CreateUpdateDownloader", BindingFlags.InvokeMethod, null, session, null)!;
+                    downloader = sessionType.InvokeMember("CreateUpdateDownloader", BindingFlags.InvokeMethod, null, session, null)!;
                     downloader.GetType().InvokeMember("Updates", BindingFlags.SetProperty, null, downloader, new object[] { selectedColl });
                     object downloadJob = downloader.GetType().InvokeMember("BeginDownload", BindingFlags.InvokeMethod, null, downloader, new object?[] { wuaCb, wuaCb, null })!;
 
@@ -429,7 +462,8 @@ namespace ZeroBuilder.Setup
                         Thread.Sleep(350);
                     }
 
-                    object dlRes = downloader.GetType().InvokeMember("EndDownload", BindingFlags.InvokeMethod, null, downloader, new object[] { downloadJob })!;
+                    dlRes = downloader.GetType().InvokeMember("EndDownload", BindingFlags.InvokeMethod, null, downloader, new object[] { downloadJob })!;
+                    ReleaseComObjectSafe(downloadJob);
                     int dlCode = Convert.ToInt32(dlRes.GetType().InvokeMember("ResultCode", BindingFlags.GetProperty, null, dlRes, null));
                     if (dlCode != 2 && dlCode != 3)
                     {
@@ -442,7 +476,7 @@ namespace ZeroBuilder.Setup
 
                     // Batch install with live progress polling & clean RequestAbort on cancel
                     reportStatus(66, $"Installing {selectedCount} update(s)...", selectedTitles[0], "Installing...");
-                    object installer = sessionType.InvokeMember("CreateUpdateInstaller", BindingFlags.InvokeMethod, null, session, null)!;
+                    installer = sessionType.InvokeMember("CreateUpdateInstaller", BindingFlags.InvokeMethod, null, session, null)!;
                     installer.GetType().InvokeMember("Updates", BindingFlags.SetProperty, null, installer, new object[] { selectedColl });
                     object installJob = installer.GetType().InvokeMember("BeginInstall", BindingFlags.InvokeMethod, null, installer, new object?[] { wuaCb, wuaCb, null })!;
 
@@ -474,7 +508,8 @@ namespace ZeroBuilder.Setup
                         Thread.Sleep(350);
                     }
 
-                    object instRes = installer.GetType().InvokeMember("EndInstall", BindingFlags.InvokeMethod, null, installer, new object[] { installJob })!;
+                    instRes = installer.GetType().InvokeMember("EndInstall", BindingFlags.InvokeMethod, null, installer, new object[] { installJob })!;
+                    ReleaseComObjectSafe(installJob);
                     int instCode = Convert.ToInt32(instRes.GetType().InvokeMember("ResultCode", BindingFlags.GetProperty, null, instRes, null));
                     Log($"Batch install finished with code {instCode} for {selectedCount} update(s) (deferred large LCUs: {deferredLargeCount}).");
 
@@ -496,6 +531,18 @@ namespace ZeroBuilder.Setup
                     Log("Update step note: " + reason);
                     reportStatus(22, "Update check could not complete", $"{reason} — Click Try again or Skip for now.", "Try again");
                     return false;
+                }
+                finally
+                {
+                    ReleaseComObjectSafe(instRes);
+                    ReleaseComObjectSafe(installer);
+                    ReleaseComObjectSafe(dlRes);
+                    ReleaseComObjectSafe(downloader);
+                    ReleaseComObjectSafe(selectedColl);
+                    ReleaseComObjectSafe(updates);
+                    ReleaseComObjectSafe(searchResult);
+                    ReleaseComObjectSafe(searcher);
+                    ReleaseComObjectSafe(session);
                 }
             }, ct).ConfigureAwait(false);
         }
@@ -569,7 +616,7 @@ namespace ZeroBuilder.Setup
                     catch { }
 
                     reportProgress(88, "Preparing your desktop...");
-                    StageWingetQueue(selectedWingetApps, Log);
+                    StageWingetQueue(plan, selectedWingetApps, Log);
                     needsReboot = false;
                 }
                 else
@@ -585,7 +632,7 @@ namespace ZeroBuilder.Setup
                     ApplyWallpaperIconsAndDefaults(plan, enableClipboard, enableStorageSense, useClassicMenu, Log);
 
                     reportProgress(86, "Creating your local account and setting PC name...");
-                    StageWingetQueue(selectedWingetApps, Log);
+                    StageWingetQueue(plan, selectedWingetApps, Log);
                     needsReboot = ApplyAccountAndPcName(plan, accountName, pcName, password, useClassicMenu, Log);
                 }
 
@@ -598,6 +645,7 @@ namespace ZeroBuilder.Setup
                 {
                     ApplyDisableReservedStorageLive(Log);
                 }
+                InstallProjectZeroControlAndShortcuts(plan, Log);
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(CompletedMarkerPath)!);
@@ -729,13 +777,15 @@ foreach ($p in $targets) {
             if (plan.CapabilityPatterns != null && plan.CapabilityPatterns.Count > 0)
             {
                 string arr = string.Join(",", plan.CapabilityPatterns.Select(p => $"'{EscapePs(p)}'"));
-                sb.AppendLine($"foreach ($pat in @({arr})) {{ Get-WindowsCapability -Online -ErrorAction SilentlyContinue | Where-Object {{ $_.State -ne 'NotPresent' -and $_.Name -like $pat }} | ForEach-Object {{ Remove-WindowsCapability -Online -Name $_.Name -ErrorAction SilentlyContinue | Out-Null }} }}");
+                sb.AppendLine($"$capLog = 'C:\\Windows\\Setup\\Scripts\\ProjectZero-Apply.log'");
+                sb.AppendLine($"foreach ($pat in @({arr})) {{ Get-WindowsCapability -Online -ErrorAction SilentlyContinue | Where-Object {{ $_.State -ne 'NotPresent' -and $_.Name -like $pat }} | ForEach-Object {{ $before = $_.State; $cn = $_.Name; $r = Remove-WindowsCapability -Online -Name $cn -ErrorAction SilentlyContinue; $after = (Get-WindowsCapability -Online -Name $cn -ErrorAction SilentlyContinue).State; Add-Content -Path $capLog -Value \"[$((Get-Date).ToString('HH:mm:ss'))] [Cap] $cn : $before -> $after (ok=$([bool]$r))\" -Encoding UTF8 -ErrorAction SilentlyContinue }} }}");
             }
 
             if (plan.FeatureNames != null && plan.FeatureNames.Count > 0)
             {
                 string arr = string.Join(",", plan.FeatureNames.Select(p => $"'{EscapePs(p)}'"));
-                sb.AppendLine($"foreach ($fn in @({arr})) {{ Disable-WindowsOptionalFeature -Online -FeatureName $fn -NoRestart -ErrorAction SilentlyContinue | Out-Null }}");
+                sb.AppendLine($"$featLog = 'C:\\Windows\\Setup\\Scripts\\ProjectZero-Apply.log'");
+                sb.AppendLine($"foreach ($fn in @({arr})) {{ $before = (Get-WindowsOptionalFeature -Online -FeatureName $fn -ErrorAction SilentlyContinue).State; if ($before -and $before -ne 'Disabled') {{ $r = Disable-WindowsOptionalFeature -Online -FeatureName $fn -NoRestart -ErrorAction SilentlyContinue; $after = (Get-WindowsOptionalFeature -Online -FeatureName $fn -ErrorAction SilentlyContinue).State; Add-Content -Path $featLog -Value \"[$((Get-Date).ToString('HH:mm:ss'))] [Feat] $fn : $before -> $after (ok=$([bool]$r))\" -Encoding UTF8 -ErrorAction SilentlyContinue }} }}");
             }
 
             if (plan.RemoveOneDrive)
@@ -913,9 +963,10 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 if (plan.ApplyCustomStyle && plan.ApplyCarbonIcons)
                 {
                     const string ir = @"C:\Windows\Web\ProjectZero\Icons";
+                    StripIconZoneIdentifiers(ir);
                     ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", ir);
                     ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Classes\CLSID", ir);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\ms-settings\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
+                    ApplyCarbonProgIdsToClasses(@"HKEY_CURRENT_USER\Software\Classes", ir);
                     ApplyCarbonFolderIniForCurrentUser(ir);
                     ApplyShortcutIcons(ir);
                 }
@@ -1019,6 +1070,57 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             Registry.SetValue($@"{clsidRoot}\{{A0953C92-50DC-43bf-BE83-3742FED03C9C}}\DefaultIcon", "", $@"{ir}\folder-videos.ico,0", RegistryValueKind.String);
             Registry.SetValue($@"{clsidRoot}\{{f874310e-b6b7-47dc-bc84-b9e6b38f5903}}\DefaultIcon", "", $@"{ir}\home.ico,0", RegistryValueKind.String);
             Registry.SetValue($@"{clsidRoot}\{{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}}\DefaultIcon", "", $@"{ir}\gallery.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{1777F761-68AD-4D8A-87BD-30B759FA33DD}}\DefaultIcon", "", $@"{ir}\folder-favorites.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968}}\DefaultIcon", "", $@"{ir}\folder-favorites.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{56784854-C6CB-462B-8169-88E350ACB882}}\DefaultIcon", "", $@"{ir}\user-folder.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}}\DefaultIcon", "", $@"{ir}\folder.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}}\DefaultIcon", "", $@"{ir}\folder.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{0DB7E03F-FC29-4DC6-9020-FF41B59E513A}}\DefaultIcon", "", $@"{ir}\folder.ico,0", RegistryValueKind.String);
+        }
+
+        private static void ApplyCarbonProgIdsToClasses(string classesRoot, string ir)
+        {
+            var map = new (string ProgId, string Ico)[]
+            {
+                ("Folder", "folder.ico"), ("Directory", "folder.ico"), ("Drive", "drive-fixed.ico"),
+                ("ms-settings", "settings.ico"), ("MSEdgeHTM", "file-web.ico"), ("MSEdgePDF", "file-pdf.ico"),
+                ("txtfile", "file-text.ico"), ("rtffile", "file-text.ico"), ("inifile", "file-text.ico"),
+                ("CompressedFolder", "file-archive.ico"), ("CABFolder", "file-archive.ico"),
+                ("batfile", "file-code.ico"), ("cmdfile", "file-code.ico"), ("VBSFile", "file-code.ico"),
+                ("JSFile", "file-code.ico"), ("WSFFile", "file-code.ico"),
+                ("jpegfile", "file-image.ico"), ("pngfile", "file-image.ico"), ("Paint.Picture", "file-image.ico"),
+                ("giffile", "file-image.ico"), ("TIFImage.Document", "file-image.ico"),
+                ("WMP11.AssocFile.MP3", "file-audio.ico"), ("WMP11.AssocFile.WAV", "file-audio.ico"),
+                ("WMP11.AssocFile.FLAC", "file-audio.ico"), ("SoundRec", "file-audio.ico"),
+                ("WMP11.AssocFile.MP4", "file-video.ico"), ("WMP11.AssocFile.MKV", "file-video.ico"),
+                ("WMP11.AssocFile.AVI", "file-video.ico"), ("WMP11.AssocFile.MOV", "file-video.ico"),
+                ("Windows.IsoFile", "file-iso.ico"), ("dllfile", "file-dll.ico"), ("sysfile", "file-dll.ico"),
+                ("Msi.Package", "file-msi.ico"), ("regfile", "file-reg.ico"),
+                ("ttffile", "file-font.ico"), ("otffile", "file-font.ico"),
+                ("inffile", "file-config.ico"), ("xmlfile", "file-config.ico"), ("jsonfile", "file-config.ico"),
+                ("Microsoft.PowerShellScript.1", "file-ps1.ico"), ("InternetShortcut", "file-web.ico"), ("htmlfile", "file-web.ico")
+            };
+            foreach (var item in map)
+            {
+                try
+                {
+                    Registry.SetValue($@"{classesRoot}\{item.ProgId}\DefaultIcon", "", $@"{ir}\{item.Ico},0", RegistryValueKind.String);
+                }
+                catch { }
+            }
+        }
+
+        private static void StripIconZoneIdentifiers(string ir)
+        {
+            if (string.IsNullOrWhiteSpace(ir) || !Directory.Exists(ir)) return;
+            try
+            {
+                foreach (var f in Directory.GetFiles(ir, "*.ico"))
+                {
+                    try { DeleteFileW(f + ":Zone.Identifier"); } catch { }
+                }
+            }
+            catch { }
         }
 
         private static void ApplyCarbonFolderIniForCurrentUser(string ir)
@@ -1029,7 +1131,8 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 (Environment.SpecialFolder.MyDocuments, "folder-documents.ico", -21770),
                 (Environment.SpecialFolder.MyPictures, "folder-pictures.ico", -21779),
                 (Environment.SpecialFolder.MyMusic, "folder-music.ico", -21790),
-                (Environment.SpecialFolder.MyVideos, "folder-videos.ico", -21791)
+                (Environment.SpecialFolder.MyVideos, "folder-videos.ico", -21791),
+                (Environment.SpecialFolder.Favorites, "folder-favorites.ico", -21796)
             };
             foreach (var f in folders)
             {
@@ -1054,6 +1157,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     $"IconResource={iconPath},0{Environment.NewLine}";
                 File.WriteAllText(iniPath, content, Encoding.Unicode);
                 File.SetAttributes(iniPath, FileAttributes.Hidden | FileAttributes.System);
+                try { PathMakeSystemFolderW(folderPath); } catch { }
                 var di = new DirectoryInfo(folderPath);
                 di.Attributes |= FileAttributes.ReadOnly;
             }
@@ -1284,6 +1388,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
                 ApplyLiveCurrentUserThemeWallpaperAndIcons(plan, useClassic, Log, waitForExplorerTaskbar: true);
                 ApplyUserPrivacySettingsToCurrentUser(plan, Log);
+                InstallProjectZeroControlAndShortcuts(plan, Log);
 
                 try
                 {
@@ -1362,9 +1467,10 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     if (plan.ApplyCarbonIcons)
                     {
                         const string ir = @"C:\Windows\Web\ProjectZero\Icons";
+                        StripIconZoneIdentifiers(ir);
                         ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID", ir);
                         ApplyCarbonIconsToRoot(@"HKEY_CURRENT_USER\Software\Classes\CLSID", ir);
-                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Classes\ms-settings\DefaultIcon", "", $@"{ir}\settings.ico,0", RegistryValueKind.String);
+                        ApplyCarbonProgIdsToClasses(@"HKEY_CURRENT_USER\Software\Classes", ir);
                         ApplyCarbonFolderIniForCurrentUser(ir);
 
                         if (waitForExplorerTaskbar)
@@ -1461,7 +1567,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             {
                 foreach (var line in File.ReadAllLines(WingetQueuePath, Encoding.UTF8))
                 {
-                    var trimmed = (line ?? string.Empty).Trim();
+                    var trimmed = (line ?? string.Empty).Split('|')[0].Trim();
                     if (allowed.TryGetValue(trimmed, out var canonical) && seen.Add(canonical))
                     {
                         result.Add(canonical);
@@ -1473,11 +1579,23 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             return result;
         }
 
-        private static void StageWingetQueue(IReadOnlyList<string>? selectedIds, Action<string> log)
+        private static void StageWingetQueue(SetupPlan plan, IReadOnlyList<string>? selectedIds, Action<string> log)
         {
             try
             {
                 var allowed = SetupCatalog.CreateStarterApps().ToDictionary(a => a.Id, a => a.Id, StringComparer.OrdinalIgnoreCase);
+                var pins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (plan?.PinnedWingetVersions != null)
+                {
+                    foreach (var p in plan.PinnedWingetVersions)
+                    {
+                        if (!string.IsNullOrWhiteSpace(p.Id) && !string.IsNullOrWhiteSpace(p.Version))
+                        {
+                            pins[p.Id.Trim()] = p.Version.Trim();
+                        }
+                    }
+                }
+
                 var clean = new List<string>();
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 if (selectedIds != null)
@@ -1487,7 +1605,10 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         var trimmed = (raw ?? string.Empty).Trim();
                         if (allowed.TryGetValue(trimmed, out var canonical) && seen.Add(canonical))
                         {
-                            clean.Add(canonical);
+                            if (pins.TryGetValue(canonical, out var ver) && !string.IsNullOrWhiteSpace(ver))
+                                clean.Add($"{canonical}|{ver}");
+                            else
+                                clean.Add(canonical);
                         }
                     }
                 }
@@ -1506,6 +1627,150 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             catch (Exception ex)
             {
                 log("Winget queue stage warn: " + ex.Message);
+            }
+        }
+
+        private static Dictionary<string, string> LoadPinnedWingetVersions()
+        {
+            var pins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var plan = LoadPlanOrDefault();
+                if (plan.PinnedWingetVersions != null)
+                {
+                    foreach (var p in plan.PinnedWingetVersions)
+                    {
+                        if (!string.IsNullOrWhiteSpace(p.Id) && !string.IsNullOrWhiteSpace(p.Version))
+                        {
+                            pins[p.Id.Trim()] = p.Version.Trim();
+                        }
+                    }
+                }
+
+                if (File.Exists(WingetQueuePath))
+                {
+                    foreach (var line in File.ReadAllLines(WingetQueuePath, Encoding.UTF8))
+                    {
+                        var parts = (line ?? string.Empty).Split('|');
+                        if (parts.Length >= 2 && !string.IsNullOrWhiteSpace(parts[0]) && !string.IsNullOrWhiteSpace(parts[1]))
+                        {
+                            pins[parts[0].Trim()] = parts[1].Trim();
+                        }
+                    }
+                }
+            }
+            catch { }
+            return pins;
+        }
+
+        private static void InstallProjectZeroControlAndShortcuts(SetupPlan plan, Action<string> log)
+        {
+            try
+            {
+                const string srcDir = @"C:\Windows\Setup\ProjectZero";
+                const string installDir = @"C:\Program Files\Project Zero";
+                Directory.CreateDirectory(installDir);
+
+                foreach (var name in new[] { "ProjectZeroControl.exe", "ProjectZeroControl.exe.config", "Restore-Defaults.ps1", "Restore-Defaults.cmd", "setup-plan.json", "version.json" })
+                {
+                    string src = Path.Combine(srcDir, name);
+                    if (File.Exists(src))
+                    {
+                        try { File.Copy(src, Path.Combine(installDir, name), overwrite: true); } catch { }
+                    }
+                }
+
+                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.0" : plan.BuilderVersion.Trim();
+                string verFile = Path.Combine(installDir, "version.json");
+                if (!File.Exists(verFile))
+                {
+                    string tint = string.IsNullOrWhiteSpace(plan.IconTintHex) ? "Default" : plan.IconTintHex;
+                    string iconPack = plan.ApplyCarbonIcons ? "ProjectZeroMinimal" : "WindowsDefault";
+                    File.WriteAllText(
+                        verFile,
+                        $"{{\"version\":\"{EscapeJson(ver)}\",\"iconPack\":\"{EscapeJson(iconPack)}\",\"iconTintHex\":\"{EscapeJson(tint)}\"}}",
+                        new UTF8Encoding(false));
+                }
+
+                Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\ProjectZero", "InstalledVersion", ver, RegistryValueKind.String);
+                Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\ProjectZero", "IconPack", plan.ApplyCarbonIcons ? "ProjectZeroMinimal" : "WindowsDefault", RegistryValueKind.String);
+                Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\ProjectZero", "IconTintHex", string.IsNullOrWhiteSpace(plan.IconTintHex) ? "Default" : plan.IconTintHex, RegistryValueKind.String);
+
+                string smDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+                    "Project Zero");
+                Directory.CreateDirectory(smDir);
+
+                string ctrlExe = Path.Combine(installDir, "ProjectZeroControl.exe");
+                if (File.Exists(ctrlExe))
+                {
+                    CreateShortcut(Path.Combine(smDir, "Project Zero Control.lnk"), ctrlExe, "", ctrlExe, "Update Project Zero, sync icons, and toggle tweaks.");
+                }
+                string restoreCmd = Path.Combine(installDir, "Restore-Defaults.cmd");
+                if (File.Exists(restoreCmd))
+                {
+                    CreateShortcut(Path.Combine(smDir, "Restore Windows Defaults.lnk"), restoreCmd, "", null, "Restore stock Windows 11 icons and policies.");
+                }
+
+                if (plan.ApplyCustomStyle && plan.ApplyCarbonIcons && File.Exists(ctrlExe))
+                {
+                    RegisterIconSyncTask(ctrlExe, log);
+                }
+            }
+            catch (Exception ex)
+            {
+                log("InstallControl warn: " + ex.Message);
+            }
+        }
+
+        private static string EscapeJson(string s) => (s ?? string.Empty).Replace("\\", "\\\\").Replace("\"", "\\\"");
+
+        private static void CreateShortcut(string lnkPath, string targetPath, string arguments, string? iconPath, string description)
+        {
+            try
+            {
+                var shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null) return;
+                object? wsh = Activator.CreateInstance(shellType);
+                if (wsh == null) return;
+                object? sc = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, wsh, new object[] { lnkPath });
+                if (sc == null) return;
+                var t = sc.GetType();
+                t.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetPath });
+                if (!string.IsNullOrEmpty(arguments))
+                    t.InvokeMember("Arguments", BindingFlags.SetProperty, null, sc, new object[] { arguments });
+                if (!string.IsNullOrEmpty(iconPath) && File.Exists(iconPath))
+                    t.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconPath + ",0" });
+                t.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { description });
+                t.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
+            }
+            catch { }
+        }
+
+        private static void RegisterIconSyncTask(string ctrlExe, Action<string> log)
+        {
+            try
+            {
+                string escapedExe = ctrlExe.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+                string xml =
+                    "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+                    "<Task version=\"1.4\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
+                    "  <Triggers>\r\n" +
+                    "    <LogonTrigger><Enabled>true</Enabled><Delay>PT5S</Delay></LogonTrigger>\r\n" +
+                    "    <EventTrigger><Enabled>true</Enabled><Subscription>&lt;QueryList&gt;&lt;Query Id=\"0\" Path=\"Microsoft-Windows-WindowsUpdateClient/Operational\"&gt;&lt;Select Path=\"Microsoft-Windows-WindowsUpdateClient/Operational\"&gt;*[System[(EventID=19)]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription></EventTrigger>\r\n" +
+                    "  </Triggers>\r\n" +
+                    "  <Principals><Principal id=\"Author\"><GroupId>S-1-5-32-544</GroupId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n" +
+                    "  <Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><StartWhenAvailable>true</StartWhenAvailable></Settings>\r\n" +
+                    "  <Actions Context=\"Author\"><Exec><Command>" + escapedExe + "</Command><Arguments>--sync-icons</Arguments></Exec></Actions>\r\n" +
+                    "</Task>";
+                string xmlPath = Path.Combine(Path.GetTempPath(), "pz_iconsync_task.xml");
+                File.WriteAllText(xmlPath, xml, Encoding.Unicode);
+                RunProcess("schtasks.exe", $"/create /tn \"ProjectZeroIconSync\" /xml \"{xmlPath}\" /f", log, 10000);
+                try { File.Delete(xmlPath); } catch { }
+            }
+            catch (Exception ex)
+            {
+                log("IconSync task warn: " + ex.Message);
             }
         }
 
@@ -1542,7 +1807,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             return null;
         }
 
-        public static async Task RunWingetInstallQueueAsync(
+        public static async Task<WingetQueueResult> RunWingetInstallQueueAsync(
             bool previewMode,
             IReadOnlyList<string> appIds,
             Action<int, string, string> reportProgress,
@@ -1558,7 +1823,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             if (cleanIds.Count == 0)
             {
                 reportProgress(100, "No starter apps queued", "All set.");
-                return;
+                return new WingetQueueResult { TotalCount = 0, SucceededCount = 0 };
             }
 
             if (previewMode)
@@ -1576,11 +1841,14 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 {
                     reportProgress(100, "Starter apps ready", $"Installed {cleanIds.Count} app(s) quietly in preview mode.");
                 }
-                return;
+                return new WingetQueueResult { TotalCount = cleanIds.Count, SucceededCount = cleanIds.Count };
             }
 
-            await Task.Run(() =>
+            var pinnedMap = LoadPinnedWingetVersions();
+
+            return await Task.Run(() =>
             {
+                var result = new WingetQueueResult { TotalCount = cleanIds.Count };
                 string logPath = @"C:\Windows\Setup\Scripts\ProjectZero-Apply.log";
                 void Log(string m)
                 {
@@ -1590,6 +1858,44 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] [Winget] {m}{Environment.NewLine}", Encoding.UTF8);
                     }
                     catch { }
+                }
+
+                string WriteFallbackScripts(IReadOnlyList<string> idsToWrite)
+                {
+                    var lines = new List<string> { "@echo off", "echo Installing Project Zero starter apps via Winget..." };
+                    foreach (var id in idsToWrite)
+                    {
+                        lines.Add($"winget.exe install --id \"{id}\" --exact --source winget --silent --accept-package-agreements --accept-source-agreements");
+                    }
+                    lines.Add("echo.");
+                    lines.Add("pause");
+
+                    string primaryPath = @"C:\Program Files\Project Zero\Install-StarterApps.cmd";
+                    string[] targets =
+                    {
+                        primaryPath,
+                        @"C:\Windows\Setup\ProjectZero\Install-StarterApps.cmd",
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Install Starter Apps (Project Zero).cmd")
+                    };
+                    string saved = primaryPath;
+                    foreach (var target in targets)
+                    {
+                        try
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                            File.WriteAllLines(target, lines, Encoding.ASCII);
+                            saved = target;
+                        }
+                        catch { }
+                    }
+                    try
+                    {
+                        string smDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Project Zero");
+                        Directory.CreateDirectory(smDir);
+                        CreateShortcut(Path.Combine(smDir, "Install Starter Apps.lnk"), saved, "", null, "Install queued Project Zero starter apps via Winget.");
+                    }
+                    catch { }
+                    return saved;
                 }
 
                 try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
@@ -1615,23 +1921,12 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
                 if (!online)
                 {
-                    try
-                    {
-                        string cmdPath = @"C:\Windows\Setup\ProjectZero\Install-StarterApps.cmd";
-                        Directory.CreateDirectory(Path.GetDirectoryName(cmdPath)!);
-                        var lines = new List<string> { "@echo off" };
-                        foreach (var id in cleanIds)
-                        {
-                            lines.Add($"winget.exe install --id \"{id}\" --exact --silent --accept-package-agreements --accept-source-agreements");
-                        }
-                        lines.Add("pause");
-                        File.WriteAllLines(cmdPath, lines, Encoding.ASCII);
-                    }
-                    catch { }
-
-                    Log("Skipped Winget installs (offline); wrote Install-StarterApps.cmd.");
-                    reportProgress(0, "No internet connection", @"Offline right now — run C:\Windows\Setup\ProjectZero\Install-StarterApps.cmd anytime online.");
-                    return;
+                    string scriptPath = WriteFallbackScripts(cleanIds);
+                    result.WasOffline = true;
+                    result.ScriptPath = scriptPath;
+                    Log($"Skipped Winget installs (offline); wrote {scriptPath} + Desktop + Start Menu.");
+                    reportProgress(0, "No internet connection", "Saved 'Install Starter Apps (Project Zero).cmd' to your Desktop and Start Menu -> Project Zero.");
+                    return result;
                 }
 
                 string? wingetExe = ResolveWingetPath();
@@ -1646,9 +1941,11 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
                 if (string.IsNullOrEmpty(wingetExe))
                 {
+                    string scriptPath = WriteFallbackScripts(cleanIds);
+                    result.ScriptPath = scriptPath;
                     Log("winget.exe unavailable in current session.");
-                    reportProgress(100, "Winget not ready yet", "You can install apps anytime from Terminal using winget install.");
-                    return;
+                    reportProgress(100, "Winget not ready yet", "Saved 'Install Starter Apps (Project Zero).cmd' to your Desktop & Start Menu.");
+                    return result;
                 }
 
                 reportProgress(8, "Updating Winget catalog...", "Syncing Microsoft Winget package index...");
@@ -1656,10 +1953,87 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 if (ct.IsCancellationRequested)
                 {
                     try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
-                    return;
+                    return result;
+                }
+
+                int RunSingleWingetInstall(string id, string name, string? pinnedVersion, double sliceStart, double sliceEnd, int idxOneBased)
+                {
+                    string verArg = !string.IsNullOrWhiteSpace(pinnedVersion) ? $" --version \"{pinnedVersion}\"" : string.Empty;
+                    using (var p = new Process())
+                    {
+                        p.StartInfo = new ProcessStartInfo
+                        {
+                            FileName = wingetExe!,
+                            Arguments = $"install --id \"{id}\"{verArg} --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity",
+                            UseShellExecute = false,
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true,
+                            StandardOutputEncoding = Encoding.UTF8,
+                            StandardErrorEncoding = Encoding.UTF8,
+                            CreateNoWindow = true,
+                            WindowStyle = ProcessWindowStyle.Hidden
+                        };
+                        p.Start();
+
+                        double curSliceFrac = 0.05;
+                        string lastPhase = !string.IsNullOrWhiteSpace(pinnedVersion)
+                            ? $"Downloading {name} v{pinnedVersion}..."
+                            : $"Downloading {name} package manifest...";
+                        var outReaderTask = Task.Run(() =>
+                        {
+                            try
+                            {
+                                var buf = new char[256];
+                                var line = new StringBuilder();
+                                int n;
+                                while ((n = p.StandardOutput.Read(buf, 0, buf.Length)) > 0)
+                                {
+                                    for (int k = 0; k < n; k++)
+                                    {
+                                        char ch = buf[k];
+                                        if (ch == '\r' || ch == '\n')
+                                        {
+                                            if (line.Length > 0)
+                                            {
+                                                string segment = line.ToString().Trim();
+                                                line.Clear();
+                                                UpdateWingetProgressFromLine(segment, name, ref curSliceFrac, ref lastPhase, sliceStart, sliceEnd, idxOneBased, cleanIds.Count, reportProgress);
+                                            }
+                                        }
+                                        else { line.Append(ch); }
+                                    }
+                                }
+                            }
+                            catch { }
+                        });
+                        var errTask = p.StandardError.ReadToEndAsync();
+
+                        var deadline = DateTime.UtcNow.AddMinutes(8);
+                        var lastBump = DateTime.UtcNow;
+                        while (!p.WaitForExit(300))
+                        {
+                            if (ct.IsCancellationRequested || DateTime.UtcNow > deadline)
+                            {
+                                KillProcessTree(p);
+                                break;
+                            }
+                            if ((DateTime.UtcNow - lastBump).TotalSeconds >= 3.5 && curSliceFrac < 0.78)
+                            {
+                                lastBump = DateTime.UtcNow;
+                                curSliceFrac = Math.Min(0.78, curSliceFrac + 0.06);
+                                int pctTick = (int)Math.Round(sliceStart + (sliceEnd - sliceStart) * curSliceFrac);
+                                reportProgress(pctTick, $"Installing {name} ({idxOneBased}/{cleanIds.Count})...", lastPhase);
+                            }
+                        }
+
+                        try { outReaderTask.Wait(1000); } catch { }
+                        try { errTask.Wait(500); } catch { }
+                        return p.HasExited ? p.ExitCode : -1;
+                    }
                 }
 
                 int installedOk = 0;
+                var failedIds = new List<string>();
                 for (int i = 0; i < cleanIds.Count; i++)
                 {
                     if (ct.IsCancellationRequested)
@@ -1682,114 +2056,58 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         continue;
                     }
 
-                    reportProgress(basePct, $"Installing {name} ({i + 1}/{cleanIds.Count})...", $"Starting Winget silent install ({id})...");
+                    string? pinnedVer = pinnedMap.TryGetValue(id, out var pv) ? pv : null;
+                    reportProgress(basePct, $"Installing {name} ({i + 1}/{cleanIds.Count})...",
+                        !string.IsNullOrWhiteSpace(pinnedVer) ? $"Installing pinned version {pinnedVer}..." : $"Starting Winget silent install ({id})...");
 
                     try
                     {
-                        using (var p = new Process())
+                        int exitCode = RunSingleWingetInstall(id, name, pinnedVer, sliceStart, sliceEnd, i + 1);
+                        if (!ct.IsCancellationRequested && !string.IsNullOrWhiteSpace(pinnedVer) &&
+                            exitCode != 0 && exitCode != unchecked((int)0x8A15002B))
                         {
-                            p.StartInfo = new ProcessStartInfo
-                            {
-                                FileName = wingetExe!,
-                                Arguments = $"install --id \"{id}\" --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity",
-                                UseShellExecute = false,
-                                RedirectStandardOutput = true,
-                                RedirectStandardError = true,
-                                StandardOutputEncoding = Encoding.UTF8,
-                                StandardErrorEncoding = Encoding.UTF8,
-                                CreateNoWindow = true,
-                                WindowStyle = ProcessWindowStyle.Hidden
-                            };
-                            p.Start();
+                            Log($"WARN: Pinned version '{pinnedVer}' for {id} failed (exit={exitCode}); falling back to latest...");
+                            reportProgress(basePct, $"Installing {name} ({i + 1}/{cleanIds.Count})...", $"Pinned v{pinnedVer} unavailable — falling back to latest...");
+                            exitCode = RunSingleWingetInstall(id, name, null, sliceStart, sliceEnd, i + 1);
+                        }
 
-                            double curSliceFrac = 0.05;
-                            string lastPhase = $"Downloading {name} package manifest...";
-                            var outReaderTask = Task.Run(() =>
+                        if (!ct.IsCancellationRequested)
+                        {
+                            Log($"{id} exit={exitCode}");
+                            if (exitCode == 0 || exitCode == unchecked((int)0x8A15002B))
                             {
-                                try
-                                {
-                                    var buf = new char[256];
-                                    var line = new StringBuilder();
-                                    int n;
-                                    while ((n = p.StandardOutput.Read(buf, 0, buf.Length)) > 0)
-                                    {
-                                        for (int k = 0; k < n; k++)
-                                        {
-                                            char ch = buf[k];
-                                            if (ch == '\r' || ch == '\n')
-                                            {
-                                                if (line.Length > 0)
-                                                {
-                                                    string segment = line.ToString().Trim();
-                                                    line.Clear();
-                                                    UpdateWingetProgressFromLine(
-                                                        segment,
-                                                        name,
-                                                        ref curSliceFrac,
-                                                        ref lastPhase,
-                                                        sliceStart,
-                                                        sliceEnd,
-                                                        i + 1,
-                                                        cleanIds.Count,
-                                                        reportProgress);
-                                                }
-                                            }
-                                            else
-                                            {
-                                                line.Append(ch);
-                                            }
-                                        }
-                                    }
-                                }
-                                catch { }
-                            });
-                            var errTask = p.StandardError.ReadToEndAsync();
-
-                            var deadline = DateTime.UtcNow.AddMinutes(8);
-                            var lastBump = DateTime.UtcNow;
-                            while (!p.WaitForExit(300))
-                            {
-                                if (ct.IsCancellationRequested || DateTime.UtcNow > deadline)
-                                {
-                                    KillProcessTree(p);
-                                    break;
-                                }
-
-                                if ((DateTime.UtcNow - lastBump).TotalSeconds >= 3.5 && curSliceFrac < 0.78)
-                                {
-                                    lastBump = DateTime.UtcNow;
-                                    curSliceFrac = Math.Min(0.78, curSliceFrac + 0.06);
-                                    int pctTick = (int)Math.Round(sliceStart + (sliceEnd - sliceStart) * curSliceFrac);
-                                    reportProgress(pctTick, $"Installing {name} ({i + 1}/{cleanIds.Count})...", lastPhase);
-                                }
+                                installedOk++;
+                                reportProgress((int)Math.Round(sliceEnd), $"Installed {name}", $"{name} is ready.");
                             }
-
-                            try { outReaderTask.Wait(1000); } catch { }
-                            try { errTask.Wait(500); } catch { }
-
-                            if (!ct.IsCancellationRequested && p.HasExited)
+                            else
                             {
-                                Log($"{id} exit={p.ExitCode}");
-                                // 0 = installed cleanly; -1978335189 (0x8A15002B) = already up to date / no newer version
-                                if (p.ExitCode == 0 || p.ExitCode == unchecked((int)0x8A15002B))
-                                {
-                                    installedOk++;
-                                    reportProgress((int)Math.Round(sliceEnd), $"Installed {name}", $"{name} is ready.");
-                                }
+                                failedIds.Add(id);
                             }
                         }
                     }
                     catch (Exception ex)
                     {
                         Log($"{id} error: {ex.Message}");
+                        failedIds.Add(id);
                     }
                 }
 
+                result.SucceededCount = installedOk;
                 try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
                 if (!ct.IsCancellationRequested)
                 {
-                    reportProgress(100, "Starter apps ready", $"Completed {installedOk} of {cleanIds.Count} app(s) via Microsoft Winget.");
+                    if (failedIds.Count > 0)
+                    {
+                        result.ScriptPath = WriteFallbackScripts(failedIds);
+                        reportProgress(100, $"Installed {installedOk} of {cleanIds.Count} app(s)",
+                            $"{failedIds.Count} failed — retry script saved to Desktop & Start Menu -> Project Zero.");
+                    }
+                    else
+                    {
+                        reportProgress(100, "Starter apps ready", $"Completed {installedOk} of {cleanIds.Count} app(s) via Microsoft Winget.");
+                    }
                 }
+                return result;
             }, ct).ConfigureAwait(false);
         }
 

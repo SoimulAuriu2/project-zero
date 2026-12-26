@@ -27,6 +27,7 @@ public sealed class IconPreviewItem(ImageSource image, string label) : Observabl
 public sealed class StarterAppItemViewModel(WingetAppDefinition def, Action onChanged) : ObservableObject
 {
     private bool _isSelected;
+    private string _pinnedVersion = string.Empty;
     public string Id => def.Id;
     public string Name => def.Name;
     public string Summary => def.Summary;
@@ -38,6 +39,19 @@ public sealed class StarterAppItemViewModel(WingetAppDefinition def, Action onCh
         set
         {
             if (SetProperty(ref _isSelected, value))
+            {
+                onChanged();
+            }
+        }
+    }
+
+    public string PinnedVersion
+    {
+        get => _pinnedVersion;
+        set
+        {
+            var trimmed = value?.Trim() ?? string.Empty;
+            if (SetProperty(ref _pinnedVersion, trimmed))
             {
                 onChanged();
             }
@@ -80,6 +94,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly ProfilePresetService _presetService = new();
     private readonly GitHubWallpaperCatalogService _remoteWallpaperService = new();
     private readonly DismRunner _dismRunner;
+    private readonly DriverInspectorService _driverInspector;
 
     private readonly ReleaseCatalog _releaseCatalog;
     private readonly IReadOnlyList<ModificationDefinition> _baseCatalog;
@@ -135,8 +150,11 @@ public sealed class MainViewModel : ObservableObject
     private bool _trimOtherEditions;
     private bool _enableCompactOs = true;
     private bool _disableReservedStorage = true;
+    private bool _splitInstallWimForFat32;
     private string _driverFolderPath = string.Empty;
     private bool _injectDriversToWinPe = true;
+    private DriverFolderAuditResult? _driverAudit;
+    private CancellationTokenSource? _driverAuditCts;
     private ServicingExecutionReport? _lastServicingReport;
     private string _lastServicingSummary = string.Empty;
     private DependencyCheckResult _dependencyCheck = new(true, []);
@@ -178,6 +196,7 @@ public sealed class MainViewModel : ObservableObject
         _exporter = exporter;
         _engine = engine;
         _dismRunner = dismRunner;
+        _driverInspector = new DriverInspectorService(logger);
         _workDirectory = paths.DefaultWorkDirectory;
 
         _releaseCatalog = catalogLoader.LoadReleaseCatalog(paths.CatalogDirectory);
@@ -238,6 +257,10 @@ public sealed class MainViewModel : ObservableObject
         SelectWallpaperItemCommand = new RelayCommand<WallpaperGalleryItem>(SelectWallpaperGalleryItem);
         LoadOnlineWallpapersCommand = new AsyncRelayCommand(ct => LoadOnlineWallpapersInternalAsync(forceRefresh: false, ct), () => !IsBusy && !IsLoadingOnlineWallpapers);
         LoadConfigCommand = new AsyncRelayCommand(LoadConfigInternalAsync, () => !IsBusy);
+        ImportPresetCommand = new AsyncRelayCommand(LoadConfigInternalAsync, () => !IsBusy);
+        ExportPresetCommand = new AsyncRelayCommand(ExportPresetInternalAsync, () => !IsBusy);
+        CopyPreBuildDiffCommand = new RelayCommand(CopyPreBuildDiff);
+        ExportPreBuildDiffCommand = new AsyncRelayCommand(ExportPreBuildDiffInternalAsync, () => !IsBusy);
         CheckOrphanedMountsCommand = new AsyncRelayCommand(CheckOrphanedMountsInternalAsync, () => !IsBusy);
         BrowseDriverFolderCommand = new RelayCommand(BrowseDriverFolder, () => !IsBusy);
         ClearDriverFolderCommand = new RelayCommand(() => DriverFolderPath = string.Empty, () => !IsBusy && HasDriverFolder);
@@ -260,6 +283,15 @@ public sealed class MainViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(LookSummaryText));
                 OnPropertyChanged(nameof(AccountSummaryText));
+            }
+            if (e.PropertyName is nameof(StyleAndAccountSummaryText) or nameof(LookSummaryText) or nameof(AccountSummaryText)
+                or nameof(SelectedEdition) or nameof(IsoSummary) or nameof(IsFastIsoMode) or nameof(IsFullWimMode)
+                or nameof(TrimOtherEditions) or nameof(BypassHardwareRequirements) or nameof(EnableCompactOs)
+                or nameof(DisableReservedStorage) or nameof(SplitInstallWimForFat32) or nameof(DriverFolderPath)
+                or nameof(InjectDriversToWinPe) or nameof(DriverAudit) or nameof(IconPack) or nameof(IconTintHex)
+                or nameof(StarterAppsSummaryText) or nameof(AppsRemovedCount) or nameof(PrivacyEnabledCount))
+            {
+                OnPropertyChanged(nameof(PreBuildDiffText));
             }
         };
 
@@ -1203,6 +1235,41 @@ public sealed class MainViewModel : ObservableObject
         set => SetProperty(ref _disableReservedStorage, value);
     }
 
+    public bool SplitInstallWimForFat32
+    {
+        get => _splitInstallWimForFat32;
+        set => SetProperty(ref _splitInstallWimForFat32, value);
+    }
+
+    public DriverFolderAuditResult? DriverAudit
+    {
+        get => _driverAudit;
+        private set
+        {
+            if (SetProperty(ref _driverAudit, value))
+            {
+                OnPropertyChanged(nameof(HasDriverAuditWarnings));
+                OnPropertyChanged(nameof(DriverAuditSummaryText));
+                OnPropertyChanged(nameof(DriverAuditDetailsText));
+                OnPropertyChanged(nameof(PreBuildDiffText));
+            }
+        }
+    }
+
+    public bool HasDriverAuditWarnings => DriverAudit is { HasWarnings: true };
+    public string DriverAuditSummaryText => DriverAudit?.Summary ?? string.Empty;
+    public string DriverAuditDetailsText => DriverAudit is { FlaggedEntries.Count: > 0 }
+        ? string.Join(Environment.NewLine, DriverAudit.FlaggedEntries.Select(f => $"• {f.RelativePath}: {f.Warning}"))
+        : string.Empty;
+
+    public string PreBuildDiffText => PreBuildDiffGenerator.GeneratePlainDiff(
+        IsoSummary,
+        SelectedEdition,
+        _allModifications.Select(m => m.Model).ToList(),
+        CurrentStyleAndOobeSettings,
+        DriverAudit,
+        _isoBuildMode);
+
     public ObservableCollection<StarterAppItemViewModel> StarterApps { get; } = [];
 
     public bool HasSelectedStarterApps => StarterApps.Any(a => a.IsSelected);
@@ -1228,6 +1295,7 @@ public sealed class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(HasDriverFolder));
                 OnPropertyChanged(nameof(DriverSummaryText));
                 ClearDriverFolderCommand.RaiseCanExecuteChanged();
+                StartDriverAudit(value);
             }
         }
     }
@@ -1306,7 +1374,22 @@ public sealed class MainViewModel : ObservableObject
         DisableReservedStorage: DisableReservedStorage,
         DriverFolderPath: HasDriverFolder ? DriverFolderPath.Trim() : null,
         InjectDriversToWinPe: InjectDriversToWinPe,
-        PreselectedWingetApps: StarterApps.Where(a => a.IsSelected).Select(a => a.Id).ToList());
+        PreselectedWingetApps: StarterApps.Where(a => a.IsSelected).Select(a => a.Id).ToList(),
+        SplitInstallWimForFat32: SplitInstallWimForFat32,
+        PinnedWingetVersions: BuildPinnedWingetDictionary());
+
+    private Dictionary<string, string>? BuildPinnedWingetDictionary()
+    {
+        var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var app in StarterApps)
+        {
+            if (app.IsSelected && !string.IsNullOrWhiteSpace(app.PinnedVersion))
+            {
+                dict[app.Id] = app.PinnedVersion.Trim();
+            }
+        }
+        return dict.Count > 0 ? dict : null;
+    }
 
     public DependencyCheckResult DependencyCheck
     {
@@ -1455,6 +1538,10 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand<WallpaperGalleryItem> SelectWallpaperItemCommand { get; }
     public AsyncRelayCommand LoadOnlineWallpapersCommand { get; }
     public AsyncRelayCommand LoadConfigCommand { get; }
+    public AsyncRelayCommand ImportPresetCommand { get; }
+    public AsyncRelayCommand ExportPresetCommand { get; }
+    public RelayCommand CopyPreBuildDiffCommand { get; }
+    public AsyncRelayCommand ExportPreBuildDiffCommand { get; }
     public AsyncRelayCommand CheckOrphanedMountsCommand { get; }
     public RelayCommand BrowseDriverFolderCommand { get; }
     public RelayCommand ClearDriverFolderCommand { get; }
@@ -1641,6 +1728,7 @@ public sealed class MainViewModel : ObservableObject
         foreach (var app in StarterApps)
         {
             app.IsSelected = false;
+            app.PinnedVersion = string.Empty;
         }
     }
 
@@ -1648,7 +1736,91 @@ public sealed class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasSelectedStarterApps));
         OnPropertyChanged(nameof(StarterAppsSummaryText));
+        OnPropertyChanged(nameof(PreBuildDiffText));
         ClearStarterAppsCommand.RaiseCanExecuteChanged();
+    }
+
+    private void StartDriverAudit(string folderPath)
+    {
+        try { _driverAuditCts?.Cancel(); } catch { }
+        _driverAuditCts?.Dispose();
+        _driverAuditCts = null;
+
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+        {
+            DriverAudit = null;
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _driverAuditCts = cts;
+        var captured = folderPath.Trim();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var audit = await _driverInspector.InspectFolderAsync(captured, cts.Token).ConfigureAwait(false);
+                if (!cts.IsCancellationRequested && string.Equals(DriverFolderPath.Trim(), captured, StringComparison.OrdinalIgnoreCase))
+                {
+                    System.Windows.Application.Current?.Dispatcher.InvokeAsync(() => DriverAudit = audit);
+                }
+            }
+            catch
+            {
+                // Ignored on cancel
+            }
+        }, cts.Token);
+    }
+
+    private void CopyPreBuildDiff()
+    {
+        try
+        {
+            Clipboard.SetText(PreBuildDiffText);
+            StatusMessage = "Copied plain-text pre-build diff to clipboard.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not copy diff: {ex.Message}";
+        }
+    }
+
+    private async Task ExportPreBuildDiffInternalAsync(CancellationToken ct)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Export Pre-Build Diff",
+            Filter = "Text file (*.txt)|*.txt|All files (*.*)|*.*",
+            FileName = "project-zero-prebuild-diff.txt"
+        };
+        if (dlg.ShowDialog() != true) return;
+        await System.IO.File.WriteAllTextAsync(dlg.FileName, PreBuildDiffText, new System.Text.UTF8Encoding(false), ct);
+        StatusMessage = $"Saved pre-build diff to {dlg.FileName}";
+    }
+
+    private async Task ExportPresetInternalAsync(CancellationToken ct)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Export Shareable Project Zero Preset (JSON)",
+            Filter = "Project Zero Preset (*.json)|*.json|All files (*.*)|*.*",
+            FileName = "project-zero-preset.json"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        await RunBusyAsync(ExportPresetCommand, ct, async _ =>
+        {
+            var evaluated = _allModifications.Select(m => m.Model).ToList();
+            var presetName = Path.GetFileNameWithoutExtension(dlg.FileName);
+            var preset = _exporter.CreateShareablePreset(
+                presetName,
+                "Shareable Project Zero v1.5 preset (local driver/wallpaper paths stripped).",
+                evaluated,
+                CurrentStyleAndOobeSettings);
+            await _exporter.ExportPresetJsonAsync(preset, dlg.FileName);
+            LastExportResult = $"Exported shareable preset to {dlg.FileName}";
+            StatusMessage = $"Exported preset '{presetName}' cleanly (protected items excluded).";
+        });
     }
 
     private void RestartAsAdministrator()
@@ -2003,10 +2175,12 @@ public sealed class MainViewModel : ObservableObject
                 buildMode: _isoBuildMode);
 
             LastServicingReport = report;
+            var unchangedCount = report.Items.Count(i => i.Status == ModificationExecutionStatus.UnchangedByDependency);
+            var unchangedNote = unchangedCount > 0 ? $"\nNote: {unchangedCount} capability/feature item(s) remained unchanged due to OS dependencies (see report)." : string.Empty;
             LastServicingSummary =
                 $"Bootable ISO created in {report.TotalDurationMs / 1000.0:N1}s via {report.IsoEngineUsed ?? "ISO engine"} (Store/Defender protected: {report.ProtectedIntegrityVerified}).\n" +
                 $"ISO: {report.OutputIsoPath}\n" +
-                $"SHA-256: {report.OutputIsoSha256}";
+                $"SHA-256: {report.OutputIsoSha256}{unchangedNote}";
             StatusMessage = $"Bootable ISO ready: {Path.GetFileName(report.OutputIsoPath)}";
         });
     }
@@ -2033,28 +2207,31 @@ public sealed class MainViewModel : ObservableObject
     {
         var dlg = new OpenFileDialog
         {
-            Title = "Load Saved Zero Builder Configuration",
-            Filter = "Project Zero Config (*.json)|*.json|All files (*.*)|*.*",
+            Title = "Import Project Zero Preset or Saved Configuration",
+            Filter = "Project Zero Preset / Config (*.json)|*.json|All files (*.*)|*.*",
             CheckFileExists = true
         };
         if (dlg.ShowDialog() != true) return;
 
         await RunBusyAsync(LoadConfigCommand, ct, async _ =>
         {
-            var loaded = await _exporter.LoadConfigJsonAsync(dlg.FileName, _baseCatalog);
-            var decisionMap = loaded.Decisions.ToDictionary(d => d.ModificationId, StringComparer.OrdinalIgnoreCase);
+            var (decisionMap, loadedStyle, outputMode, displayName, blockedProtected) =
+                await _exporter.LoadPresetOrConfigJsonAsync(dlg.FileName, _baseCatalog);
 
             foreach (var vm in _allModifications)
             {
-                if (!vm.IsLocked && decisionMap.TryGetValue(vm.Id, out var decision))
+                if (!vm.IsLocked && decisionMap.TryGetValue(vm.Id, out var approved))
                 {
-                    vm.SetApprovedSilently(decision.Approved);
+                    vm.SetApprovedSilently(approved);
                 }
             }
 
-            OutputSameAsSourceIso = loaded.OutputPathMode == OutputPathMode.SameAsSourceIso;
-            OutputPortableFolder = loaded.OutputPathMode == OutputPathMode.PortableOutputFolder;
-            if (loaded.StyleAndOobe is { } s)
+            if (outputMode is { } om)
+            {
+                OutputSameAsSourceIso = om == OutputPathMode.SameAsSourceIso;
+                OutputPortableFolder = om == OutputPathMode.PortableOutputFolder;
+            }
+            if (loadedStyle is { } s)
             {
                 ApplyCustomStyle = s.ApplyCustomStyle;
                 IsDarkTheme = s.ThemeMode == ThemeModeChoice.Dark;
@@ -2083,18 +2260,23 @@ public sealed class MainViewModel : ObservableObject
                 TrimOtherEditions = s.TrimOtherEditions;
                 EnableCompactOs = s.EnableCompactOs;
                 DisableReservedStorage = s.DisableReservedStorage;
+                SplitInstallWimForFat32 = s.SplitInstallWimForFat32;
                 DriverFolderPath = s.DriverFolderPath ?? string.Empty;
                 InjectDriversToWinPe = s.InjectDriversToWinPe;
                 var loadedApps = new HashSet<string>(s.PreselectedWingetApps ?? [], StringComparer.OrdinalIgnoreCase);
+                var pins = s.PinnedWingetVersions;
                 foreach (var app in StarterApps)
                 {
                     app.IsSelected = loadedApps.Contains(app.Id);
+                    app.PinnedVersion = (pins is not null && pins.TryGetValue(app.Id, out var ver)) ? (ver ?? string.Empty) : string.Empty;
                 }
                 IsOnlineAccount = s.AccountMode == AccountSetupMode.OnlineMicrosoftAccount;
                 IsProjectZeroFirstBoot = s.AccountMode != AccountSetupMode.OnlineMicrosoftAccount;
             }
             NotifyApprovalCounters();
-            StatusMessage = $"Loaded saved configuration '{Path.GetFileName(dlg.FileName)}'.";
+            OnPropertyChanged(nameof(PreBuildDiffText));
+            var blockedNote = blockedProtected > 0 ? $" ({blockedProtected} protected item(s) blocked)" : string.Empty;
+            StatusMessage = $"Imported preset '{displayName}'{blockedNote}.";
         });
     }
 
@@ -2876,6 +3058,7 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ExperimentalApprovedCount));
         OnPropertyChanged(nameof(AppsRemovedCount));
         OnPropertyChanged(nameof(PrivacyEnabledCount));
+        OnPropertyChanged(nameof(PreBuildDiffText));
         RefreshDependencyChecks();
     }
 
@@ -2905,6 +3088,9 @@ public sealed class MainViewModel : ObservableObject
         BuildIsoCommand.RaiseCanExecuteChanged();
         CleanWorkCacheCommand.RaiseCanExecuteChanged();
         LoadConfigCommand.RaiseCanExecuteChanged();
+        ImportPresetCommand.RaiseCanExecuteChanged();
+        ExportPresetCommand.RaiseCanExecuteChanged();
+        ExportPreBuildDiffCommand.RaiseCanExecuteChanged();
         CheckOrphanedMountsCommand.RaiseCanExecuteChanged();
         BrowseDriverFolderCommand.RaiseCanExecuteChanged();
         ClearDriverFolderCommand.RaiseCanExecuteChanged();

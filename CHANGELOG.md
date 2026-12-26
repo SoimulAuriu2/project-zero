@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.0] - 2026-12-26
+
+### Added
+- **Project Zero Control & Updater (`ProjectZeroControl.exe`)**: Companion Windows app (installed to `C:\Program Files\Project Zero` with a Start Menu shortcut under `Project Zero`) that detects installed builds (including legacy v1.4.7 installs), downloads SHA-256-verified `ProjectZero-UpdatePack-win-x64.zip` updates from GitHub without touching user files or installed apps, provides one-click reversible toggles for every Project Zero setting, repairs the Settings app, installs Winget starter apps anytime, and runs a silent update-resilient icon sync task (`ProjectZeroIconSync`).
+- **Shareable JSON Presets (`v1.5`)**: Import/Export portable JSON presets from the sidebar anytime (even before selecting an ISO). Strips local driver/wallpaper paths on export, preserves toggles, icon tint, Winget pinned versions, and the FAT32 split-image flag, supports legacy v1.0 configs, and enforces Category C protection locks on import.
+- **Plain-Text Pre-Build Diff**: Live scrollable diff preview on Review & build with Copy and Export `.txt` actions listing every package removed, capability/feature touched, registry policy, unattend/style setting, audited driver, Winget starter app, and protected component.
+- **Pre-Build Driver Signature & `.sys` Audit**: Checks Authenticode signatures on `.inf`, `.cat`, and `.sys` files and verifies whether each `.sys` kernel driver digest appears inside a valid signed `.cat`, warning about Secure Boot and Memory Integrity risks before building.
+- **Optional FAT32 Split-Image (`install.swm`)**: New toggle using built-in `DISM /Split-Image` (3800 MB chunks, no ADK required) with full `install.swm` support in `IsoGeneratorService` and `ProjectZeroWinPE.exe`.
+- **Winget Version Pinning with Fallback**: Optional per-app exact version input on Review & build. Tries `--version` first, logs a warning and falls back to latest if unavailable, and writes retry scripts to Desktop, Start Menu, `C:\Program Files\Project Zero`, and `C:\Windows\Setup\ProjectZero` when offline or when a package fails.
+- **Honest Capability & Feature State Logging**: Full offline WIM servicing and Stage 2 record DISM exit codes plus before/after states for capabilities and optional features, reporting `UnchangedByDependency` if DISM exits 0 while a dependency holds the state unchanged.
+
+### Fixed
+- **Icon consistency after Windows Updates and restarts**: Added `Shell Icons` index `5`, `Classes\Folder`, `Directory`, and `Drive` `DefaultIcon` overrides across `HKLM` and `HKCU`, missing KnownFolder CLSIDs (Favorites, Links, Contacts, Saved Games, Searches, 3D Objects), `Favorites` `desktop.ini` with `PathMakeSystemFolderW`, `:Zone.Identifier` stripping on local `.ico` files, and the `ProjectZeroIconSync` scheduled task triggered at logon and after Windows Update Event ID 19.
+- **Settings app unresponsiveness during Windows Updates**: Removed machine-wide `HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy\LetAppsRunInBackground = 2` (using safe per-user keys instead) and released WUA COM objects cleanly after Stage 2 update scans. Existing v1.4.7 installs are automatically cleaned up by `ProjectZeroControl` in-place upgrades and Repair Settings.
+- **Edge update behavior**: Added `HideFirstRunExperience = 1`, `AutoImportAtFirstRun = 4`, `ShowRecommendationsEnabled = 0`, and `PromotionalTabsEnabled = 0` to `cat-b-edge-background-off` alongside `HKCU\Software\Classes\MSEdgeHTM` / `MSEdgePDF` icon overrides.
+- **Offline Winget window auto-closing**: `WingetInstallWindow` now stays open with an `Open folder` button whenever offline or when any app fails so users always find the retry script.
+- **Cross-disk UEFI dual-boot in WinPE**: `ProjectZeroWinPE.exe` now scans other GPT disks for an existing EFI System partition when installing onto a partition of a secondary disk.
+
 ## [1.4.6] - 2026-12-21
 
 ### Fixed

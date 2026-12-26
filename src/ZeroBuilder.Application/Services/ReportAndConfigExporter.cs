@@ -15,7 +15,10 @@ namespace ZeroBuilder.Application.Services;
 public sealed class ReportAndConfigExporter
 {
     public const string CurrentSchemaVersion = "1.0";
-    public const string BuilderVersion = "1.4.5";
+    public const string ShareablePresetSchemaVersion = "1.5";
+    public const string BuilderVersion = "1.5.0";
+
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -174,6 +177,145 @@ public sealed class ReportAndConfigExporter
 
         _logger.Info("Config", $"Loaded build config '{configPath}' ({sanitizedDecisions.Count} decisions, Category C locks enforced).");
         return raw with { Decisions = sanitizedDecisions };
+    }
+
+    public ShareablePresetConfig CreateShareablePreset(
+        string presetName,
+        string description,
+        IReadOnlyList<EvaluatedModification> evaluated,
+        StyleAndOobeSettings style)
+    {
+        ArgumentNullException.ThrowIfNull(evaluated);
+        var effective = style ?? new StyleAndOobeSettings();
+
+        var approvedIds = evaluated
+            .Where(e => e.IsApproved && !e.IsLocked && !ProtectedComponentGuard.IsLocked(e.Definition))
+            .Select(e => e.Definition.Id)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var cleanApps = WingetAppCatalog.SanitizeIds(effective.PreselectedWingetApps);
+        var cleanAppSet = new HashSet<string>(cleanApps, StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string>? cleanPins = null;
+        if (effective.PinnedWingetVersions is { Count: > 0 })
+        {
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in effective.PinnedWingetVersions)
+            {
+                if (cleanAppSet.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                {
+                    dict[kv.Key] = kv.Value.Trim();
+                }
+            }
+            if (dict.Count > 0) cleanPins = dict;
+        }
+
+        // Strip machine-local paths so presets are cleanly shareable across PCs
+        var portableStyle = effective with
+        {
+            DriverFolderPath = null,
+            CustomWallpaperPath = null,
+            WallpaperChoice = effective.WallpaperChoice == WallpaperChoice.Custom
+                ? WallpaperChoice.Wallpaper1
+                : effective.WallpaperChoice,
+            PreselectedWingetApps = cleanApps,
+            PinnedWingetVersions = cleanPins
+        };
+
+        return new ShareablePresetConfig(
+            SchemaVersion: ShareablePresetSchemaVersion,
+            BuilderVersion: BuilderVersion,
+            PresetName: string.IsNullOrWhiteSpace(presetName) ? "Custom Project Zero Preset" : presetName.Trim(),
+            Description: description?.Trim() ?? string.Empty,
+            CreatedUtc: DateTimeOffset.UtcNow,
+            ApprovedModificationIds: approvedIds,
+            StyleAndOobe: portableStyle);
+    }
+
+    public async Task<string> ExportPresetJsonAsync(ShareablePresetConfig preset, string targetFilePath)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        var dir = Path.GetDirectoryName(Path.GetFullPath(targetFilePath));
+        if (!string.IsNullOrWhiteSpace(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var json = JsonSerializer.Serialize(preset, JsonOptions);
+        await File.WriteAllTextAsync(targetFilePath, json, Utf8NoBom).ConfigureAwait(false);
+        _logger.Info("Preset", $"Exported shareable v1.5 preset '{preset.PresetName}' to '{targetFilePath}'.");
+        return targetFilePath;
+    }
+
+    public async Task<(IReadOnlyDictionary<string, bool> ApprovedMap, StyleAndOobeSettings? Style, OutputPathMode? OutputMode, string DisplayName, int BlockedProtectedCount)> LoadPresetOrConfigJsonAsync(
+        string filePath,
+        IReadOnlyList<ModificationDefinition> catalog)
+    {
+        var json = await File.ReadAllTextAsync(filePath, Encoding.UTF8).ConfigureAwait(false);
+        json = json.Replace("\"PreconfiguredLocalAccount\"", "\"ProjectZeroFirstBootSetup\"");
+
+        var catalogById = catalog.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        var approvedMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        int blockedProtected = 0;
+
+        if (root.TryGetProperty("approvedModificationIds", out _))
+        {
+            var preset = JsonSerializer.Deserialize<ShareablePresetConfig>(json, JsonOptions)
+                ?? throw new InvalidDataException($"Could not parse preset '{filePath}'.");
+
+            foreach (var def in catalog)
+            {
+                approvedMap[def.Id] = false;
+            }
+
+            foreach (var rawId in preset.ApprovedModificationIds ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(rawId)) continue;
+                var id = rawId.Trim();
+                bool isProtected = ProtectedComponentGuard.IsProtectedIdentifier(id) ||
+                    (catalogById.TryGetValue(id, out var def) && ProtectedComponentGuard.IsLocked(def));
+
+                if (isProtected)
+                {
+                    blockedProtected++;
+                    approvedMap[id] = false;
+                    continue;
+                }
+
+                approvedMap[id] = true;
+            }
+
+            _logger.Info("Preset", $"Imported shareable preset '{preset.PresetName}' from '{filePath}' ({approvedMap.Count(kv => kv.Value)} enabled, {blockedProtected} protected blocked).");
+            return (approvedMap, preset.StyleAndOobe, null, preset.PresetName, blockedProtected);
+        }
+
+        var legacy = JsonSerializer.Deserialize<BuildProfileConfig>(json, JsonOptions)
+            ?? throw new InvalidDataException($"Could not parse configuration '{filePath}'.");
+
+        foreach (var d in legacy.Decisions)
+        {
+            bool isProtected = d.Locked ||
+                d.Category == ModificationCategory.C_Protected ||
+                ProtectedComponentGuard.IsProtectedIdentifier(d.Name) ||
+                ProtectedComponentGuard.IsProtectedIdentifier(d.ModificationId) ||
+                (catalogById.TryGetValue(d.ModificationId, out var def) && ProtectedComponentGuard.IsLocked(def));
+
+            if (isProtected)
+            {
+                if (d.Approved) blockedProtected++;
+                approvedMap[d.ModificationId] = false;
+            }
+            else
+            {
+                approvedMap[d.ModificationId] = d.Approved;
+            }
+        }
+
+        _logger.Info("Config", $"Loaded legacy v1.0 config '{filePath}' ({approvedMap.Count} decisions, {blockedProtected} protected blocked).");
+        return (approvedMap, legacy.StyleAndOobe, legacy.OutputPathMode, Path.GetFileNameWithoutExtension(filePath), blockedProtected);
     }
 
     public async Task<(string MarkdownPath, string JsonPath)> ExportModificationReportAsync(

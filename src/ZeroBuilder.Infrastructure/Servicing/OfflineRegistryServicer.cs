@@ -131,8 +131,9 @@ public sealed class OfflineRegistryServicer
                             break;
 
                         case "cat-b-privacy-bg-apps":
-                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\AppPrivacy", "LetAppsRunInBackground", 2, ct).ConfigureAwait(false);
-                            appliedDetails.Add("LetAppsRunInBackground=2");
+                            // Avoid HKLM AppPrivacy\LetAppsRunInBackground=2 (causes Settings app freezes during Windows Updates).
+                            // Safe per-user keys are written to Default\NTUSER.DAT instead.
+                            appliedDetails.Add("BackgroundApps=PerUserDefaultOnly");
                             break;
 
                         case "cat-b-privacy-activity-history":
@@ -183,7 +184,11 @@ public sealed class OfflineRegistryServicer
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "BackgroundModeEnabled", 0, ct).ConfigureAwait(false);
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "HubsSidebarEnabled", 0, ct).ConfigureAwait(false);
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "EdgeShoppingAssistantEnabled", 0, ct).ConfigureAwait(false);
-                            appliedDetails.Add("EdgeBackgroundMode=Disabled");
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "HideFirstRunExperience", 1, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "AutoImportAtFirstRun", 4, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "ShowRecommendationsEnabled", 0, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Edge", "PromotionalTabsEnabled", 0, ct).ConfigureAwait(false);
+                            appliedDetails.Add("EdgeBackgroundAndFirstRun=Disabled");
                             break;
 
                         case "cat-b-perf-defender-low-cpu":
@@ -432,7 +437,13 @@ public sealed class OfflineRegistryServicer
                     ("{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}", string.Empty, "folder-videos.ico"),
                     ("{A0953C92-50DC-43bf-BE83-3742FED03C9C}", string.Empty, "folder-videos.ico"),
                     ("{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", string.Empty, "home.ico"),
-                    ("{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}", string.Empty, "gallery.ico")
+                    ("{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}", string.Empty, "gallery.ico"),
+                    ("{1777F761-68AD-4D8A-87BD-30B759FA33DD}", string.Empty, "folder-favorites.ico"),
+                    ("{BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968}", string.Empty, "folder-favorites.ico"),
+                    ("{56784854-C6CB-462B-8169-88E350ACB882}", string.Empty, "user-folder.ico"),
+                    ("{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}", string.Empty, "folder.ico"),
+                    ("{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}", string.Empty, "folder.ico"),
+                    ("{0DB7E03F-FC29-4DC6-9020-FF41B59E513A}", string.Empty, "folder.ico")
                 ];
                 string[] clsidRoots =
                 [
@@ -447,6 +458,14 @@ public sealed class OfflineRegistryServicer
                     }
                 }
 
+                var defClasses = $@"{DefaultUserMountKey}\Software\Classes";
+                await SetStringAndVerifyAsync($@"{defClasses}\Folder\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{defClasses}\Directory\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{defClasses}\Drive\DefaultIcon", string.Empty, $@"{winIconsRoot}\drive-fixed.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{defClasses}\ms-settings\DefaultIcon", string.Empty, $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{defClasses}\MSEdgeHTM\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-web.ico,0", ct).ConfigureAwait(false);
+                await SetStringAndVerifyAsync($@"{defClasses}\MSEdgePDF\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-pdf.ico,0", ct).ConfigureAwait(false);
+
                 (string Folder, string Ico, int ResId)[] defaultFolders =
                 [
                     ("Desktop", "folder-desktop.ico", -21769),
@@ -454,7 +473,8 @@ public sealed class OfflineRegistryServicer
                     ("Downloads", "folder-downloads.ico", -21798),
                     ("Pictures", "folder-pictures.ico", -21779),
                     ("Music", "folder-music.ico", -21790),
-                    ("Videos", "folder-videos.ico", -21791)
+                    ("Videos", "folder-videos.ico", -21791),
+                    ("Favorites", "folder-favorites.ico", -21796)
                 ];
                 foreach (var df in defaultFolders)
                 {
@@ -509,6 +529,7 @@ public sealed class OfflineRegistryServicer
                     await SetStringAndVerifyAsync(shellIcons, "1", $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "3", $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "4", $@"{winIconsRoot}\folder-open.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync(shellIcons, "5", $@"{winIconsRoot}\folder-open.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "7", $@"{winIconsRoot}\drive-usb.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "8", $@"{winIconsRoot}\drive-fixed.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "9", $@"{winIconsRoot}\drive-network.ico,0", ct).ConfigureAwait(false);
@@ -529,6 +550,9 @@ public sealed class OfflineRegistryServicer
 
                     // Safe common file type ProgID + Settings URI DefaultIcon overrides
                     var classes = $@"{SoftwareMountKey}\Classes";
+                    await SetStringAndVerifyAsync($@"{classes}\Folder\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\Directory\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
+                    await SetStringAndVerifyAsync($@"{classes}\Drive\DefaultIcon", string.Empty, $@"{winIconsRoot}\drive-fixed.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync($@"{classes}\ms-settings\DefaultIcon", string.Empty, $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync($@"{classes}\txtfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync($@"{classes}\rtffile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);

@@ -118,7 +118,10 @@ public static class SetupScriptGenerator
                 sb.AppendLine(@"Set-RegString 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone' 'Value' 'Deny'");
             }
             if (policyIds.Contains("cat-b-privacy-bg-apps"))
-                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' 'LetAppsRunInBackground' 2");
+            {
+                // Avoid HKLM AppPrivacy\LetAppsRunInBackground=2 (causes Settings app freezes during Windows Updates).
+                // Safe per-user keys are applied in Default\NTUSER.DAT and SetupExecutor instead.
+            }
             if (policyIds.Contains("cat-b-privacy-activity-history"))
             {
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\System' 'EnableActivityFeed' 0");
@@ -148,6 +151,10 @@ public static class SetupScriptGenerator
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'BackgroundModeEnabled' 0");
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'HubsSidebarEnabled' 0");
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'EdgeShoppingAssistantEnabled' 0");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'HideFirstRunExperience' 1");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'AutoImportAtFirstRun' 4");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'ShowRecommendationsEnabled' 0");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Edge' 'PromotionalTabsEnabled' 0");
                 sb.AppendLine(@"if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\edgeupdate') { Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Services\edgeupdate' 'Start' 3 }");
                 sb.AppendLine(@"if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\edgeupdatem') { Set-RegDword 'HKLM\SYSTEM\CurrentControlSet\Services\edgeupdatem' 'Start' 3 }");
             }
@@ -206,6 +213,7 @@ public static class SetupScriptGenerator
             sb.AppendLine("Set-RegString $si '1' \"$ir\\file-text.ico,0\"");
             sb.AppendLine("Set-RegString $si '3' \"$ir\\folder.ico,0\"");
             sb.AppendLine("Set-RegString $si '4' \"$ir\\folder-open.ico,0\"");
+            sb.AppendLine("Set-RegString $si '5' \"$ir\\folder-open.ico,0\"");
             sb.AppendLine("Set-RegString $si '7' \"$ir\\drive-usb.ico,0\"");
             sb.AppendLine("Set-RegString $si '8' \"$ir\\drive-fixed.ico,0\"");
             sb.AppendLine("Set-RegString $si '9' \"$ir\\drive-network.ico,0\"");
@@ -224,6 +232,9 @@ public static class SetupScriptGenerator
             sb.AppendLine("Set-RegString $si '107' \"$ir\\drive-os.ico,0\"");
             sb.AppendLine("Set-RegString $si '179' \"$ir\\folder-favorites.ico,0\"");
             sb.AppendLine("$cls = 'HKLM\\SOFTWARE\\Classes'");
+            sb.AppendLine("Set-RegString \"$cls\\Folder\\DefaultIcon\" '' \"$ir\\folder.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\Directory\\DefaultIcon\" '' \"$ir\\folder.ico,0\"");
+            sb.AppendLine("Set-RegString \"$cls\\Drive\\DefaultIcon\" '' \"$ir\\drive-fixed.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\ms-settings\\DefaultIcon\" '' \"$ir\\settings.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\txtfile\\DefaultIcon\" '' \"$ir\\file-text.ico,0\"");
             sb.AppendLine("Set-RegString \"$cls\\rtffile\\DefaultIcon\" '' \"$ir\\file-text.ico,0\"");
@@ -461,20 +472,34 @@ public static class SetupScriptGenerator
                 sb.AppendLine("            @{ Id='{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}'; Val='';      Ico='folder-videos.ico' },");
                 sb.AppendLine("            @{ Id='{A0953C92-50DC-43bf-BE83-3742FED03C9C}'; Val='';      Ico='folder-videos.ico' },");
                 sb.AppendLine("            @{ Id='{f874310e-b6b7-47dc-bc84-b9e6b38f5903}'; Val='';      Ico='home.ico' },");
-                sb.AppendLine("            @{ Id='{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}'; Val='';      Ico='gallery.ico' }");
+                sb.AppendLine("            @{ Id='{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}'; Val='';      Ico='gallery.ico' },");
+                sb.AppendLine("            @{ Id='{1777F761-68AD-4D8A-87BD-30B759FA33DD}'; Val='';      Ico='folder-favorites.ico' },");
+                sb.AppendLine("            @{ Id='{BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968}'; Val='';      Ico='folder-favorites.ico' },");
+                sb.AppendLine("            @{ Id='{56784854-C6CB-462B-8169-88E350ACB882}'; Val='';      Ico='user-folder.ico' },");
+                sb.AppendLine("            @{ Id='{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}'; Val='';      Ico='folder.ico' },");
+                sb.AppendLine("            @{ Id='{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}'; Val='';      Ico='folder.ico' },");
+                sb.AppendLine("            @{ Id='{0DB7E03F-FC29-4DC6-9020-FF41B59E513A}'; Val='';      Ico='folder.ico' }");
                 sb.AppendLine("        )");
                 sb.AppendLine("        foreach ($root in @(\"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID\", \"$defKey\\Software\\Classes\\CLSID\")) {");
                 sb.AppendLine("            foreach ($entry in $clsidIconMap) {");
                 sb.AppendLine("                Set-RegString \"$root\\$($entry.Id)\\DefaultIcon\" $entry.Val \"$ir\\$($entry.Ico),0\"");
                 sb.AppendLine("            }");
                 sb.AppendLine("        }");
+                sb.AppendLine("        $defCls = \"$defKey\\Software\\Classes\"");
+                sb.AppendLine("        Set-RegString \"$defCls\\Folder\\DefaultIcon\" '' \"$ir\\folder.ico,0\"");
+                sb.AppendLine("        Set-RegString \"$defCls\\Directory\\DefaultIcon\" '' \"$ir\\folder.ico,0\"");
+                sb.AppendLine("        Set-RegString \"$defCls\\Drive\\DefaultIcon\" '' \"$ir\\drive-fixed.ico,0\"");
+                sb.AppendLine("        Set-RegString \"$defCls\\ms-settings\\DefaultIcon\" '' \"$ir\\settings.ico,0\"");
+                sb.AppendLine("        Set-RegString \"$defCls\\MSEdgeHTM\\DefaultIcon\" '' \"$ir\\file-web.ico,0\"");
+                sb.AppendLine("        Set-RegString \"$defCls\\MSEdgePDF\\DefaultIcon\" '' \"$ir\\file-pdf.ico,0\"");
                 sb.AppendLine("        $defFolders = @(");
                 sb.AppendLine("            @{ Name='Desktop';   Ico='folder-desktop.ico';   ResId=-21769 },");
                 sb.AppendLine("            @{ Name='Documents'; Ico='folder-documents.ico'; ResId=-21770 },");
                 sb.AppendLine("            @{ Name='Downloads'; Ico='folder-downloads.ico'; ResId=-21798 },");
                 sb.AppendLine("            @{ Name='Pictures';  Ico='folder-pictures.ico';  ResId=-21779 },");
                 sb.AppendLine("            @{ Name='Music';     Ico='folder-music.ico';     ResId=-21790 },");
-                sb.AppendLine("            @{ Name='Videos';    Ico='folder-videos.ico';    ResId=-21791 }");
+                sb.AppendLine("            @{ Name='Videos';    Ico='folder-videos.ico';    ResId=-21791 },");
+                sb.AppendLine("            @{ Name='Favorites'; Ico='folder-favorites.ico'; ResId=-21796 }");
                 sb.AppendLine("        )");
                 sb.AppendLine("        foreach ($df in $defFolders) {");
                 sb.AppendLine("            $fDir = Join-Path 'C:\\Users\\Default' $df.Name");
@@ -529,22 +554,26 @@ public static class SetupScriptGenerator
         sb.AppendLine("Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer' -Name 'Max Cached Icons' -ErrorAction SilentlyContinue");
         sb.AppendLine("$shellIcons = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Icons'");
         sb.AppendLine("if (Test-Path $shellIcons) {");
-        sb.AppendLine("    '0','1','2','3','4','7','8','9','10','11','15','16','17','18','21','29','31','32','77','106','107','179' | ForEach-Object {");
+        sb.AppendLine("    '0','1','2','3','4','5','7','8','9','10','11','15','16','17','18','21','29','31','32','77','106','107','179' | ForEach-Object {");
         sb.AppendLine("        Remove-ItemProperty -Path $shellIcons -Name $_ -ErrorAction SilentlyContinue");
         sb.AppendLine("    }");
         sb.AppendLine("}");
         sb.AppendLine();
-        sb.AppendLine("$progIds = @('ms-settings','txtfile','rtffile','inifile','CompressedFolder','CABFolder','batfile','cmdfile','VBSFile','JSFile','WSFFile','jpegfile','pngfile','Paint.Picture','giffile','TIFImage.Document','WMP11.AssocFile.MP3','WMP11.AssocFile.WAV','WMP11.AssocFile.FLAC','SoundRec','WMP11.AssocFile.MP4','WMP11.AssocFile.MKV','WMP11.AssocFile.AVI','WMP11.AssocFile.MOV','Windows.IsoFile','dllfile','sysfile','Msi.Package','regfile','ttffile','otffile','inffile','xmlfile','jsonfile','Microsoft.PowerShellScript.1','MSEdgePDF','InternetShortcut','htmlfile','MSEdgeHTM')");
+        sb.AppendLine("$progIds = @('Folder','Directory','Drive','ms-settings','txtfile','rtffile','inifile','CompressedFolder','CABFolder','batfile','cmdfile','VBSFile','JSFile','WSFFile','jpegfile','pngfile','Paint.Picture','giffile','TIFImage.Document','WMP11.AssocFile.MP3','WMP11.AssocFile.WAV','WMP11.AssocFile.FLAC','SoundRec','WMP11.AssocFile.MP4','WMP11.AssocFile.MKV','WMP11.AssocFile.AVI','WMP11.AssocFile.MOV','Windows.IsoFile','dllfile','sysfile','Msi.Package','regfile','ttffile','otffile','inffile','xmlfile','jsonfile','Microsoft.PowerShellScript.1','MSEdgePDF','InternetShortcut','htmlfile','MSEdgeHTM')");
         sb.AppendLine("foreach ($p in $progIds) {");
-        sb.AppendLine("    $cur = Get-ItemPropertyValue -Path \"Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\$p\\DefaultIcon\" -Name '(default)' -ErrorAction SilentlyContinue");
-        sb.AppendLine("    if ($cur -like '*ProjectZero\\Icons*') {");
-        sb.AppendLine("        Remove-Item -Path \"Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\$p\\DefaultIcon\" -Recurse -Force -ErrorAction SilentlyContinue");
+        sb.AppendLine("    foreach ($hive in @('HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes', 'HKEY_CURRENT_USER\\Software\\Classes')) {");
+        sb.AppendLine("        $cur = Get-ItemPropertyValue -Path \"Registry::$hive\\$p\\DefaultIcon\" -Name '(default)' -ErrorAction SilentlyContinue");
+        sb.AppendLine("        if ($cur -like '*ProjectZero\\Icons*') {");
+        sb.AppendLine("            Remove-Item -Path \"Registry::$hive\\$p\\DefaultIcon\" -Recurse -Force -ErrorAction SilentlyContinue");
+        sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine("}");
         sb.AppendLine("Remove-Item -Path 'HKCU:\\Software\\Classes\\ms-settings\\DefaultIcon' -Recurse -Force -ErrorAction SilentlyContinue");
+        sb.AppendLine("Unregister-ScheduledTask -TaskName 'ProjectZeroIconSync' -Confirm:$false -ErrorAction SilentlyContinue");
+        sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /delete /tn 'ProjectZeroIconSync' /f 2>&1 | Out-Null");
         sb.AppendLine();
         sb.AppendLine("$clsidRoots = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'HKCU:\\Software\\Classes\\CLSID', 'Registry::HKEY_USERS\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'Registry::HKEY_USERS\\.DEFAULT\\Software\\Classes\\CLSID')");
-        sb.AppendLine("$clsids = @('{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031A47-3F72-44A7-89C5-5595FE6B30EE}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}','{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}','{26EE0668-A00A-44D7-9371-BEB064C98683}','{ED7BA470-8E54-465E-825C-99712043E01C}','{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}','{d3162b92-9365-467a-956b-92703aca08af}','{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}','{088e3905-0323-4b02-9826-5d99428e115f}','{374DE290-123F-4565-9164-39C4925E467B}','{24ad3ad4-a569-4530-98e1-ab02f941dfa4}','{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}','{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}','{1CF1260C-4DD0-4ebb-811F-33C572699FDE}','{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}','{A0953C92-50DC-43bf-BE83-3742FED03C9C}','{f874310e-b6b7-47dc-bc84-b9e6b38f5903}','{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}')");
+        sb.AppendLine("$clsids = @('{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031A47-3F72-44A7-89C5-5595FE6B30EE}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}','{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}','{26EE0668-A00A-44D7-9371-BEB064C98683}','{ED7BA470-8E54-465E-825C-99712043E01C}','{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}','{d3162b92-9365-467a-956b-92703aca08af}','{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}','{088e3905-0323-4b02-9826-5d99428e115f}','{374DE290-123F-4565-9164-39C4925E467B}','{24ad3ad4-a569-4530-98e1-ab02f941dfa4}','{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}','{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}','{1CF1260C-4DD0-4ebb-811F-33C572699FDE}','{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}','{A0953C92-50DC-43bf-BE83-3742FED03C9C}','{f874310e-b6b7-47dc-bc84-b9e6b38f5903}','{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}','{1777F761-68AD-4D8A-87BD-30B759FA33DD}','{BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968}','{56784854-C6CB-462B-8169-88E350ACB882}','{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}','{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}','{0DB7E03F-FC29-4DC6-9020-FF41B59E513A}')");
         sb.AppendLine("foreach ($root in $clsidRoots) {");
         sb.AppendLine("    foreach ($id in $clsids) {");
         sb.AppendLine("        $k = Join-Path $root \"$id\\DefaultIcon\"");
@@ -595,7 +624,7 @@ public static class SetupScriptGenerator
         sb.AppendLine("}");
         sb.AppendLine();
         sb.AppendLine("foreach ($profileDir in @($env:USERPROFILE, 'C:\\Users\\Default')) {");
-        sb.AppendLine("    foreach ($f in @('Desktop','Documents','Downloads','Pictures','Music','Videos')) {");
+        sb.AppendLine("    foreach ($f in @('Desktop','Documents','Downloads','Pictures','Music','Videos','Favorites')) {");
         sb.AppendLine("        $ini = Join-Path (Join-Path $profileDir $f) 'desktop.ini'");
         sb.AppendLine("        if (Test-Path $ini) {");
         sb.AppendLine("            $lines = Get-Content -Path $ini -ErrorAction SilentlyContinue");

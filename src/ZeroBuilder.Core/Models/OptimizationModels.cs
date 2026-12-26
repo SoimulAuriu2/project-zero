@@ -84,7 +84,9 @@ public sealed record StyleAndOobeSettings(
     bool DisableReservedStorage = true,
     string? DriverFolderPath = null,
     bool InjectDriversToWinPe = true,
-    IReadOnlyList<string>? PreselectedWingetApps = null);
+    IReadOnlyList<string>? PreselectedWingetApps = null,
+    bool SplitInstallWimForFat32 = false,
+    IReadOnlyDictionary<string, string>? PinnedWingetVersions = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum DependencyIssueSeverity
@@ -110,7 +112,8 @@ public enum ModificationExecutionStatus
     SkippedNotPresent,
     BlockedProtected,
     DryRunPlanned,
-    Failed
+    Failed,
+    UnchangedByDependency
 }
 
 public sealed record ModificationExecutionItem(
@@ -119,7 +122,10 @@ public sealed record ModificationExecutionItem(
     ModificationTargetType TargetType,
     ModificationExecutionStatus Status,
     string Detail,
-    long DurationMs);
+    long DurationMs,
+    int? DismExitCode = null,
+    string? BeforeState = null,
+    string? AfterState = null);
 
 public sealed record ServicingExecutionReport(
     DateTimeOffset ExecutedUtc,
