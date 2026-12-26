@@ -19,6 +19,26 @@ namespace ZeroBuilder.Control
         public string Label { get; }
     }
 
+    public sealed class PendingChangeItem
+    {
+        public PendingChangeItem(string key, string kind, string category, string title, string fromState, string toState)
+        {
+            Key = key;
+            Kind = kind;
+            Category = category;
+            Title = title;
+            FromState = fromState;
+            ToState = toState;
+        }
+
+        public string Key { get; }
+        public string Kind { get; }
+        public string Category { get; }
+        public string Title { get; }
+        public string FromState { get; }
+        public string ToState { get; }
+    }
+
     public partial class MainWindow : Window
     {
         private static readonly HashSet<string> ShellRestartTweaks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -45,6 +65,12 @@ namespace ZeroBuilder.Control
 
         private ReleaseCheckResult? _latestRelease;
         private List<TweakItem> _allTweaks = new List<TweakItem>();
+        private Dictionary<string, bool> _originalTweakStates = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        private bool _originalIconSyncTask;
+        private bool _stagedIconSyncTask;
+        private string _originalIconTintHex = "Default";
+        private string _stagedIconTintHex = "Default";
+        private bool _isApplyingReview;
         private List<StarterAppChoice> _apps = new List<StarterAppChoice>();
         private readonly DispatcherTimer _toastTimer;
         private int _currentNavIndex;
@@ -66,17 +92,23 @@ namespace ZeroBuilder.Control
             StateChanged += (_, _) => UpdateMaximizeGlyph();
 
             RefreshInstalledState();
+            _originalIconTintHex = NormalizeTintHex(ControlEngine.DetectInstalledState().IconTintHex);
+            _stagedIconTintHex = _originalIconTintHex;
             LoadIconPreviews();
 
             _allTweaks = ControlEngine.LoadLiveTweaks();
+            _originalTweakStates = _allTweaks.ToDictionary(t => t.Id, t => t.IsEnabled, StringComparer.OrdinalIgnoreCase);
             ApplyTweakFilter();
 
             _apps = ControlEngine.GetStarterApps();
             ListStarterApps.ItemsSource = _apps;
             UpdateAppsSummary();
 
-            ChkIconSyncTask.IsChecked = ControlEngine.IsIconSyncTaskInstalled();
+            _originalIconSyncTask = ControlEngine.IsIconSyncTaskInstalled();
+            _stagedIconSyncTask = _originalIconSyncTask;
+            ChkIconSyncTask.IsChecked = _stagedIconSyncTask;
             UpdateSyncMetric();
+            RefreshPendingChanges();
         }
 
         private static SolidColorBrush FreezeBrush(byte r, byte g, byte b)
@@ -147,7 +179,8 @@ namespace ZeroBuilder.Control
             int nextIdx = NavUpdates.IsChecked == true ? 0
                 : NavIcons.IsChecked == true ? 1
                 : NavTweaks.IsChecked == true ? 2
-                : 3;
+                : NavRecovery.IsChecked == true ? 3
+                : 4;
 
             int direction = nextIdx >= _currentNavIndex ? 1 : -1;
             _currentNavIndex = nextIdx;
@@ -159,16 +192,30 @@ namespace ZeroBuilder.Control
                 0 => PanelUpdates,
                 1 => PanelIcons,
                 2 => PanelTweaks,
-                _ => PanelRecovery
+                3 => PanelRecovery,
+                _ => PanelReview
             };
 
             PanelUpdates.Visibility = nextIdx == 0 ? Visibility.Visible : Visibility.Collapsed;
             PanelIcons.Visibility = nextIdx == 1 ? Visibility.Visible : Visibility.Collapsed;
             PanelTweaks.Visibility = nextIdx == 2 ? Visibility.Visible : Visibility.Collapsed;
             PanelRecovery.Visibility = nextIdx == 3 ? Visibility.Visible : Visibility.Collapsed;
+            PanelReview.Visibility = nextIdx == 4 ? Visibility.Visible : Visibility.Collapsed;
 
             MotionHelper.AnimateViewEnter(target, direction);
         }
+
+        private void BtnJumpToReview_Click(object sender, RoutedEventArgs e) => NavReview.IsChecked = true;
+
+        private static string NormalizeTintHex(string? hex) =>
+            string.IsNullOrWhiteSpace(hex) || hex!.Trim().Equals("Default", StringComparison.OrdinalIgnoreCase)
+                ? "Default"
+                : hex!.Trim();
+
+        private static string FormatTintLabel(string hex) =>
+            string.Equals(NormalizeTintHex(hex), "Default", StringComparison.OrdinalIgnoreCase)
+                ? "Original Titanium-Slate"
+                : $"Finish {hex.Trim()}";
 
         // ---- State & Metrics ----
         private void RefreshInstalledState()
@@ -182,17 +229,18 @@ namespace ZeroBuilder.Control
             TxtMetricMode.Text = st.IsLegacyDetected ? "Legacy build (upgrade ready)" : (st.Version == "Not installed" ? "Standalone mode" : "Current schema");
             TxtSidebarSub.Text = st.IconFileCount > 0 ? $"{st.IconFileCount} icons · {st.IconTintHex}" : "No custom icons yet";
             TxtMetricIcons.Text = $"{st.IconFileCount} icons";
-            TxtMetricTint.Text = string.IsNullOrWhiteSpace(st.IconTintHex) || st.IconTintHex.Equals("Default", StringComparison.OrdinalIgnoreCase)
-                ? "Original Titanium-Slate"
-                : $"Finish {st.IconTintHex}";
-            TxtSelectedFinish.Text = TxtMetricTint.Text;
+            TxtMetricTint.Text = FormatTintLabel(st.IconTintHex);
+            bool tintStaged = !string.Equals(_stagedIconTintHex, _originalIconTintHex, StringComparison.OrdinalIgnoreCase);
+            TxtSelectedFinish.Text = tintStaged
+                ? $"{FormatTintLabel(_stagedIconTintHex)} (staged)"
+                : FormatTintLabel(_stagedIconTintHex);
             SidebarDot.Fill = st.IsLegacyDetected ? AmberBrush : (st.Version == "Not installed" ? SapphireBrush : EmeraldBrush);
 
             TxtCurrentVersionDetail.Text = st.IsLegacyDetected
                 ? $"Detected legacy Project Zero v{st.Version}. Click Check GitHub and Update now to upgrade cleanly without losing files or apps."
                 : $"Icon pack: {st.IconPack} ({st.IconFileCount} .ico files). Personal files and installed apps stay untouched during updates.";
 
-            SyncTintSwatchSelection(st.IconTintHex);
+            SyncTintSwatchSelection(_stagedIconTintHex);
         }
 
         private void SyncTintSwatchSelection(string? hex)
@@ -331,9 +379,16 @@ namespace ZeroBuilder.Control
             });
 
             RefreshInstalledState();
+            _originalIconTintHex = NormalizeTintHex(ControlEngine.DetectInstalledState().IconTintHex);
+            _stagedIconTintHex = _originalIconTintHex;
+            SyncTintSwatchSelection(_stagedIconTintHex);
+            TxtSelectedFinish.Text = FormatTintLabel(_stagedIconTintHex);
             LoadIconPreviews();
-            ChkIconSyncTask.IsChecked = ControlEngine.IsIconSyncTaskInstalled();
+            _originalIconSyncTask = ControlEngine.IsIconSyncTaskInstalled();
+            _stagedIconSyncTask = _originalIconSyncTask;
+            ChkIconSyncTask.IsChecked = _stagedIconSyncTask;
             UpdateSyncMetric();
+            RefreshPendingChanges();
             BtnCheckUpdates.IsEnabled = true;
             BtnApplyUpdate.IsEnabled = !ok;
             ShowToast(msg, ok ? EmeraldBrush : RoseBrush);
@@ -354,10 +409,14 @@ namespace ZeroBuilder.Control
         // ---- Icons Tab ----
         private void ChkIconSyncTask_Click(object sender, RoutedEventArgs e)
         {
-            bool enable = ChkIconSyncTask.IsChecked == true;
-            ControlEngine.InstallIconSyncTask(enable);
+            _stagedIconSyncTask = ChkIconSyncTask.IsChecked == true;
             UpdateSyncMetric();
-            ShowToast(enable ? "Update-resilient icon sync task enabled." : "Icon sync task removed.", enable ? EmeraldBrush : AmberBrush);
+            RefreshPendingChanges();
+            bool changed = _stagedIconSyncTask != _originalIconSyncTask;
+            ShowToast(changed
+                ? $"Icon sync task staged ({(_stagedIconSyncTask ? "enabled" : "off")}). Open Review & apply."
+                : "Icon sync task matches current system state.",
+                changed ? SapphireBrush : EmeraldBrush);
         }
 
         private void BtnSyncIcons_Click(object sender, RoutedEventArgs e)
@@ -370,9 +429,14 @@ namespace ZeroBuilder.Control
         private void BtnRestoreIcons_Click(object sender, RoutedEventArgs e)
         {
             ControlEngine.RestoreStockIcons();
+            _originalIconSyncTask = false;
+            _stagedIconSyncTask = false;
+            _originalIconTintHex = "Default";
+            _stagedIconTintHex = "Default";
             ChkIconSyncTask.IsChecked = false;
             UpdateSyncMetric();
             RefreshInstalledState();
+            RefreshPendingChanges();
             ShowToast("Restored stock Windows 11 icons.", AmberBrush);
         }
 
@@ -381,10 +445,16 @@ namespace ZeroBuilder.Control
             if (_suppressTintEvent) return;
             if (sender is RadioButton rb && rb.Tag is string hex)
             {
-                ControlEngine.ApplyIconTintAndSync(hex);
-                RefreshInstalledState();
-                LoadIconPreviews();
-                ShowToast(hex == "Default" ? "Restored original Titanium-Slate finish." : $"Applied anodized finish {hex}.");
+                _stagedIconTintHex = NormalizeTintHex(hex);
+                bool changed = !string.Equals(_stagedIconTintHex, _originalIconTintHex, StringComparison.OrdinalIgnoreCase);
+                TxtSelectedFinish.Text = changed
+                    ? $"{FormatTintLabel(_stagedIconTintHex)} (staged)"
+                    : FormatTintLabel(_stagedIconTintHex);
+                RefreshPendingChanges();
+                ShowToast(changed
+                    ? $"Staged {FormatTintLabel(_stagedIconTintHex)}. Open Review & apply."
+                    : "Icon finish matches current system state.",
+                    changed ? SapphireBrush : EmeraldBrush);
             }
         }
 
@@ -419,17 +489,17 @@ namespace ZeroBuilder.Control
             if (sender is CheckBox cb && cb.Tag is string id)
             {
                 bool enable = cb.IsChecked == true;
-                ControlEngine.ApplyTweak(id, enable);
                 var item = _allTweaks.FirstOrDefault(t => t.Id == id);
                 int active = _allTweaks.Count(t => t.IsEnabled);
                 TxtTweaksActiveCount.Text = $"{active} / {_allTweaks.Count} active";
+                RefreshPendingChanges();
 
-                if (ShellRestartTweaks.Contains(id) && BannerRestartExplorer.Visibility != Visibility.Visible)
-                {
-                    MotionHelper.AnimateBannerIn(BannerRestartExplorer);
-                }
-
-                ShowToast($"{item?.Title ?? id} turned {(enable ? "ON" : "OFF")}.", enable ? SapphireBrush : AmberBrush);
+                bool orig = _originalTweakStates.TryGetValue(id, out bool o) && o;
+                bool changed = orig != enable;
+                ShowToast(changed
+                    ? $"{item?.Title ?? id} staged ({(enable ? "ON" : "OFF")}). Open Review & apply."
+                    : $"{item?.Title ?? id} reverted to current state.",
+                    changed ? SapphireBrush : AmberBrush);
             }
         }
 
@@ -452,12 +522,17 @@ namespace ZeroBuilder.Control
             BannerRestartExplorer.Visibility = Visibility.Collapsed;
 
         // ---- Apps & Recovery Tab ----
-        private void StarterApp_Click(object sender, RoutedEventArgs e) => UpdateAppsSummary();
+        private void StarterApp_Click(object sender, RoutedEventArgs e)
+        {
+            UpdateAppsSummary();
+            RefreshPendingChanges();
+        }
 
         private void BtnClearApps_Click(object sender, RoutedEventArgs e)
         {
             foreach (var a in _apps) a.IsSelected = false;
             UpdateAppsSummary();
+            RefreshPendingChanges();
         }
 
         private void UpdateAppsSummary()
@@ -495,6 +570,9 @@ namespace ZeroBuilder.Control
             });
 
             MotionHelper.AnimateScaleProgress(AppsProgressScale, 1.0);
+            foreach (var a in _apps) a.IsSelected = false;
+            UpdateAppsSummary();
+            RefreshPendingChanges();
             BtnInstallApps.IsEnabled = true;
             ShowToast(res);
         }
@@ -519,11 +597,293 @@ namespace ZeroBuilder.Control
 
             ControlEngine.RestoreAllDefaults();
             _allTweaks = ControlEngine.LoadLiveTweaks();
+            _originalTweakStates = _allTweaks.ToDictionary(t => t.Id, t => t.IsEnabled, StringComparer.OrdinalIgnoreCase);
             ApplyTweakFilter();
+            _originalIconSyncTask = false;
+            _stagedIconSyncTask = false;
+            _originalIconTintHex = "Default";
+            _stagedIconTintHex = "Default";
             ChkIconSyncTask.IsChecked = false;
             UpdateSyncMetric();
             RefreshInstalledState();
+            RefreshPendingChanges();
             ShowToast("Restored stock Windows 11 icons and policies.", AmberBrush);
+        }
+
+        // ---- Review & Apply Tab ----
+        private List<PendingChangeItem> BuildPendingChanges()
+        {
+            var list = new List<PendingChangeItem>();
+
+            foreach (var t in _allTweaks)
+            {
+                if (_originalTweakStates.TryGetValue(t.Id, out bool orig) && orig != t.IsEnabled)
+                {
+                    list.Add(new PendingChangeItem(
+                        "tweak:" + t.Id,
+                        "Tweak",
+                        t.Category,
+                        t.Title,
+                        orig ? "On" : "Off",
+                        t.IsEnabled ? "On" : "Off"));
+                }
+            }
+
+            if (!string.Equals(_stagedIconTintHex, _originalIconTintHex, StringComparison.OrdinalIgnoreCase))
+            {
+                list.Add(new PendingChangeItem(
+                    "icon-finish",
+                    "IconFinish",
+                    "Icons",
+                    "Anodized icon finish",
+                    FormatTintLabel(_originalIconTintHex),
+                    FormatTintLabel(_stagedIconTintHex)));
+            }
+
+            if (_stagedIconSyncTask != _originalIconSyncTask)
+            {
+                list.Add(new PendingChangeItem(
+                    "icon-sync",
+                    "IconSync",
+                    "Icons",
+                    "Update-resilient icon sync task",
+                    _originalIconSyncTask ? "Enabled" : "Off",
+                    _stagedIconSyncTask ? "Enabled" : "Off"));
+            }
+
+            foreach (var a in _apps.Where(x => x.IsSelected))
+            {
+                list.Add(new PendingChangeItem(
+                    "app:" + a.Id,
+                    "WingetApp",
+                    "Starter app",
+                    a.Name,
+                    "Not queued",
+                    "Install via Winget"));
+            }
+
+            return list;
+        }
+
+        private void RefreshPendingChanges()
+        {
+            if (ListPendingChanges == null) return;
+            var pending = BuildPendingChanges();
+
+            int tweaksCount = pending.Count(p => p.Kind == "Tweak");
+            int iconsCount = pending.Count(p => p.Kind == "IconFinish" || p.Kind == "IconSync");
+            int appsCount = pending.Count(p => p.Kind == "WingetApp");
+            int total = pending.Count;
+
+            TxtReviewTweaksCount.Text = tweaksCount.ToString();
+            TxtReviewIconsCount.Text = iconsCount.ToString();
+            TxtReviewAppsCount.Text = appsCount.ToString();
+
+            TxtPendingNavCount.Text = total.ToString();
+            BadgePendingNav.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            BtnJumpToReview.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+            BtnJumpToReview.Content = total > 0 ? $"Review & apply ({total})" : "Review & apply";
+
+            ListPendingChanges.ItemsSource = pending;
+            ListPendingChanges.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+            CardNoPending.Visibility = total > 0 ? Visibility.Collapsed : Visibility.Visible;
+
+            BtnApplyAllChanges.IsEnabled = total > 0 && !_isApplyingReview;
+            BtnDiscardAllChanges.IsEnabled = total > 0 && !_isApplyingReview;
+        }
+
+        private void BtnRemovePending_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isApplyingReview) return;
+            if (sender is not Button btn || btn.Tag is not string key) return;
+
+            if (key.StartsWith("tweak:", StringComparison.Ordinal))
+            {
+                string id = key.Substring("tweak:".Length);
+                var t = _allTweaks.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));
+                if (t != null && _originalTweakStates.TryGetValue(t.Id, out bool orig))
+                {
+                    t.IsEnabled = orig;
+                    int active = _allTweaks.Count(x => x.IsEnabled);
+                    TxtTweaksActiveCount.Text = $"{active} / {_allTweaks.Count} active";
+                }
+            }
+            else if (key == "icon-finish")
+            {
+                _stagedIconTintHex = _originalIconTintHex;
+                SyncTintSwatchSelection(_stagedIconTintHex);
+                TxtSelectedFinish.Text = FormatTintLabel(_stagedIconTintHex);
+            }
+            else if (key == "icon-sync")
+            {
+                _stagedIconSyncTask = _originalIconSyncTask;
+                ChkIconSyncTask.IsChecked = _stagedIconSyncTask;
+                UpdateSyncMetric();
+            }
+            else if (key.StartsWith("app:", StringComparison.Ordinal))
+            {
+                string id = key.Substring("app:".Length);
+                var app = _apps.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));
+                if (app != null) app.IsSelected = false;
+                UpdateAppsSummary();
+            }
+
+            RefreshPendingChanges();
+        }
+
+        private void BtnDiscardAllChanges_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isApplyingReview) return;
+
+            foreach (var t in _allTweaks)
+            {
+                if (_originalTweakStates.TryGetValue(t.Id, out bool orig))
+                    t.IsEnabled = orig;
+            }
+            ApplyTweakFilter();
+
+            _stagedIconTintHex = _originalIconTintHex;
+            SyncTintSwatchSelection(_stagedIconTintHex);
+            TxtSelectedFinish.Text = FormatTintLabel(_stagedIconTintHex);
+
+            _stagedIconSyncTask = _originalIconSyncTask;
+            ChkIconSyncTask.IsChecked = _stagedIconSyncTask;
+            UpdateSyncMetric();
+
+            foreach (var a in _apps) a.IsSelected = false;
+            UpdateAppsSummary();
+
+            RefreshPendingChanges();
+            ShowToast("Discarded all pending changes.", AmberBrush);
+        }
+
+        private async void BtnApplyAllChanges_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isApplyingReview) return;
+
+            var tweaksToApply = _allTweaks
+                .Where(t => _originalTweakStates.TryGetValue(t.Id, out bool orig) && orig != t.IsEnabled)
+                .Select(t => (t.Id, t.Title, Enable: t.IsEnabled))
+                .ToList();
+            bool applyIconTint = !string.Equals(_stagedIconTintHex, _originalIconTintHex, StringComparison.OrdinalIgnoreCase);
+            string targetTint = _stagedIconTintHex;
+            bool applyIconSync = _stagedIconSyncTask != _originalIconSyncTask;
+            bool targetSync = _stagedIconSyncTask;
+            var appsToInstall = _apps.Where(a => a.IsSelected).Select(a => a.Id).ToList();
+
+            int totalSteps = tweaksToApply.Count + (applyIconTint ? 1 : 0) + (applyIconSync ? 1 : 0) + appsToInstall.Count;
+            if (totalSteps == 0) return;
+
+            _isApplyingReview = true;
+            BtnApplyAllChanges.IsEnabled = false;
+            BtnDiscardAllChanges.IsEnabled = false;
+            ListPendingChanges.IsEnabled = false;
+            ReviewProgressRow.Visibility = Visibility.Visible;
+            TxtReviewProgressLabel.Text = "Preparing changes...";
+            TxtReviewProgressPct.Text = "0%";
+            MotionHelper.AnimateScaleProgress(ReviewProgressScale, 0.04);
+
+            int completed = 0;
+            bool anyShellTweakChanged = false;
+            string? wingetResult = null;
+
+            void ReportStep(string label)
+            {
+                int pct = Math.Min(96, (int)Math.Round(100.0 * completed / Math.Max(1, totalSteps)));
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    TxtReviewProgressLabel.Text = label;
+                    TxtReviewProgressPct.Text = $"{pct}%";
+                    MotionHelper.AnimateScaleProgress(ReviewProgressScale, pct / 100.0);
+                    TxtStatus.Text = label;
+                }));
+            }
+
+            try
+            {
+                await System.Threading.Tasks.Task.Run(() =>
+                {
+                    foreach (var tw in tweaksToApply)
+                    {
+                        ReportStep($"Applying {tw.Title}...");
+                        ControlEngine.ApplyTweak(tw.Id, tw.Enable);
+                        if (ShellRestartTweaks.Contains(tw.Id)) anyShellTweakChanged = true;
+                        completed++;
+                        ReportStep($"Applied {tw.Title}.");
+                    }
+
+                    if (applyIconTint)
+                    {
+                        ReportStep($"Applying {FormatTintLabel(targetTint)}...");
+                        ControlEngine.ApplyIconTintAndSync(targetTint);
+                        completed++;
+                        ReportStep("Icon finish applied.");
+                    }
+
+                    if (applyIconSync)
+                    {
+                        ReportStep(targetSync ? "Enabling icon sync task..." : "Removing icon sync task...");
+                        ControlEngine.InstallIconSyncTask(targetSync);
+                        completed++;
+                        ReportStep("Icon sync task updated.");
+                    }
+                });
+
+                if (appsToInstall.Count > 0)
+                {
+                    ReportStep($"Installing {appsToInstall.Count} starter app(s) via Winget...");
+                    wingetResult = await ControlEngine.InstallWingetAppsAsync(appsToInstall, msg =>
+                    {
+                        completed++;
+                        ReportStep(msg);
+                    });
+                }
+
+                TxtReviewProgressLabel.Text = "All changes applied.";
+                TxtReviewProgressPct.Text = "100%";
+                MotionHelper.AnimateScaleProgress(ReviewProgressScale, 1.0);
+
+                _allTweaks = ControlEngine.LoadLiveTweaks();
+                _originalTweakStates = _allTweaks.ToDictionary(t => t.Id, t => t.IsEnabled, StringComparer.OrdinalIgnoreCase);
+                ApplyTweakFilter();
+
+                _originalIconSyncTask = ControlEngine.IsIconSyncTaskInstalled();
+                _stagedIconSyncTask = _originalIconSyncTask;
+                ChkIconSyncTask.IsChecked = _stagedIconSyncTask;
+                UpdateSyncMetric();
+
+                _originalIconTintHex = NormalizeTintHex(ControlEngine.DetectInstalledState().IconTintHex);
+                _stagedIconTintHex = _originalIconTintHex;
+
+                foreach (var a in _apps) a.IsSelected = false;
+                UpdateAppsSummary();
+
+                RefreshInstalledState();
+                LoadIconPreviews();
+
+                if (anyShellTweakChanged)
+                {
+                    MotionHelper.AnimateBannerIn(BannerRestartExplorer);
+                }
+
+                string toast = wingetResult != null
+                    ? $"Applied {totalSteps - appsToInstall.Count} change(s). {wingetResult}"
+                    : anyShellTweakChanged
+                        ? $"Applied {totalSteps} change(s). Restart Explorer if shell items haven't updated."
+                        : $"Applied {totalSteps} change(s) cleanly.";
+                ShowToast(toast, EmeraldBrush);
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Failed to apply changes: " + ex.Message, RoseBrush);
+            }
+            finally
+            {
+                _isApplyingReview = false;
+                ListPendingChanges.IsEnabled = true;
+                RefreshPendingChanges();
+            }
         }
 
         private void BtnOpenFolder_Click(object sender, RoutedEventArgs e)
