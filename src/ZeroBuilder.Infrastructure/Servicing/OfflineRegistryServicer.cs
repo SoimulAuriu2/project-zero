@@ -459,12 +459,30 @@ public sealed class OfflineRegistryServicer
                 }
 
                 var defClasses = $@"{DefaultUserMountKey}\Software\Classes";
-                await SetStringAndVerifyAsync($@"{defClasses}\Folder\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{defClasses}\Directory\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{defClasses}\Drive\DefaultIcon", string.Empty, $@"{winIconsRoot}\drive-fixed.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{defClasses}\ms-settings\DefaultIcon", string.Empty, $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{defClasses}\MSEdgeHTM\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-web.ico,0", ct).ConfigureAwait(false);
-                await SetStringAndVerifyAsync($@"{defClasses}\MSEdgePDF\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-pdf.ico,0", ct).ConfigureAwait(false);
+                (string ProgId, string IcoFile)[] progIdMappings =
+                [
+                    ("Folder", "folder.ico"), ("Directory", "folder.ico"), ("Drive", "drive-fixed.ico"),
+                    ("ms-settings", "settings.ico"), ("MSEdgeHTM", "file-web.ico"), ("MSEdgePDF", "file-pdf.ico"),
+                    ("txtfile", "file-text.ico"), ("rtffile", "file-text.ico"), ("inifile", "file-text.ico"),
+                    ("CompressedFolder", "file-archive.ico"), ("CABFolder", "file-archive.ico"),
+                    ("batfile", "file-code.ico"), ("cmdfile", "file-code.ico"), ("VBSFile", "file-code.ico"),
+                    ("JSFile", "file-code.ico"), ("WSFFile", "file-code.ico"),
+                    ("jpegfile", "file-image.ico"), ("pngfile", "file-image.ico"), ("Paint.Picture", "file-image.ico"),
+                    ("giffile", "file-image.ico"), ("TIFImage.Document", "file-image.ico"),
+                    ("WMP11.AssocFile.MP3", "file-audio.ico"), ("WMP11.AssocFile.WAV", "file-audio.ico"),
+                    ("WMP11.AssocFile.FLAC", "file-audio.ico"), ("SoundRec", "file-audio.ico"),
+                    ("WMP11.AssocFile.MP4", "file-video.ico"), ("WMP11.AssocFile.MKV", "file-video.ico"),
+                    ("WMP11.AssocFile.AVI", "file-video.ico"), ("WMP11.AssocFile.MOV", "file-video.ico"),
+                    ("Windows.IsoFile", "file-iso.ico"), ("dllfile", "file-dll.ico"), ("sysfile", "file-dll.ico"),
+                    ("Msi.Package", "file-msi.ico"), ("regfile", "file-reg.ico"),
+                    ("ttffile", "file-font.ico"), ("otffile", "file-font.ico"),
+                    ("inffile", "file-config.ico"), ("xmlfile", "file-config.ico"), ("jsonfile", "file-config.ico"),
+                    ("Microsoft.PowerShellScript.1", "file-ps1.ico"), ("InternetShortcut", "file-web.ico"), ("htmlfile", "file-web.ico")
+                ];
+                foreach (var (progId, icoFile) in progIdMappings)
+                {
+                    await SetStringAndVerifyAsync($@"{defClasses}\{progId}\DefaultIcon", string.Empty, $@"{winIconsRoot}\{icoFile},0", ct).ConfigureAwait(false);
+                }
 
                 (string Folder, string Ico, int ResId)[] defaultFolders =
                 [
@@ -547,51 +565,6 @@ public sealed class OfflineRegistryServicer
                     await SetStringAndVerifyAsync(shellIcons, "106", $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "107", $@"{winIconsRoot}\drive-os.ico,0", ct).ConfigureAwait(false);
                     await SetStringAndVerifyAsync(shellIcons, "179", $@"{winIconsRoot}\folder-favorites.ico,0", ct).ConfigureAwait(false);
-
-                    // Safe common file type ProgID + Settings URI DefaultIcon overrides
-                    var classes = $@"{SoftwareMountKey}\Classes";
-                    await SetStringAndVerifyAsync($@"{classes}\Folder\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\Directory\DefaultIcon", string.Empty, $@"{winIconsRoot}\folder.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\Drive\DefaultIcon", string.Empty, $@"{winIconsRoot}\drive-fixed.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\ms-settings\DefaultIcon", string.Empty, $@"{winIconsRoot}\settings.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\txtfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\rtffile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\inifile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-text.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\CompressedFolder\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-archive.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\CABFolder\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-archive.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\batfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\cmdfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\VBSFile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\JSFile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\WSFFile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-code.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\jpegfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\pngfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\Paint.Picture\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\giffile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\TIFImage.Document\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-image.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.MP3\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-audio.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.WAV\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-audio.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.FLAC\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-audio.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\SoundRec\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-audio.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.MP4\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-video.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.MKV\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-video.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.AVI\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-video.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\WMP11.AssocFile.MOV\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-video.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\Windows.IsoFile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-iso.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\dllfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-dll.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\sysfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-dll.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\Msi.Package\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-msi.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\regfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-reg.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\ttffile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-font.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\otffile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-font.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\inffile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-config.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\xmlfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-config.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\jsonfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-config.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\Microsoft.PowerShellScript.1\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-ps1.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\MSEdgePDF\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-pdf.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\InternetShortcut\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-web.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\htmlfile\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-web.ico,0", ct).ConfigureAwait(false);
-                    await SetStringAndVerifyAsync($@"{classes}\MSEdgeHTM\DefaultIcon", string.Empty, $@"{winIconsRoot}\file-web.ico,0", ct).ConfigureAwait(false);
                 }
             }).ConfigureAwait(false);
         }

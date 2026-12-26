@@ -38,6 +38,7 @@ public partial class App : System.Windows.Application
         string? initialIsoPath = ParseStringArg(e.Args, "--iso");
         int? initialViewIndex = ParseIntArg(e.Args, "--view");
         string? capturePath = ParseStringArg(e.Args, "--capture");
+        bool seedDemoState = HasFlagArg(e.Args, "--demo-state");
 
         var catalogLoader = new JsonCatalogLoader();
         var dismRunner = new DismRunner(_logger);
@@ -50,11 +51,15 @@ public partial class App : System.Windows.Application
         var engine = new OfflineOptimizationEngine(preflight, isoMounter, dismRunner, registryServicer, isoGenerator, paths, _logger);
 
         var vm = new MainViewModel(paths, _logger, catalogLoader, orchestrator, exporter, engine, dismRunner, initialIsoPath);
+        if (!string.IsNullOrWhiteSpace(capturePath) && seedDemoState)
+        {
+            vm.SeedDemoCaptureState();
+        }
         if (initialViewIndex is >= 0 and <= 6)
         {
             vm.SelectedNavIndex = initialViewIndex.Value;
         }
-        if (!string.IsNullOrWhiteSpace(capturePath) && initialViewIndex == 3)
+        if (!string.IsNullOrWhiteSpace(capturePath) && initialViewIndex == 3 && !seedDemoState)
         {
             vm.IconPack = ZeroBuilder.Core.Models.SystemIconPackChoice.ProjectZeroMinimal;
             vm.IconTintHex = "#8B5CF6";
@@ -103,6 +108,18 @@ public partial class App : System.Windows.Application
         _logger?.Info("Shutdown", "Zero Builder exiting.");
         _logger?.Dispose();
         base.OnExit(e);
+    }
+
+    private static bool HasFlagArg(string[] args, string flag)
+    {
+        foreach (var arg in args)
+        {
+            if (arg.Equals(flag, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static string? ParseStringArg(string[] args, string flag)

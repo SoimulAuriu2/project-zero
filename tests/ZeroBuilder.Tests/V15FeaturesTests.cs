@@ -145,14 +145,55 @@ public sealed class V15FeaturesTests
 
         var script = SetupScriptGenerator.GenerateSpecializeScript(evaluated, WallpaperChoice.Wallpaper1, "bg.png", style, hasCustomIcons: true);
 
+        Assert.DoesNotContain(@"Set-RegString $si '2'", script);
         Assert.Contains(@"Set-RegString $si '5'", script);
-        Assert.Contains(@"$cls\Folder\DefaultIcon", script);
-        Assert.Contains(@"$cls\Directory\DefaultIcon", script);
-        Assert.Contains(@"$cls\Drive\DefaultIcon", script);
+        Assert.Contains(@"$defCls\Folder\DefaultIcon", script);
+        Assert.Contains(@"$defCls\Directory\DefaultIcon", script);
+        Assert.Contains(@"$defCls\Drive\DefaultIcon", script);
+        Assert.DoesNotContain(@"HKLM\SOFTWARE\Classes", script);
         Assert.Contains("{1777F761-68AD-4D8A-87BD-30B759FA33DD}", script);
         Assert.Contains("HideFirstRunExperience", script);
         Assert.Contains("AutoImportAtFirstRun", script);
         Assert.DoesNotContain("LetAppsRunInBackground", script);
+    }
+
+    [Fact]
+    public void StageIconPack_WhenTinted_PreservesUntouchedOriginalsSubfolder()
+    {
+        var root = FindRepoRoot();
+        var srcPack = Path.Combine(root, "CustomIcons", "pack");
+        var tempDir = Path.Combine(Path.GetTempPath(), $"pz_ico_orig_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            int count = IconPackTintService.StageIconPack(srcPack, tempDir, "#8B5CF6");
+            Assert.Equal(46, count);
+
+            var originalsDir = Path.Combine(tempDir, "Originals");
+            Assert.True(Directory.Exists(originalsDir));
+            Assert.Equal(46, Directory.GetFiles(originalsDir, "*.ico").Length);
+
+            var srcFolderBytes = File.ReadAllBytes(Path.Combine(srcPack, "folder.ico"));
+            var origFolderBytes = File.ReadAllBytes(Path.Combine(originalsDir, "folder.ico"));
+            var tintedFolderBytes = File.ReadAllBytes(Path.Combine(tempDir, "folder.ico"));
+
+            Assert.Equal(srcFolderBytes, origFolderBytes);
+            Assert.NotEqual(srcFolderBytes, tintedFolderBytes);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RestoreDefaultsScript_RestoresStockHklmProgIdIconsInsteadOfDeletingAll()
+    {
+        var script = SetupScriptGenerator.GenerateRestoreDefaultsScript();
+        Assert.Contains("$stockProgIds = @{", script);
+        Assert.Contains(@"%SystemRoot%\System32\shell32.dll,3", script);
+        Assert.Contains(@"%SystemRoot%\System32\imageres.dll,-72", script);
+        Assert.Contains(@"[Microsoft.Win32.Registry]::SetValue(""HKEY_LOCAL_MACHINE\SOFTWARE\Classes\$p\DefaultIcon""", script);
     }
 
     [Fact]

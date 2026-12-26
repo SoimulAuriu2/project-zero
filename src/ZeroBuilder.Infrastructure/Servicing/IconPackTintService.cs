@@ -38,10 +38,16 @@ public static class IconPackTintService
             return icoFiles.Length;
         }
 
+        var originalsDir = Path.Combine(destPackDir, "Originals");
+        Directory.CreateDirectory(originalsDir);
+
         Parallel.ForEach(icoFiles, src =>
         {
-            var dest = Path.Combine(destPackDir, Path.GetFileName(src));
+            var fileName = Path.GetFileName(src);
+            var dest = Path.Combine(destPackDir, fileName);
+            var origDest = Path.Combine(originalsDir, fileName);
             var srcBytes = File.ReadAllBytes(src);
+            File.WriteAllBytes(origDest, srcBytes);
             var tinted = TintIcoBytes(srcBytes, targetHue, targetSat);
             File.WriteAllBytes(dest, tinted);
         });

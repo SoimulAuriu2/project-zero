@@ -2156,7 +2156,7 @@
         <div class="hero-showcase h-anim h-stage">
           <div class="studio-plinth" id="heroStage">
             <div class="hero-3d-rig" id="heroRig">
-              <button class="hero-layer-main" id="heroMainBtn" type="button" data-open-lightbox="0" aria-label="Inspect Zero Builder screenshot">
+              <button class="hero-layer-main" id="heroMainBtn" type="button" data-open-lightbox="1" aria-label="Inspect Zero Builder screenshot">
                 <img id="heroMainImg" src="docs/screenshots/zerobuilder-review.png" alt="Zero Builder review and build screen showing 43 removed apps, 2 policy changes, and 7 protected components" width="1475" height="918" fetchpriority="high" decoding="async">
               </button>
               <div class="hero-glint" id="heroGlint" aria-hidden="true"></div>
@@ -2212,13 +2212,13 @@
           <div class="theater-stage-wrap">
             <div class="stage-card">
               <div class="stage-media" id="stageSwipeArea">
-                <img id="stageImage" src="docs/screenshots/zerobuilder-review.png" alt="Zero Builder Review and build screen" width="1475" height="918" decoding="async">
+                <img id="stageImage" src="docs/screenshots/zerobuilder-style.png" alt="Zero Builder Style and account configuration screen" width="1475" height="918" decoding="async">
                 <div class="stage-loading" id="stageLoading">Loading animated walkthrough...</div>
               </div>
               <div class="stage-footer">
                 <div>
-                  <h3 class="stage-caption-title" id="stageTitle">Review and build</h3>
-                  <p class="stage-caption-text" id="stageDesc">Check selected removals, stage .inf hardware drivers, toggle CompactOS and Reserved Storage, and stream a bootable UDF 1.02 ISO directly with Windows IMAPI2.</p>
+                  <h3 class="stage-caption-title" id="stageTitle">Style and account defaults</h3>
+                  <p class="stage-caption-text" id="stageDesc">Pick dark mode, bundled 4K wallpapers or the opt-in online wallpaper browser, taskbar alignment, icon tint color, and local or Microsoft Online OOBE account mode.</p>
                 </div>
                 <div class="stage-controls">
                   <button class="icon-btn" type="button" id="stagePrev" aria-label="Previous screen">
@@ -2834,19 +2834,20 @@
       /* ---------- 1. Data Definitions ---------- */
 
       var screens = [
-        { id: 'review', group: 'Zero Builder', label: 'Review and build', title: 'Review and build', desc: 'Check selected removals, stage .inf hardware drivers, toggle CompactOS and Reserved Storage, and stream a bootable UDF 1.02 ISO directly with Windows IMAPI2.', src: 'docs/screenshots/zerobuilder-review.png', alt: 'Zero Builder review and build screen showing removed apps, policy count, and protected components', w: 1475, h: 918 },
         { id: 'style', group: 'Zero Builder', label: 'Style and account', title: 'Style and account defaults', desc: 'Pick dark mode, bundled 4K wallpapers or the opt-in online wallpaper browser, taskbar alignment, icon tint color, and local or Microsoft Online OOBE account mode.', src: 'docs/screenshots/zerobuilder-style.png', alt: 'Zero Builder style and account configuration screen', w: 1475, h: 918 },
+        { id: 'review', group: 'Zero Builder', label: 'Review and build', title: 'Review and build', desc: 'Check selected removals, stage .inf hardware drivers, toggle CompactOS and Reserved Storage, and stream a bootable UDF 1.02 ISO directly with Windows IMAPI2.', src: 'docs/screenshots/zerobuilder-review.png', alt: 'Zero Builder review and build screen showing removed apps, policy count, and protected components', w: 1475, h: 918 },
         { id: 'winpe', group: 'Boot Installer', label: 'WinPE drive installer', title: 'Native C++20 WinPE drive installer', desc: 'Automatically detects UEFI GPT or Legacy BIOS MBR firmware, supports custom partitions and drvload.exe driver loading, and keeps Standard Setup one click away.', src: 'docs/screenshots/winpe-drive.png', alt: 'Project Zero C++20 WinPE drive selection screen', w: 1400, h: 875 },
         { id: 'region', group: 'First-Boot Setup', label: 'Offline region', title: 'First-boot region and keyboard setup', desc: 'Choose your country, time zone, and keyboard layout offline on first boot without getting pushed through Microsoft login loops.', src: 'docs/screenshots/setup-region.png', alt: 'Project Zero first-boot region and keyboard layout screen', w: 1400, h: 875 },
         { id: 'account', group: 'First-Boot Setup', label: 'Local account', title: 'Local account creation', desc: 'Set your administrator username, optional password, and PC name directly on first boot, or pick Microsoft Online OOBE during build.', src: 'docs/screenshots/setup-account.png', alt: 'Project Zero first-boot local account creation screen', w: 1400, h: 875 },
         { id: 'updates', group: 'First-Boot Setup', label: 'System updates', title: 'Optional system and driver updates', desc: 'Install Defender definitions, hardware drivers, and Windows cumulative updates before reaching the desktop so CPU and disk settle early.', src: 'docs/screenshots/setup-updates.png', alt: 'Project Zero first-boot Defender, driver, and Windows Update screen', w: 1400, h: 875 },
         { id: 'apps', group: 'First-Boot Setup', label: 'Winget starter apps', title: 'Optional Winget starter apps', desc: 'Pick from 15 curated starter apps installed via Microsoft Winget after desktop sign-in. Zero apps are selected by default.', src: 'docs/screenshots/setup-apps.png', alt: 'Project Zero first-boot Winget starter apps selector', w: 1750, h: 1094 },
-        { id: 'demo', group: 'Live Capture', label: 'Animated demo', title: 'End-to-end animated walkthrough (1080p)', desc: 'A 1080p walkthrough covering Zero Builder configuration, WinPE boot installation, first-boot setup, and Project Zero Control.', src: 'docs/assets/demo.gif', alt: '1080p animated walkthrough of Project Zero from Zero Builder through WinPE, first-boot setup, and Control', w: 1920, h: 1080, lazyGif: true }
+        { id: 'demo', group: 'Live Capture', label: 'Builder demo', title: 'Zero Builder 5-step walkthrough (1080p)', desc: 'A 1080p step-by-step walkthrough of Zero Builder in order from Source ISO through Apps, Privacy & features, Style & account, and Review & build.', src: 'docs/assets/demo.gif', alt: '1080p animated walkthrough of Zero Builder across all 5 build steps in order', w: 1920, h: 1080, lazyGif: true },
+        { id: 'control-demo', group: 'Live Capture', label: 'Control demo', title: 'Project Zero Control walkthrough (1080p)', desc: 'A 1080p walkthrough of Project Zero Control across Updates, live 46-icon tint preview, 30 reversible tweaks, Winget starter apps, and Review & apply.', src: 'docs/assets/control-demo.gif', alt: '1080p animated walkthrough of Project Zero Control across all 5 tabs in order', w: 1920, h: 1080, lazyGif: true }
       ];
 
       var heroScenes = {
-        build: { mainSrc: 'docs/screenshots/zerobuilder-review.png', mainAlt: 'Zero Builder review and build screen', mainW: 1475, mainH: 918, mainIdx: 0, floatSrc: 'docs/screenshots/winpe-drive.png', floatAlt: 'Project Zero WinPE drive installer', floatW: 1400, floatH: 875, floatIdx: 2 },
-        style: { mainSrc: 'docs/screenshots/zerobuilder-style.png', mainAlt: 'Zero Builder style and account screen', mainW: 1475, mainH: 918, mainIdx: 1, floatSrc: 'docs/screenshots/setup-account.png', floatAlt: 'Project Zero local account creation screen', floatW: 1400, floatH: 875, floatIdx: 4 },
+        build: { mainSrc: 'docs/screenshots/zerobuilder-review.png', mainAlt: 'Zero Builder review and build screen', mainW: 1475, mainH: 918, mainIdx: 1, floatSrc: 'docs/screenshots/winpe-drive.png', floatAlt: 'Project Zero WinPE drive installer', floatW: 1400, floatH: 875, floatIdx: 2 },
+        style: { mainSrc: 'docs/screenshots/zerobuilder-style.png', mainAlt: 'Zero Builder style and account screen', mainW: 1475, mainH: 918, mainIdx: 0, floatSrc: 'docs/screenshots/setup-account.png', floatAlt: 'Project Zero local account creation screen', floatW: 1400, floatH: 875, floatIdx: 4 },
         setup: { mainSrc: 'docs/screenshots/setup-updates.png', mainAlt: 'Project Zero first-boot updates screen', mainW: 1400, mainH: 875, mainIdx: 5, floatSrc: 'docs/screenshots/setup-apps.png', floatAlt: 'Project Zero Winget starter apps screen', floatW: 1750, floatH: 1094, floatIdx: 6 }
       };
 

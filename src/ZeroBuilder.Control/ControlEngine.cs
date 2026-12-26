@@ -229,7 +229,7 @@ namespace ZeroBuilder.Control
 
         private static readonly (string Key, string Ico)[] ShellIconsMap =
         {
-            ("0", "file-generic.ico"), ("1", "file-text.ico"), ("2", "app-default.ico"), ("3", "folder.ico"),
+            ("0", "file-generic.ico"), ("1", "file-text.ico"), ("3", "folder.ico"),
             ("4", "folder-open.ico"), ("5", "folder-open.ico"), ("7", "drive-usb.ico"),
             ("8", "drive-fixed.ico"), ("9", "drive-network.ico"), ("10", "drive-network-off.ico"),
             ("11", "drive-optical.ico"), ("15", "drive-network.ico"), ("16", "printer.ico"),
@@ -245,15 +245,36 @@ namespace ZeroBuilder.Control
             ["Directory"] = @"%SystemRoot%\System32\shell32.dll,3",
             ["Drive"] = @"%SystemRoot%\System32\shell32.dll,8",
             ["txtfile"] = @"%SystemRoot%\system32\imageres.dll,-102",
+            ["inifile"] = @"%SystemRoot%\system32\imageres.dll,-69",
+            ["inffile"] = @"%SystemRoot%\system32\imageres.dll,-69",
             ["CompressedFolder"] = @"%SystemRoot%\System32\zipfldr.dll",
+            ["CABFolder"] = @"%SystemRoot%\system32\cabview.dll,0",
             ["batfile"] = @"%SystemRoot%\System32\imageres.dll,-68",
             ["cmdfile"] = @"%SystemRoot%\System32\imageres.dll,-68",
-            ["regfile"] = @"%SystemRoot%\regedit.exe,1",
+            ["VBSFile"] = @"%SystemRoot%\System32\WScript.exe,2",
+            ["JSFile"] = @"%SystemRoot%\System32\WScript.exe,3",
+            ["WSFFile"] = @"%SystemRoot%\System32\WScript.exe,2",
+            ["jpegfile"] = @"%SystemRoot%\System32\imageres.dll,-72",
+            ["pngfile"] = @"%SystemRoot%\System32\imageres.dll,-83",
+            ["giffile"] = @"%SystemRoot%\System32\imageres.dll,-71",
+            ["TIFImage.Document"] = @"%SystemRoot%\System32\imageres.dll,-122",
+            ["WMP11.AssocFile.MP3"] = @"%SystemRoot%\system32\wmploc.dll,-732",
+            ["WMP11.AssocFile.WAV"] = @"%SystemRoot%\system32\wmploc.dll,-734",
+            ["WMP11.AssocFile.FLAC"] = @"%SystemRoot%\system32\wmploc.dll,-738",
+            ["WMP11.AssocFile.MP4"] = @"%SystemRoot%\system32\wmploc.dll,-730",
+            ["WMP11.AssocFile.MKV"] = @"%SystemRoot%\system32\wmploc.dll,-730",
+            ["WMP11.AssocFile.AVI"] = @"%SystemRoot%\system32\wmploc.dll,-731",
+            ["WMP11.AssocFile.MOV"] = @"%SystemRoot%\system32\wmploc.dll,-730",
+            ["Windows.IsoFile"] = @"%SystemRoot%\System32\imageres.dll,-5205",
             ["dllfile"] = @"%SystemRoot%\system32\imageres.dll,-67",
             ["sysfile"] = @"%SystemRoot%\system32\imageres.dll,-67",
-            ["inifile"] = @"%SystemRoot%\system32\imageres.dll,-69",
-            ["Windows.IsoFile"] = @"%SystemRoot%\System32\imageres.dll,-5205",
             ["Msi.Package"] = @"%SystemRoot%\System32\msiexec.exe,0",
+            ["regfile"] = @"%SystemRoot%\regedit.exe,1",
+            ["ttffile"] = @"%SystemRoot%\System32\fontext.dll,-419",
+            ["otffile"] = @"%SystemRoot%\System32\fontext.dll,-419",
+            ["xmlfile"] = @"%SystemRoot%\System32\msxml3.dll,0",
+            ["InternetShortcut"] = @"%SystemRoot%\System32\url.dll,5",
+            ["htmlfile"] = @"%ProgramFiles%\Internet Explorer\iexplore.exe,-17",
             ["MSEdgeHTM"] = @"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe,0",
             ["MSEdgePDF"] = @"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe,13"
         };
@@ -692,6 +713,7 @@ namespace ZeroBuilder.Control
             {
                 if (si != null)
                 {
+                    try { si.DeleteValue("2", false); } catch { }
                     foreach (var kv in ShellIconsMap)
                     {
                         try { si.DeleteValue(kv.Key, false); } catch { }

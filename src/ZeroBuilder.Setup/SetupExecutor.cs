@@ -60,6 +60,33 @@ namespace ZeroBuilder.Setup
 
         public static bool IsSetupAlreadyCompleted() => File.Exists(CompletedMarkerPath);
 
+        public static void RegisterStage2ResumeGuard()
+        {
+            try
+            {
+                const string setupExe = @"C:\Windows\Setup\ProjectZero\ProjectZeroSetup.exe";
+                if (!File.Exists(setupExe)) return;
+                Registry.SetValue(
+                    @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce",
+                    "ProjectZeroStage2Resume",
+                    "\"" + setupExe + "\"",
+                    RegistryValueKind.String);
+            }
+            catch { }
+        }
+
+        public static void ClearStage2ResumeGuard()
+        {
+            try
+            {
+                using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", true))
+                {
+                    key?.DeleteValue("ProjectZeroStage2Resume", false);
+                }
+            }
+            catch { }
+        }
+
         public static readonly string[] ProtectedAppx =
         {
             "Microsoft.WindowsStore",
@@ -652,6 +679,7 @@ namespace ZeroBuilder.Setup
                     File.WriteAllText(CompletedMarkerPath, DateTime.UtcNow.ToString("O"), Encoding.UTF8);
                 }
                 catch { }
+                ClearStage2ResumeGuard();
                 Log($"ProjectZeroSetup live execution complete. needsReboot={needsReboot}");
                 reportProgress(100, "All optimizations applied.");
                 return needsReboot;
@@ -1373,6 +1401,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
             try
             {
+                ClearStage2ResumeGuard();
                 var plan = LoadPlanOrDefault();
                 EnsureExplorerShellRestored();
 
@@ -1635,6 +1664,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             var pins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
+                ClearStage2ResumeGuard();
                 var plan = LoadPlanOrDefault();
                 if (plan.PinnedWingetVersions != null)
                 {

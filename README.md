@@ -73,7 +73,7 @@ Get-FileHash .\ZeroBuilder-win-x64.zip -Algorithm SHA256
 ## Screenshots
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="Project Zero walkthrough from Zero Builder to WinPE and first-boot setup" width="880" />
+  <img src="docs/assets/demo.gif" alt="Zero Builder 1080p walkthrough from Source ISO through Apps, Privacy, Style, and Review and Build" width="880" />
 </p>
 
 <p align="center">
@@ -166,6 +166,10 @@ Results on other hardware will vary. Test generated ISOs in a virtual machine be
 ## Project Zero Control and Updater
 
 Starting with v1.5.0, every ISO installs **Project Zero Control** (`C:\Program Files\Project Zero\ProjectZeroControl.exe`) with shortcuts in **Start Menu -> Project Zero**. The standalone `ProjectZeroControl.exe` download lives in its own repository at [SoimulAuriu2/project-zero-control Releases](https://github.com/SoimulAuriu2/project-zero-control/releases/latest) so existing v1.4.x installs can upgrade in place to the latest version without reinstalling Windows or losing personal data and apps.
+
+<p align="center">
+  <img src="docs/assets/control-demo.gif" alt="Project Zero Control 1080p walkthrough across Updates, Icons, Tweaks, Apps, and Review and Apply" width="880" />
+</p>
 
 - **In-place updates**: Downloads `ProjectZero-UpdatePack-win-x64.zip` from GitHub Releases, verifies it against `SHA256SUMS.txt`, updates icons and recovery scripts, removes the legacy `AppPrivacy\LetAppsRunInBackground=2` policy that could freeze Settings during updates, and stamps the new version.
 - **Update-resilient icons**: Registers `ProjectZeroIconSync` to run silently at sign-in and after Windows Update installs (Event ID 19) to restore any reverted folder, drive, or Edge ProgID icons.

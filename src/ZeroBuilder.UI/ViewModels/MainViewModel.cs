@@ -315,9 +315,11 @@ public sealed class MainViewModel : ObservableObject
         set => SetProperty(ref _selectedNavIndex, value);
     }
 
+    private bool _demoElevated;
+    private bool _demoHasSelectedIso;
     public string AppRootDisplay => _paths.AppRoot;
     public string AppVersionDisplay => $"v{ReportAndConfigExporter.BuilderVersion}";
-    public bool IsElevated => HostPreflightInspector.IsProcessElevated();
+    public bool IsElevated => _demoElevated || HostPreflightInspector.IsProcessElevated();
     public string ElevationPillText => IsElevated ? "Administrator" : "Run as Admin";
     public bool ShowRestartAsAdminButton => !IsElevated;
 
@@ -365,7 +367,7 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    public bool HasSelectedIso => !string.IsNullOrWhiteSpace(SelectedIsoPath) && File.Exists(SelectedIsoPath);
+    public bool HasSelectedIso => _demoHasSelectedIso || (!string.IsNullOrWhiteSpace(SelectedIsoPath) && File.Exists(SelectedIsoPath));
     public bool IsEmptyIsoState => !HasSelectedIso;
     public string SelectedIsoFileName => HasSelectedIso ? Path.GetFileName(SelectedIsoPath) : string.Empty;
     public string SelectedIsoFolder => HasSelectedIso ? (Path.GetDirectoryName(SelectedIsoPath) ?? string.Empty) : string.Empty;
@@ -374,6 +376,8 @@ public sealed class MainViewModel : ObservableObject
         get
         {
             if (!HasSelectedIso) return string.Empty;
+            if (_demoHasSelectedIso && IsoSummary is not null) return $"{IsoSummary.IsoSizeGb:N2} GB";
+            if (!File.Exists(SelectedIsoPath)) return string.Empty;
             var gb = new FileInfo(SelectedIsoPath).Length / (1024d * 1024d * 1024d);
             return $"{gb:N2} GB";
         }
@@ -450,7 +454,58 @@ public sealed class MainViewModel : ObservableObject
 
     public string AdkStatusText => PreflightReport?.HasAdkOscdimg == true
         ? "Windows ADK oscdimg.exe is installed (dual BIOS + UEFI). Built-in IMAPI2 is also ready for Fast ISO builds."
-        : "Built-in Windows IMAPI2 UEFI ISO writer is ready (zero ADK needed). Optional: install Windows ADK only for Legacy BIOS dual-boot.";
+        : "Built-in Windows IMAPI2 ISO engine is ready (dual BIOS + UEFI boot, zero Windows ADK needed).";
+
+    public void SeedDemoCaptureState()
+    {
+        _demoElevated = true;
+        _demoHasSelectedIso = true;
+        _selectedIsoPath = @"C:\ISO\Win11_24H2_English_x64.iso";
+
+        var editions = new List<WindowsEditionInfo>
+        {
+            new(1, "Windows 11 Home", "Windows 11 Home", "x64", "10.0.26100", 26100, 1742, 17_380_000_000L, "Client", ["en-US"]),
+            new(4, "Windows 11 Education", "Windows 11 Education", "x64", "10.0.26100", 26100, 1742, 17_820_000_000L, "Client", ["en-US"]),
+            new(6, "Windows 11 Pro", "Windows 11 Pro", "x64", "10.0.26100", 26100, 1742, 18_040_000_000L, "Client", ["en-US"])
+        };
+
+        Editions.Clear();
+        foreach (var ed in editions)
+        {
+            Editions.Add(ed);
+        }
+
+        IsoSummary = new IsoInspectionSummary(
+            IsoPath: _selectedIsoPath,
+            IsoFileName: "Win11_24H2_English_x64.iso",
+            IsoSizeBytes: 5_819_596_800L,
+            Sha256Hash: "b56b911418a263f712a1c42f8b0c9d3f4a8e7c10d2b6f3e9a54c1e8b7d20a9c4",
+            ImageSourceKind: ImageSourceKind.Wim,
+            ImageRelativePath: @"sources\install.wim",
+            HasBiosBoot: true,
+            HasUefiBoot: true,
+            Editions: editions,
+            RequiresElevation: false,
+            Warnings: []);
+
+        SelectedEdition = editions[2];
+        ApplyBalancedPrivacyCommand.Execute(null);
+        IconPack = SystemIconPackChoice.ProjectZeroMinimal;
+        IconTintHex = "Default";
+        ComputerName = "Workstation";
+
+        OnPropertyChanged(nameof(IsElevated));
+        OnPropertyChanged(nameof(ElevationPillText));
+        OnPropertyChanged(nameof(ShowRestartAsAdminButton));
+        OnPropertyChanged(nameof(HasSelectedIso));
+        OnPropertyChanged(nameof(IsEmptyIsoState));
+        OnPropertyChanged(nameof(SelectedIsoFileName));
+        OnPropertyChanged(nameof(SelectedIsoFolder));
+        OnPropertyChanged(nameof(SelectedIsoSizeText));
+        OnPropertyChanged(nameof(HasEditions));
+        OnPropertyChanged(nameof(NeedsElevationBanner));
+        StatusMessage = "Win11_24H2_English_x64.iso verified — Windows 11 Pro (x64, Build 26100) ready to build.";
+    }
 
     public IsoInspectionSummary? IsoSummary
     {

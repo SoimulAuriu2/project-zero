@@ -129,11 +129,15 @@ namespace ZeroBuilder.Setup
             {
                 if (SetupExecutor.IsSetupAlreadyCompleted())
                 {
+                    SetupExecutor.ClearStage2ResumeGuard();
                     SetupExecutor.EnsureExplorerShellRestored();
                     SetupExecutor.RestartExplorer();
                     Shutdown(0);
                     return;
                 }
+
+                // Guard against unexpected power loss or VM shutdown mid-Stage 2 before one-shot FirstLogonCommands completes
+                SetupExecutor.RegisterStage2ResumeGuard();
 
                 // Suspend Explorer cleanly via AutoRestartShell=0 while elevated FirstLogonCommands setup runs
                 SetupExecutor.SuspendExplorerForSetup();
