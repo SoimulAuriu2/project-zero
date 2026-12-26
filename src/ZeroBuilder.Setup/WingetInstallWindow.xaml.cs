@@ -4,8 +4,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace ZeroBuilder.Setup
 {
@@ -22,6 +24,7 @@ namespace ZeroBuilder.Setup
         public WingetInstallWindow(bool previewMode, IReadOnlyList<string> appIds)
         {
             InitializeComponent();
+            ApplySystemTheme();
             _previewMode = previewMode;
             _appIds = appIds;
 
@@ -30,6 +33,43 @@ namespace ZeroBuilder.Setup
             {
                 try { _cts.Cancel(); } catch { }
             };
+        }
+
+        private void ApplySystemTheme()
+        {
+            bool useLight = false;
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    if (key?.GetValue("AppsUseLightTheme") is int v)
+                    {
+                        useLight = v == 1;
+                    }
+                }
+            }
+            catch { }
+
+            if (!useLight) return;
+
+            Resources["CardBgBrush"] = FreezeBrush(0xFF, 0xFF, 0xFF);
+            Resources["CardBorderBrush"] = FreezeBrush(0xDC, 0xD5, 0xEC);
+            Resources["InkPrimaryBrush"] = FreezeBrush(0x17, 0x14, 0x22);
+            Resources["InkMutedBrush"] = FreezeBrush(0x5C, 0x56, 0x70);
+            Resources["AccentBrush"] = FreezeBrush(0x25, 0x63, 0xEB);
+            Resources["AccentTextBrush"] = FreezeBrush(0x1D, 0x4E, 0xD8);
+            Resources["TrackBgBrush"] = FreezeBrush(0xE8, 0xEC, 0xF5);
+            Resources["BtnBgBrush"] = FreezeBrush(0xF8, 0xFA, 0xFC);
+            Resources["BtnHoverBrush"] = FreezeBrush(0xEE, 0xF2, 0xF9);
+            Resources["BtnPressedBrush"] = FreezeBrush(0xE2, 0xE8, 0xF0);
+            Resources["BtnBorderBrush"] = FreezeBrush(0xD5, 0xDC, 0xE8);
+        }
+
+        private static SolidColorBrush FreezeBrush(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)

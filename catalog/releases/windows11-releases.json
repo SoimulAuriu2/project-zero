@@ -1,8 +1,15 @@
 {
   "catalogVersion": "1.0.0",
-  "lastVerifiedDate": "2026-12-12",
+  "lastVerifiedDate": "2026-12-26",
   "officialReferenceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
   "releases": [
+    {
+      "displayVersion": "22H2",
+      "osBuild": 22621,
+      "servicingStatus": "EndOfServicingPro",
+      "isSupportedForPro": false,
+      "notes": "Windows 11 22H2 Home/Pro reached end of servicing. Zero Builder can still build it, though upgrading to a currently supported release is recommended."
+    },
     {
       "displayVersion": "23H2",
       "osBuild": 22631,

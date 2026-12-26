@@ -1,9 +1,79 @@
 # Changelog
 
+All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
+
+## [1.5.7] - 2026-12-26
+
+### Fixed
+- **Invalid `winget source update` flag (`0x8A150002`)**: Removed the unsupported `--accept-source-agreements` flag from `winget source update` in both `ProjectZeroSetup.exe` (`RunWingetSourceUpdate`) and `ProjectZeroControl.exe` (`InstallWingetAppsAsync`).
+- **Stage 2 Winget corner card theme mismatch**: Updated `WingetInstallWindow` to read `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme` on launch, rendering in the Obsidian Graphite dark palette on dark desktops (matching `ProjectZeroControl`) and crisp light mode on light desktops.
+- **First-logon PowerShell timeouts**: Increased `RunFinishFirstLogon` timeouts for `BuildInternationalSettingsPowerShell` (`20s` -> `60s`) and `ms-screenclip` re-registration (`15s` -> `30s`) so low-power CPUs and VMs do not prematurely terminate them.
+- **Stale version constants**: Synchronized `BuilderVersion` in `ReportAndConfigExporter.cs`, `FirstBootSetupGenerator.cs`, `SetupModels.cs`, `SetupExecutor.cs`, `MainWindow.xaml` fallback labels, and `index.html` preview pills to `1.5.7`.
+
+### Changed
+- **Windows 11 `22H2` and future `27H2+` support metadata**: Added Windows 11 `22H2` (build `22621`, flagged as End of Servicing for Home/Pro) to `catalog/releases/windows11-releases.json`, updated `lastVerifiedDate` to `2026-12-26`, and clarified `ReleaseEvaluator` messaging for unlisted future builds (`27H2+`) so users know dynamic DISM/registry inspection continues to work.
+- Added unit tests covering `22H2` (`22621`) and an unlisted future build (`26400`) in `ReleaseEvaluatorTests`.
+- Updated `README.md` with a **Supported Windows 11 versions** table, added the VirtualBox UEFI 26H2 Pro (`26300`) verification entry under **Tested configurations**, and linked `CHANGELOG.md` from the header navigation.
+
+## [1.5.6] - 2026-12-26
+
+### Fixed
+- **Read-only UDF ISO file attribute bug caught in live VM testing**: Files copied off the read-only UDF ISO (`$OEM$`) kept `FileAttributes.ReadOnly` (`A R`), which caused `ProjectZeroControl` in-place updates and icon tinting to fail with `Access to the path 'C:\Windows\Web\ProjectZero\Icons\app-default.ico' is denied`. Added a `ClearReadOnly` helper before and after every write/copy/move/delete in `ControlEngine.cs` (both repos).
+- **Future ISO permissions**: Added a `ReadOnly` attribute cleanup loop during the Specialize pass in `SetupScriptGenerator.cs` covering `C:\Windows\Web\ProjectZero`, `C:\Program Files\Project Zero`, and `C:\Windows\Setup\ProjectZero`.
+- **Duplicate resume guard cleanup**: Removed an accidental duplicate `ClearStage2ResumeGuard()` call inside `LoadPinnedWingetVersions()` in `SetupExecutor.cs`.
+- **Repository media separation**: Kept Zero Builder's 1080p 5-step walkthrough `docs/assets/demo.gif` in `project-zero` and removed `control-demo.gif` (which now lives exclusively in `project-zero-control`).
+
+## [1.5.5] - 2026-12-26
+
+### Changed
+- **Cleaner Winget starter app grid**: Removed the inline version-pin text box from the starter apps grid and moved optional version pinning into a collapsible drawer so the grid stays compact and aligned.
+- Updated interactive **Project Zero Control** web preview on GitHub Pages to match the v1.5.5 UI and refined `Review & apply` sidebar counter styling.
+- Hardened icon pack restoration, Stage 2 resume recovery (`RunOnce\ProjectZeroStage2Resume`), and preset import guards (`cat-b-perf-defender-low-cpu`) plus logger locking.
+- Rebuilt 1080p 5-step `docs/assets/demo.gif` in matching studio style.
+
+## [1.5.4] - 2026-12-26
+
+### Fixed
+- **CloudContent tweak conflict**: Resolved a conflict between overlapping `CloudContent` registry keys in `ControlEngine` and live tweak detection.
+- **Everything app detection**: Tightened `voidtools.Everything` installed-app detection paths so it matches reliably across Program Files installs.
+- **Self-update restart flow**: Added an explicit **Restart Control now** button after in-place updates complete so users can immediately reload the updated binary.
+- **ProgID `DefaultIcon` registry value type**: Switched `DefaultIcon` overrides to `REG_EXPAND_SZ` so `%SystemRoot%` paths expand reliably across Explorer and shell components.
+
+## [1.5.3] - 2026-12-26
+
+### Added
+- **Full stock Windows 11 icon restoration**: Expanded `RestoreStockIcons` coverage to restore stock `HKLM` ProgID `DefaultIcon` values altered by older builds.
+- **Live anodized icon tint preview**: Compare `Current` vs `Preview` across 8 icons live before staging and applying tint changes.
+- **Installed starter app detection & floating Winget corner card**: Detects already-installed Winget apps (locking them as `Installed`) and shows a dark bottom-right corner progress card during installs.
+- **30 live reversible tweaks** and automatic GitHub update check on Control startup.
+
+### Changed
+- **ZIP-only main releases**: Dropped redundant standalone `.exe` release assets from `project-zero` releases (keeping `ZeroBuilder-win-x64.zip`, `ProjectZero-UpdatePack-win-x64.zip`, and `SHA256SUMS.txt`).
+
+## [1.5.2] - 2026-12-26
+
+### Added
+- Added **Google Chrome**, **OBS Studio**, and **WinRAR** to the curated Microsoft Winget starter apps catalog (15 apps total).
+- Made the **Pre-build diff** preview collapsible (compact by default, expandable and scrollable when opened).
+
+### Fixed
+- Resolved a `CS8600` nullable reference compiler warning so `-p:TreatWarningsAsErrors=true` stays clean.
+
+## [1.5.1] - 2026-12-26
+
+### Added
+- **`Review & apply` tab in Project Zero Control**: Stages tweak toggles, icon finish changes, sync task changes, and Winget apps with `From -> To` diffs before writing to the system.
+- Redesigned Project Zero Control with the **Obsidian Graphite** UI palette and GPU-composited transitions.
+- Added the interactive Project Zero Control section to `index.html` and added `SECURITY.md`.
+- Displayed the running app version (`v1.5.x`) in Zero Builder's Settings and diagnostics view.
+
+### Fixed
+- Hardened `ControlEngine` update host allowlisting, Zip Slip extraction checks, and async UI responsiveness; fixed the Updates navigation icon.
+
 ## [1.5.0] - 2026-12-26
 
 ### Added
-- **Project Zero Control & Updater (`ProjectZeroControl.exe`)**: Companion Windows app (installed to `C:\Program Files\Project Zero` with a Start Menu shortcut under `Project Zero`) that detects installed builds (including legacy v1.4.7 installs), downloads SHA-256-verified `ProjectZero-UpdatePack-win-x64.zip` updates from GitHub without touching user files or installed apps, provides one-click reversible toggles for every Project Zero setting, repairs the Settings app, installs Winget starter apps anytime, and runs a silent update-resilient icon sync task (`ProjectZeroIconSync`).
+- **Project Zero Control & Updater (`ProjectZeroControl.exe`)**: Companion Windows app (installed to `C:\Program Files\Project Zero` with a Start Menu shortcut under `Project Zero`) that detects installed builds (including legacy v1.4.0-v1.4.7 installs), downloads SHA-256-verified `ProjectZero-UpdatePack-win-x64.zip` updates from GitHub without touching user files or installed apps, provides one-click reversible toggles, repairs the Settings app, installs Winget starter apps anytime, and runs a silent update-resilient icon sync task (`ProjectZeroIconSync`).
 - **Shareable JSON Presets (`v1.5`)**: Import/Export portable JSON presets from the sidebar anytime (even before selecting an ISO). Strips local driver/wallpaper paths on export, preserves toggles, icon tint, Winget pinned versions, and the FAT32 split-image flag, supports legacy v1.0 configs, and enforces Category C protection locks on import.
 - **Plain-Text Pre-Build Diff**: Live scrollable diff preview on Review & build with Copy and Export `.txt` actions listing every package removed, capability/feature touched, registry policy, unattend/style setting, audited driver, Winget starter app, and protected component.
 - **Pre-Build Driver Signature & `.sys` Audit**: Checks Authenticode signatures on `.inf`, `.cat`, and `.sys` files and verifies whether each `.sys` kernel driver digest appears inside a valid signed `.cat`, warning about Secure Boot and Memory Integrity risks before building.
@@ -13,10 +83,20 @@
 
 ### Fixed
 - **Icon consistency after Windows Updates and restarts**: Added `Shell Icons` index `5`, `Classes\Folder`, `Directory`, and `Drive` `DefaultIcon` overrides across `HKLM` and `HKCU`, missing KnownFolder CLSIDs (Favorites, Links, Contacts, Saved Games, Searches, 3D Objects), `Favorites` `desktop.ini` with `PathMakeSystemFolderW`, `:Zone.Identifier` stripping on local `.ico` files, and the `ProjectZeroIconSync` scheduled task triggered at logon and after Windows Update Event ID 19.
-- **Settings app unresponsiveness during Windows Updates**: Removed machine-wide `HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy\LetAppsRunInBackground = 2` (using safe per-user keys instead) and released WUA COM objects cleanly after Stage 2 update scans. Existing v1.4.7 installs are automatically cleaned up by `ProjectZeroControl` in-place upgrades and Repair Settings.
+- **Settings app unresponsiveness during Windows Updates**: Removed machine-wide `HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy\LetAppsRunInBackground = 2` (using safe per-user keys instead) and released WUA COM objects cleanly after Stage 2 update scans.
 - **Edge update behavior**: Added `HideFirstRunExperience = 1`, `AutoImportAtFirstRun = 4`, `ShowRecommendationsEnabled = 0`, and `PromotionalTabsEnabled = 0` to `cat-b-edge-background-off` alongside `HKCU\Software\Classes\MSEdgeHTM` / `MSEdgePDF` icon overrides.
 - **Offline Winget window auto-closing**: `WingetInstallWindow` now stays open with an `Open folder` button whenever offline or when any app fails so users always find the retry script.
 - **Cross-disk UEFI dual-boot in WinPE**: `ProjectZeroWinPE.exe` now scans other GPT disks for an existing EFI System partition when installing onto a partition of a secondary disk.
+
+## [1.4.7] - 2026-12-21
+
+### Added
+- **Automated SHA-256 release verification**: GitHub Actions now computes and uploads `SHA256SUMS.txt` alongside every release ZIP and appends the hash block directly to the release notes.
+- **README verification & tested hardware**: Added "Verify Download (SHA-256)" PowerShell instructions, clarified native Windows IMAPI2 ISO authoring (no Windows ADK or third-party `oscdimg.exe`), and added the Celeron J1900 Legacy BIOS (MBR) tested configuration table with full-width screenshots.
+
+### Fixed
+- Restored proper UTF-8 (no BOM) encoding across `README.md` to eliminate mojibake characters.
+- Updated GitHub Pages with square PNG/ICO favicons, `apple-touch-icon`, `WebSite` JSON-LD structured data, `og:site_name`, `sitemap.xml`, `robots.txt`, and dynamic latest-release download links.
 
 ## [1.4.6] - 2026-12-21
 
@@ -79,51 +159,71 @@
 - Defender low-CPU scan ceiling (`cat-b-perf-defender-low-cpu`, `AvgCPULoadFactor=25`) enabled in Gaming and Max clean presets.
 - Structured GitHub Issue templates (`.github/ISSUE_TEMPLATE/`).
 
-## [1.0.0] - [1.3.4] - 2026-12-13 to 2026-12-20
+## [1.3.4] - 2026-12-20
+
+### Fixed
+- Fixed Control Panel and shell icon mappings across Windows Explorer.
+- Added Hibernation off to the Gaming preset and capped Defender background scan CPU at 25%.
+- Stabilized `Progress<double>` timing in the IMAPI2 ISO automated test.
+
+## [1.3.3] - 2026-12-20
+
+### Fixed
+- Fixed Windows Update Agent (`BeginSearch`) COM `TypeMismatch` error and eliminated software-rendering stutter during Stage 2 Setup.
+- Removed square progress-bar caps and stopped the Project Zero icon from leaking onto generic `.exe` files.
+- Added low-footprint optimizations verified on a Celeron J1900 mini PC.
+
+## [1.3.1] - 2026-12-17
 
 ### Added and Fixed
-- Native C++20 WinPE GPT/MBR boot installer (`ProjectZeroWinPE.exe`) and `.NET Framework 4.7.2` Stage 2 setup (`ProjectZeroSetup.exe`) with first-boot Defender, driver, and patch update step.
-- 46-icon Titanium-Slate system icon pack with live spectrum/saturation tinting, Registry/CLSID/`desktop.ini` application, and one-click `Restore-Defaults` recovery.
-- Bundled 4K wallpapers (`Obsidian Bloom`, `Graphite Wave`), optional GitHub wallpaper gallery, CompactOS and Reserved Storage toggles, and single-edition ISO trimming.
+- Fixed Legacy BIOS MBR `bcdboot` configuration so non-UEFI machines boot cleanly.
+- Added adaptive UI scaling across `800x600` to `4K` and automatic best-resolution switching for WinPE and Setup cards.
+- Auto-incremented output ISO filenames to prevent overwriting existing ISOs and stripped PowerShell CLIXML noise from IMAPI2 errors.
+- Removed accidental MSVC `.obj` build artifacts from the repository root and updated README documentation for GPT/MBR, BitLocker opt-out, and WinPE link libraries.
+
+## [1.3.0] - 2026-12-17
+
+### Added
+- **First-boot System & Driver Updates step**: Optional Defender, hardware driver, and cumulative Windows Update installer during Stage 2 setup (`ProjectZeroSetup.exe`).
+- **Silent BitLocker auto-encryption opt-out**: Sets `PreventDeviceEncryption = 1` on custom installs.
+- **`Restore-Defaults.cmd`**: One-click launcher for reverting icons and optional policies.
+- Smooth ease-out Stage 2 transitions with `BitmapCache`, headless `specialize` execution, and Ko-fi sponsorship badges.
+
+## [1.2.0] - 2026-12-16
+
+### Added and Fixed
+- Added a sculpted Titanium-Slate Microsoft Edge wave shortcut icon (bringing the icon pack to 46 `.ico` files).
+- Persisted selected Region and Keyboard layout across user switching during Setup.
+- Fixed IMAPI2 self-contained `System.dll` collision, `shell-wallpapers` master branch URL, modal header alignment, and Windows 11 `AccentPalette` generation.
+- Improved temporary setup user cleanup, Quick Access icons, CompactOS/Reserved Storage toggles, and removed local machine paths and the dry-run button.
+
+## [1.1.0] - 2026-12-16
+
+### Added and Fixed
+- Added live anodized icon color spectrum customizer and visual wallpaper gallery with local folder browser.
+- Fixed `SapphireColor` XAML crash, hardened security and CI least-privilege permissions, and optimized live icon and wallpaper preview performance.
+
+## [1.0.0] - 2026-12-15
+
+### Added
+- First public portable release (`ZeroBuilder-win-x64.zip`) including `LICENSE`, `README.md`, native C++20 WinPE GPT/MBR installer (`ProjectZeroWinPE.exe`), `.NET Framework 4.7.2` Stage 2 setup (`ProjectZeroSetup.exe`), 45-icon Titanium-Slate pack, and 4K default wallpapers (`Obsidian Bloom`, `Graphite Wave`).
 
 ## [0.3.0] - 2026-12-13 (Milestone 3 - Zero-ADK Bootable ISO, Fast Light Mode & Fluid Blue System Icons)
 
 ### Added
-- **Zero-ADK Bootable UEFI ISO Creation (`IsoGeneratorService`):**
-  - Automatically falls back to built-in Windows `IMAPI2` COM API (`IMAPI2FS.MsftFileSystemImage` with UDF `0x102` and UEFI El Torito `PlatformId = 0xEF`) when Windows ADK `oscdimg.exe` is not installed.
-  - Supports zero-copy recursive `$OEM$` + `autounattend.xml` overlay merging directly from a mounted read-only ISO drive via `IStream`.
-- **Fast Light ISO Mode (`OfflineOptimizationEngine`, `SetupScriptGenerator`, `UnattendGenerator`):**
-  - Builds a bootable customized Windows 11 ISO without unpacking a 25 GB `install.wim` mount (~15 MB overlay staging + output ISO), applying approved AppX removals, Capability/Feature changes, Privacy/Gaming policies, dark/light style, Taskbar/Explorer tweaks, 4K wallpaper, and custom system icons cleanly during Windows Setup's `specialize` pass while preserving Microsoft Store, Defender, and Windows Update.
-  - Keeps Full Offline DISM WIM servicing available as a selectable build mode.
-- **Upgraded & Expanded Fluid Luminous Blue Icon Pack (`CustomIcons\pack\`):**
-  - 13 cohesive transparent multi-resolution (`16, 32, 48, 64, 256`) `.ico` icons styled after `CustomIcons\1.jpeg` (`network`, `this-pc`, `folder`, `folder-open`, `user-folder`, `drive-os`, `drive-fixed`, `drive-usb`, `drive-optical`, `recycle-empty`, `recycle-full`, `control-panel`, `file-generic`).
-  - Applied cleanly via verified `HKLM\...\Explorer\Shell Icons` (`0,3,4,7,8,9,11,15,17,18,31,32,107`) and Default User `CLSID\DefaultIcon` keys with zero system DLL patching, plus live icon strip preview in **Style & account**.
-- **Additional Safe Category B Options & Style Tweaks:**
-  - Added `cat-b-gaming-disable-gamedvr`, `cat-b-privacy-start-websearch`, `cat-b-privacy-lockscreen-tips`, `cat-b-privacy-delivery-opt`, `cat-b-privacy-remote-assist`, `cat-b-feat-xps`, `cat-b-feat-workfolders`, plus `ShowHiddenFiles` and `EnableTaskbarEndTask` Explorer/Taskbar settings.
+- **Zero-ADK Bootable UEFI ISO Creation (`IsoGeneratorService`)**: Automatically uses built-in Windows `IMAPI2` COM API (`IMAPI2FS.MsftFileSystemImage` with UDF `0x102` and UEFI El Torito `PlatformId = 0xEF`) without requiring Windows ADK `oscdimg.exe`.
+- **Fast Light ISO Mode (`OfflineOptimizationEngine`, `SetupScriptGenerator`, `UnattendGenerator`)**: Builds a bootable customized Windows 11 ISO without unpacking a 25 GB `install.wim` mount (~15 MB overlay staging + output ISO).
+- **Expanded Fluid Luminous Blue Icon Pack (`CustomIcons\pack\`)**: 13 cohesive transparent multi-resolution (`16, 32, 48, 64, 256`) `.ico` icons applied via `HKLM\...\Explorer\Shell Icons` and `CLSID\DefaultIcon` with zero system DLL patching.
+- Additional Category B options (`gamedvr`, `start-websearch`, `lockscreen-tips`, `delivery-opt`, `remote-assist`, `xps`, `workfolders`) plus `ShowHiddenFiles` and `EnableTaskbarEndTask`.
 
 ## [0.2.0] - 2026-12-12 (Milestone 2 - Optimization Engine & UI/UX Polish)
 
 ### Added
-- **Milestone 2 Offline Optimization Engine (`OfflineOptimizationEngine`, `OfflineRegistryServicer`, `DependencyChecker`, `ProfilePresetService`):**
-  - Profile presets (`Minimal safe`, `Balanced privacy`, `Gaming clean`) with Category C protection locked.
-  - Dependency validation before servicing (warns on legacy WMP removal or low-res placeholder wallpapers; hard-blocks any protected Category C tamper).
-  - Safe Dry-Run simulation exporting Markdown + JSON servicing plans without requiring elevation or modifying files.
-  - Live elevated offline servicing into an isolated working `install.wim` (AppX removal, optional capability removal, allowlisted `reg.exe` offline hive policies with verification + guaranteed `reg unload`, optional dark theme & wallpaper staging, post-servicing Store/Defender integrity check before `/Commit`).
-- **UI/UX, Brand Icon & Performance Optimization:**
-  - Custom multi-resolution Zero Builder icon (`Assets\zero-builder.ico` 16-256px) and matching geometric `Ø` brand mark.
-  - Frozen brushes (`po:Freeze="True"`), virtualized recycling lists/grids, and GPU-composited `Opacity` + `TranslateTransform` view transitions gated by `SystemParameters.ClientAreaAnimation`.
+- **Offline Optimization Engine**: Profile presets (`Minimal safe`, `Balanced privacy`, `Gaming clean`), dependency validation, safe Dry-Run simulation, and elevated offline WIM servicing with guaranteed `reg unload` and Store/Defender integrity checks.
+- Custom multi-resolution Zero Builder icon (`Assets\zero-builder.ico` 16-256px), frozen brushes, virtualized lists/grids, and GPU-composited transitions.
 
 ## [0.1.0] - 2026-12-12 (Milestone 1 - Zero Builder v0.1)
 
 ### Added
 - Solution structure (`ZeroBuilder.Core`, `ZeroBuilder.Infrastructure`, `ZeroBuilder.Application`, `ZeroBuilder.UI`, `ZeroBuilder.Tests`) targeting `.NET 10`.
-- Portable path resolution (`PortablePathResolver`) supporting relative `catalog\`, `work\`, `logs\`, and `output\` directories plus same-directory export next to the source ISO with strict non-overwrite guards.
-- Declarative catalogs under `catalog\releases\` and `catalog\modifications\` (Categories A, B, and C).
-- `ProtectedComponentGuard` enforcing non-negotiable protection for Microsoft Defender, Windows Update, Microsoft Store, Recovery, Networking, Gaming Services, and core app frameworks.
-- Read-only ISO mounting (`IsoMounter`), streaming SHA-256 verification, `/English` DISM output parsers, ESD-to-WIM caching, and `/Mount-Image /ReadOnly` + `/Unmount-Image /Discard` cleanup.
-- Native WPF dark-neutral desktop UI with ISO & Preflight, Inventory Explorer, Modification Review & Approvals, Export & Build Preview, and Logs & Diagnostics views.
-- Structured `.log` and `.jsonl` session logging.
-- xUnit unit test suite covering DISM parsers, Category C guards, modification matching, release evaluation, catalog validation, and config export round-trips.
-
-### Scope Boundaries
-- Read-only analysis and approval configuration only; offline servicing (Milestone 2), ISO generation (Milestone 3), and VM validation (Milestone 4) are not yet executed.
+- Portable path resolution, declarative JSON catalogs under `catalog\releases\` and `catalog\modifications\`, `ProtectedComponentGuard`, read-only ISO mounting, streaming SHA-256 verification, `/English` DISM parsers, ESD-to-WIM caching, structured `.log`/`.jsonl` logging, WPF desktop UI, and xUnit unit tests.

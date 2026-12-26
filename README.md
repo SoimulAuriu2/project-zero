@@ -21,9 +21,11 @@ A desktop app that builds a cleaner, bootable Windows 11 ISO from official Micro
 
 <p>
   <a href="#how-to-install-and-use">How to use</a> &nbsp;&middot;&nbsp;
+  <a href="#supported-windows-11-versions">Windows versions</a> &nbsp;&middot;&nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp;&middot;&nbsp;
   <a href="#what-stays-safe-and-what-you-can-change">What changes</a> &nbsp;&middot;&nbsp;
   <a href="#undoing-changes-with-restore-defaults">Undo changes</a> &nbsp;&middot;&nbsp;
+  <a href="CHANGELOG.md">Changelog</a> &nbsp;&middot;&nbsp;
   <a href="#building-from-source">Build from source</a> &nbsp;&middot;&nbsp;
   <a href="#credits-and-legal-notice">Credits and legal</a>
 </p>
@@ -53,6 +55,21 @@ You do not need any coding tools or scripts to build your own ISO.
 During installation, the built-in Project Zero installer automatically detects UEFI (GPT) or Legacy BIOS (MBR) firmware, partitions your drive, and injects any staged `.inf` drivers offline. On first boot, Stage 2 launches **Project Zero Setup** (pick your region, keyboard layout, local account name, and PC name offline without a Microsoft account) or runs automatically after **Microsoft Online OOBE** if you choose to sign in with a Microsoft account, letting you install optional Defender/driver/Windows updates and starter apps via Microsoft Winget.
 
 You need a Windows 11 x64 PC with administrator rights and about 6 to 8 GB of free disk space for the output ISO (or more if you choose Full Offline WIM mode with all editions kept).
+
+---
+
+## Supported Windows 11 versions
+
+Zero Builder inspects packages, capabilities, optional features, and editions dynamically from your source ISO via DISM, builds bootable media with Windows' built-in IMAPI2 engine, and applies reversible policies and icons without patching system DLLs. That lets it handle current, legacy, and upcoming Windows 11 feature updates:
+
+| Windows 11 release | OS build | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| **22H2** | 22621 | Works (EOS warning) | Supported for building. Home/Pro reached Microsoft end of servicing; upgrading to a supported release is recommended. |
+| **23H2** | 22631 | Works (EOS warning) | Supported for building. Home/Pro reached Microsoft end of servicing; upgrading to a supported release is recommended. |
+| **24H2** | 26100 | Supported | General Availability / LTSC channel. Get Started lives inside `MicrosoftWindows.Client.CBS`, so Zero Builder suppresses it safely via policy instead of removing the shell package. |
+| **25H2** | 26200 | Supported | General Availability release. |
+| **26H2** | 26300 | Supported & tested | Verified end-to-end on both physical Legacy BIOS (MBR) hardware and VirtualBox UEFI (GPT). |
+| **27H2+ (future)** | 26400+ | Forward-compatible | Unlisted Windows 11 builds (`>= 22000`) can still be built with an informational notice. If Microsoft renames an inbox AppX package or changes a Group Policy key in a future release, that specific entry skips harmlessly and can be updated in `catalog/modifications/`. |
 
 ---
 
@@ -138,7 +155,7 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 | Privacy and background options | Required diagnostic level, Advertising ID, Edge background and startup boost off, Game DVR capture, Consumer Features, Widgets, and Chat | Optional policies and Edge defaults. Everything remains reversible in Windows or with the restore script. |
 | Appearance and setup defaults | Dark mode, bundled 4K wallpapers plus an opt-in online wallpaper browser, 46-icon Titanium-Slate pack with live color spectrum tinting, Clipboard History, daily Storage Sense, CompactOS and Reserved Storage toggles, single-edition ISO trimming, silent BitLocker auto-encryption opt-out, and `LabConfig` hardware bypass | Applied during install or on first sign-in without touching your original ISO. |
 | Drivers and starter apps | Optional `.inf` hardware driver folder injection (with pre-build Authenticode `.inf`/`.cat`/`.sys` audit, WinPE boot media, and host driver export) plus 15 curated Microsoft Winget starter apps (0 selected by default, optional version pinning with automatic fallback to latest) | Drivers apply offline via `dism /Add-Driver /Recurse` (never `/ForceUnsigned`); chosen Winget apps install silently inside your real desktop session. |
-| Presets, diff, and Control app | Shareable v1.5 JSON presets, plain-text pre-build diff, optional FAT32 `install.swm` splitting (`DISM /Split-Image`), and **Project Zero Control** (`ProjectZeroControl.exe`, 271 KB) for in-place GitHub updates, live icon tint previews, 30 reversible tweaks, and update-resilient icon syncing | Existing `v1.4.0`–`v1.4.7` installs can upgrade in place via `ProjectZeroControl.exe` without losing files, apps, or drivers. |
+| Presets, diff, and Control app | Shareable v1.5 JSON presets, plain-text pre-build diff, optional FAT32 `install.swm` splitting (`DISM /Split-Image`), and **Project Zero Control** (`ProjectZeroControl.exe`, 267 KB) for in-place GitHub updates, live icon tint previews, 30 reversible tweaks, and update-resilient icon syncing | Existing `v1.4.0`–`v1.4.7` installs can upgrade in place via `ProjectZeroControl.exe` without losing files, apps, or drivers. |
 
 ---
 
@@ -147,6 +164,7 @@ All modifications are stored as JSON definitions under `catalog/modifications/` 
 | CPU | RAM | Firmware | Windows | Result |
 | :--- | :--- | :--- | :--- | :--- |
 | Intel Celeron J1900 (4 cores, 1.99 GHz) | 3.7 GB usable DDR3 | Legacy BIOS (MBR) | Windows 11 Pro 26H2 (build 26300) | Installed on a 59.5 GB SATA SSD. At idle: about 2.0 GB RAM in use, 5% CPU, 1% disk (129 processes). 25.1 GB used on C: after setup. |
+| VirtualBox 7.2 VM (`piix3`, 2 vCPUs, hyperv paravirt) | 4.0 GB | UEFI (GPT) | Windows 11 Pro 26H2 (build 26300) | Stage 1 WinPE (`CompactOS` + Reserved Storage off), Specialize, Stage 2 (6 screens), and first boot succeeded. Defender, Windows Update, and Store active; BitLocker auto-encryption off; OneDrive & Get Started removed; `VLC` installed silently via Winget; live `ProjectZeroControl` upgrade (`v1.5.4` -> `v1.5.6`), icon tint (`#8B5CF6`) and revert verified. |
 
 <p align="center">
   <img src="docs/assets/tested/mini-pc-idle.webp" alt="Task Manager on the Celeron J1900 mini PC at idle" width="880" />

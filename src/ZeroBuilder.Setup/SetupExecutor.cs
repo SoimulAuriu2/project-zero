@@ -1427,7 +1427,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         if (parts.Length == 4 && int.TryParse(parts[0], out int geoId))
                         {
                             string ps = BuildInternationalSettingsPowerShell(geoId, parts[1], parts[2], parts[3], copyToSystem: false);
-                            RunPowerShellFile(ps, Log, 20000);
+                            RunPowerShellFile(ps, Log, 60000);
                         }
                         File.Delete(LocaleChoicePath);
                     }
@@ -1444,7 +1444,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                                 "$clipPkg = Get-AppxPackage -AllUsers Microsoft.ScreenSketch -ErrorAction SilentlyContinue | Select-Object -First 1; " +
                                 "if ($clipPkg -and $clipPkg.InstallLocation) { $m = Join-Path $clipPkg.InstallLocation 'AppXManifest.xml'; if (Test-Path $m) { Add-AppxPackage -DisableDevelopmentMode -Register $m -ErrorAction SilentlyContinue } }",
                                 Log,
-                                15000);
+                                30000);
                         }
                     }
                 }
@@ -1709,7 +1709,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     }
                 }
 
-                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.6" : plan.BuilderVersion.Trim();
+                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.7" : plan.BuilderVersion.Trim();
                 string verFile = Path.Combine(installDir, "version.json");
                 if (!File.Exists(verFile))
                 {
@@ -2191,7 +2191,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     p.StartInfo = new ProcessStartInfo
                     {
                         FileName = wingetExe,
-                        Arguments = "source update --name winget --accept-source-agreements --disable-interactivity",
+                        Arguments = "source update --name winget --disable-interactivity",
                         UseShellExecute = false,
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,

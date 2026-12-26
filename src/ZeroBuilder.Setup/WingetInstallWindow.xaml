@@ -15,8 +15,21 @@
         TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType"
         UseLayoutRounding="True">
-    <Border Background="#FFFFFF"
-            BorderBrush="#DCD5EC"
+    <Window.Resources>
+        <SolidColorBrush x:Key="CardBgBrush" Color="#13161D" />
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#323849" />
+        <SolidColorBrush x:Key="InkPrimaryBrush" Color="#F3F5F8" />
+        <SolidColorBrush x:Key="InkMutedBrush" Color="#8E96A8" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#3B82F6" />
+        <SolidColorBrush x:Key="AccentTextBrush" Color="#60A5FA" />
+        <SolidColorBrush x:Key="TrackBgBrush" Color="#202532" />
+        <SolidColorBrush x:Key="BtnBgBrush" Color="#1D212B" />
+        <SolidColorBrush x:Key="BtnHoverBrush" Color="#262C3A" />
+        <SolidColorBrush x:Key="BtnPressedBrush" Color="#171B24" />
+        <SolidColorBrush x:Key="BtnBorderBrush" Color="#323849" />
+    </Window.Resources>
+    <Border Background="{DynamicResource CardBgBrush}"
+            BorderBrush="{DynamicResource CardBorderBrush}"
             BorderThickness="1"
             CornerRadius="14"
             Padding="18,15,18,16"
@@ -25,13 +38,13 @@
             <Grid Margin="0,0,0,10">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Grid Width="16" Height="16" Margin="0,0,8,0">
-                        <Ellipse Width="12" Height="12" Stroke="#171422" StrokeThickness="1.8" />
-                        <Line X1="3" Y1="12" X2="12" Y2="3" Stroke="#5B46D9" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Ellipse Width="12" Height="12" Stroke="{DynamicResource InkPrimaryBrush}" StrokeThickness="1.8" />
+                        <Line X1="3" Y1="12" X2="12" Y2="3" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                     </Grid>
-                    <TextBlock Text="Project Zero · Starter apps" FontSize="12.5" FontWeight="SemiBold" Foreground="#171422" />
+                    <TextBlock Text="Project Zero · Starter apps" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource InkPrimaryBrush}" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock x:Name="TxtPct" Text="0%" FontSize="12" FontWeight="SemiBold" Foreground="#5B46D9" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock x:Name="TxtPct" Text="0%" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                     <Button x:Name="BtnMinimize"
                             Width="24" Height="22"
                             Cursor="Hand"
@@ -40,11 +53,11 @@
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bg" Background="Transparent" CornerRadius="6">
-                                    <Path Data="M 7,12 L 17,12" Stroke="#5C5670" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    <Path Data="M 7,12 L 17,12" Stroke="{DynamicResource InkMutedBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bg" Property="Background" Value="#F2EFFB" />
+                                        <Setter TargetName="Bg" Property="Background" Value="{DynamicResource TrackBgBrush}" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
@@ -53,11 +66,11 @@
                 </StackPanel>
             </Grid>
 
-            <TextBlock x:Name="TxtHeadline" Text="Preparing Winget..." FontSize="14.5" FontWeight="SemiBold" Foreground="#171422" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="TxtDetail" Text="Connecting to Microsoft Winget catalog..." FontSize="12" Foreground="#5C5670" Margin="0,4,0,12" TextWrapping="Wrap" />
+            <TextBlock x:Name="TxtHeadline" Text="Preparing Winget..." FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="TxtDetail" Text="Connecting to Microsoft Winget catalog..." FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="0,4,0,12" TextWrapping="Wrap" />
 
-            <Border x:Name="Track" Height="8" CornerRadius="4" Background="#ECE8F6">
-                <Border x:Name="Fill" Height="8" Width="8" CornerRadius="4" HorizontalAlignment="Left" Background="#5B46D9" />
+            <Border x:Name="Track" Height="8" CornerRadius="4" Background="{DynamicResource TrackBgBrush}">
+                <Border x:Name="Fill" Height="8" Width="8" CornerRadius="4" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" />
             </Border>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
@@ -72,17 +85,17 @@
                         Click="BtnOpenFolder_Click">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="#F9F8FC" BorderBrush="#DFD9EE" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <Border x:Name="Bd" Background="{DynamicResource BtnBgBrush}" BorderBrush="{DynamicResource BtnBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#F2EFFB" />
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnHoverBrush}" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
-                    <Button.Foreground>#5B46D9</Button.Foreground>
+                    <Button.Foreground>{DynamicResource AccentTextBrush}</Button.Foreground>
                     <Button.FontSize>12.5</Button.FontSize>
                     <Button.FontWeight>Medium</Button.FontWeight>
                 </Button>
@@ -95,15 +108,15 @@
                         Click="BtnAction_Click">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="#F9F8FC" BorderBrush="#DFD9EE" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <Border x:Name="Bd" Background="{DynamicResource BtnBgBrush}" BorderBrush="{DynamicResource BtnBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#F2EFFB" />
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnHoverBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#E7E2F6" />
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BtnPressedBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter TargetName="Bd" Property="Opacity" Value="0.6" />
@@ -111,7 +124,7 @@
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
-                    <Button.Foreground>#171422</Button.Foreground>
+                    <Button.Foreground>{DynamicResource InkPrimaryBrush}</Button.Foreground>
                     <Button.FontSize>12.5</Button.FontSize>
                     <Button.FontWeight>Medium</Button.FontWeight>
                 </Button>

@@ -49,8 +49,8 @@ public sealed class ReleaseEvaluator
         {
             displayVersion = $"Build {edition.MajorBuild}";
             isSupported = false;
-            summary = $"Unlisted Windows 11 build {edition.MajorBuild}.{edition.ServicePackBuild}. Verify support status against Microsoft Learn before building.";
-            warnings.Add($"Build {edition.MajorBuild} is not listed in local catalog v{catalog.CatalogVersion} (last verified {catalog.LastVerifiedDate}). It may be an Insider Preview or newer release.");
+            summary = $"Unlisted Windows 11 build {edition.MajorBuild}.{edition.ServicePackBuild}. Zero Builder inspects packages, capabilities, and features dynamically, so newer releases (such as 27H2+) can still be built; verify servicing status on Microsoft Learn.";
+            warnings.Add($"Build {edition.MajorBuild} is not listed in local catalog v{catalog.CatalogVersion} (last verified {catalog.LastVerifiedDate}). It may be a newer feature update (such as 27H2+) or Insider Preview.");
         }
         else
         {

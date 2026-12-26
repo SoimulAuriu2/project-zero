@@ -121,7 +121,7 @@ namespace ZeroBuilder.Control
 
     public static class ControlEngine
     {
-        public const string CurrentAppVersion = "1.5.6";
+        public const string CurrentAppVersion = "1.5.7";
         public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
         public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
         public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");
@@ -1631,7 +1631,7 @@ namespace ZeroBuilder.Control
             }
 
             reportProgress(6, "Updating Winget catalog...", "Refreshing Microsoft Winget package source...");
-            RunProcess(wingetPath!, "source update --name winget --accept-source-agreements --disable-interactivity", 60000);
+            RunProcess(wingetPath!, "source update --name winget --disable-interactivity", 60000);
 
             int ok = 0;
             for (int i = 0; i < apps.Count; i++)
