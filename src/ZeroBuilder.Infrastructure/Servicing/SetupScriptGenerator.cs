@@ -36,6 +36,9 @@ public static class SetupScriptGenerator
         sb.AppendLine("    Add-Content -Path $LogPath -Value \"[$ts] $msg\" -Encoding UTF8 -ErrorAction SilentlyContinue");
         sb.AppendLine("}");
         sb.AppendLine("Write-PZLog 'Starting PROJECT ZERO fast specialize pass...'");
+        sb.AppendLine("foreach ($pzDir in @('C:\\Windows\\Web\\ProjectZero', 'C:\\Program Files\\Project Zero', 'C:\\Windows\\Setup\\ProjectZero')) {");
+        sb.AppendLine("    if (Test-Path $pzDir) { Get-ChildItem -Path $pzDir -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Attributes -band [System.IO.FileAttributes]::ReadOnly) { $_.Attributes = $_.Attributes -band (-bnot [System.IO.FileAttributes]::ReadOnly) } } }");
+        sb.AppendLine("}");
         sb.AppendLine();
         sb.AppendLine("function Normalize-RegRoot([string]$Key) {");
         sb.AppendLine("    if ($Key.StartsWith('HKLM\\')) { return 'HKEY_LOCAL_MACHINE\\' + $Key.Substring(5) }");

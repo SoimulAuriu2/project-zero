@@ -121,7 +121,7 @@ namespace ZeroBuilder.Control
 
     public static class ControlEngine
     {
-        public const string CurrentAppVersion = "1.5.5";
+        public const string CurrentAppVersion = "1.5.6";
         public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
         public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
         public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");
@@ -355,11 +355,26 @@ namespace ZeroBuilder.Control
             return info;
         }
 
+        private static void ClearReadOnly(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return;
+                var attrs = File.GetAttributes(path);
+                if ((attrs & FileAttributes.ReadOnly) != 0)
+                {
+                    File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
+                }
+            }
+            catch { }
+        }
+
         public static void SaveInstalledVersion(string version, string iconPack, string iconTintHex)
         {
             Directory.CreateDirectory(InstallDir);
             string json =
                 $"{{\"version\":\"{EscJson(version)}\",\"iconPack\":\"{EscJson(iconPack)}\",\"iconTintHex\":\"{EscJson(iconTintHex)}\",\"builtUtc\":\"{DateTimeOffset.UtcNow:O}\"}}";
+            ClearReadOnly(VersionJsonPath);
             File.WriteAllText(VersionJsonPath, json, new UTF8Encoding(false));
             Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\ProjectZero", "InstalledVersion", version, RegistryValueKind.String);
             Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\ProjectZero", "IconPack", iconPack, RegistryValueKind.String);
@@ -879,7 +894,9 @@ namespace ZeroBuilder.Control
                     foreach (var f in srcFiles)
                     {
                         string dest = Path.Combine(IconsOriginalDir, Path.GetFileName(f));
+                        ClearReadOnly(dest);
                         File.Copy(f, dest, overwrite: true);
+                        ClearReadOnly(dest);
                         try { DeleteFileW(dest + ":Zone.Identifier"); } catch { }
                     }
                 }
@@ -893,7 +910,9 @@ namespace ZeroBuilder.Control
                     foreach (var f in existing)
                     {
                         string dest = Path.Combine(IconsOriginalDir, Path.GetFileName(f));
+                        ClearReadOnly(dest);
                         File.Copy(f, dest, overwrite: true);
+                        ClearReadOnly(dest);
                         try { DeleteFileW(dest + ":Zone.Identifier"); } catch { }
                     }
                 }
@@ -922,6 +941,7 @@ namespace ZeroBuilder.Control
                     byte[] raw = File.ReadAllBytes(f);
                     byte[] tinted = TintIcoBytes(raw, targetHue, targetSat);
                     string dest = Path.Combine(IconsDir, Path.GetFileName(f));
+                    ClearReadOnly(dest);
                     File.WriteAllBytes(dest, tinted);
                     try { DeleteFileW(dest + ":Zone.Identifier"); } catch { }
                 }
@@ -933,7 +953,9 @@ namespace ZeroBuilder.Control
                     string dest = Path.Combine(IconsDir, Path.GetFileName(f));
                     if (!string.Equals(Path.GetFullPath(f), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
                     {
+                        ClearReadOnly(dest);
                         File.Copy(f, dest, overwrite: true);
+                        ClearReadOnly(dest);
                     }
                     try { DeleteFileW(dest + ":Zone.Identifier"); } catch { }
                 }
@@ -1098,7 +1120,10 @@ namespace ZeroBuilder.Control
                         {
                             foreach (var f in Directory.GetFiles(newIconsDir, "*.ico"))
                             {
-                                File.Copy(f, Path.Combine(IconsDir, Path.GetFileName(f)), overwrite: true);
+                                string dest = Path.Combine(IconsDir, Path.GetFileName(f));
+                                ClearReadOnly(dest);
+                                File.Copy(f, dest, overwrite: true);
+                                ClearReadOnly(dest);
                             }
                         }
                     }
@@ -1142,10 +1167,13 @@ namespace ZeroBuilder.Control
                         if (string.Equals(Path.GetFullPath(selfPath), Path.GetFullPath(targetCtrl), StringComparison.OrdinalIgnoreCase))
                         {
                             string oldPath = targetCtrl + ".old";
-                            try { if (File.Exists(oldPath)) File.Delete(oldPath); } catch { }
+                            try { if (File.Exists(oldPath)) { ClearReadOnly(oldPath); File.Delete(oldPath); } } catch { }
+                            ClearReadOnly(targetCtrl);
                             File.Move(targetCtrl, oldPath);
                         }
+                        ClearReadOnly(targetCtrl);
                         File.Copy(newCtrl, targetCtrl, overwrite: true);
+                        ClearReadOnly(targetCtrl);
                     }
 
                     string smDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Project Zero");
@@ -1410,7 +1438,7 @@ namespace ZeroBuilder.Control
             try
             {
                 string oldPath = Path.Combine(InstallDir, "ProjectZeroControl.exe.old");
-                if (File.Exists(oldPath)) File.Delete(oldPath);
+                if (File.Exists(oldPath)) { ClearReadOnly(oldPath); File.Delete(oldPath); }
             }
             catch { }
         }
