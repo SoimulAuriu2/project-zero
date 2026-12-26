@@ -1047,35 +1047,35 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
         private static void ApplyCarbonIconsToRoot(string clsidRoot, string ir)
         {
-            Registry.SetValue($@"{clsidRoot}\{{20D04FE0-3AEA-1069-A2D8-08002B30309D}}\DefaultIcon", "", $@"{ir}\this-pc.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{59031A47-3F72-44A7-89C5-5595FE6B30EE}}\DefaultIcon", "", $@"{ir}\user-folder.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}}\DefaultIcon", "", $@"{ir}\network.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "", $@"{ir}\recycle-empty.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "empty", $@"{ir}\recycle-empty.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "full", $@"{ir}\recycle-full.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{26EE0668-A00A-44D7-9371-BEB064C98683}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{ED7BA470-8E54-465E-825C-99712043E01C}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}}\DefaultIcon", "", $@"{ir}\folder-desktop.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{20D04FE0-3AEA-1069-A2D8-08002B30309D}}\DefaultIcon", "", $@"{ir}\this-pc.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{59031A47-3F72-44A7-89C5-5595FE6B30EE}}\DefaultIcon", "", $@"{ir}\user-folder.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}}\DefaultIcon", "", $@"{ir}\network.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "", $@"{ir}\recycle-empty.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "empty", $@"{ir}\recycle-empty.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{645FF040-5081-101B-9F08-00AA002F954E}}\DefaultIcon", "full", $@"{ir}\recycle-full.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{26EE0668-A00A-44D7-9371-BEB064C98683}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{ED7BA470-8E54-465E-825C-99712043E01C}}\DefaultIcon", "", $@"{ir}\control-panel.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}}\DefaultIcon", "", $@"{ir}\folder-desktop.ico,0", RegistryValueKind.ExpandString);
             // Primary and secondary KnownFolder CLSIDs for Documents, Downloads, Pictures, Music, Videos
-            Registry.SetValue($@"{clsidRoot}\{{d3162b92-9365-467a-956b-92703aca08af}}\DefaultIcon", "", $@"{ir}\folder-documents.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}}\DefaultIcon", "", $@"{ir}\folder-documents.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{088e3905-0323-4b02-9826-5d99428e115f}}\DefaultIcon", "", $@"{ir}\folder-downloads.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{374DE290-123F-4565-9164-39C4925E467B}}\DefaultIcon", "", $@"{ir}\folder-downloads.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{24ad3ad4-a569-4530-98e1-ab02f941dfa4}}\DefaultIcon", "", $@"{ir}\folder-pictures.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}}\DefaultIcon", "", $@"{ir}\folder-pictures.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}}\DefaultIcon", "", $@"{ir}\folder-music.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{1CF1260C-4DD0-4ebb-811F-33C572699FDE}}\DefaultIcon", "", $@"{ir}\folder-music.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}}\DefaultIcon", "", $@"{ir}\folder-videos.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{A0953C92-50DC-43bf-BE83-3742FED03C9C}}\DefaultIcon", "", $@"{ir}\folder-videos.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{f874310e-b6b7-47dc-bc84-b9e6b38f5903}}\DefaultIcon", "", $@"{ir}\home.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}}\DefaultIcon", "", $@"{ir}\gallery.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{1777F761-68AD-4D8A-87BD-30B759FA33DD}}\DefaultIcon", "", $@"{ir}\folder-favorites.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968}}\DefaultIcon", "", $@"{ir}\folder-favorites.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{56784854-C6CB-462B-8169-88E350ACB882}}\DefaultIcon", "", $@"{ir}\user-folder.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}}\DefaultIcon", "", $@"{ir}\folder.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}}\DefaultIcon", "", $@"{ir}\folder.ico,0", RegistryValueKind.String);
-            Registry.SetValue($@"{clsidRoot}\{{0DB7E03F-FC29-4DC6-9020-FF41B59E513A}}\DefaultIcon", "", $@"{ir}\folder.ico,0", RegistryValueKind.String);
+            Registry.SetValue($@"{clsidRoot}\{{d3162b92-9365-467a-956b-92703aca08af}}\DefaultIcon", "", $@"{ir}\folder-documents.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}}\DefaultIcon", "", $@"{ir}\folder-documents.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{088e3905-0323-4b02-9826-5d99428e115f}}\DefaultIcon", "", $@"{ir}\folder-downloads.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{374DE290-123F-4565-9164-39C4925E467B}}\DefaultIcon", "", $@"{ir}\folder-downloads.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{24ad3ad4-a569-4530-98e1-ab02f941dfa4}}\DefaultIcon", "", $@"{ir}\folder-pictures.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}}\DefaultIcon", "", $@"{ir}\folder-pictures.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}}\DefaultIcon", "", $@"{ir}\folder-music.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{1CF1260C-4DD0-4ebb-811F-33C572699FDE}}\DefaultIcon", "", $@"{ir}\folder-music.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}}\DefaultIcon", "", $@"{ir}\folder-videos.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{A0953C92-50DC-43bf-BE83-3742FED03C9C}}\DefaultIcon", "", $@"{ir}\folder-videos.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{f874310e-b6b7-47dc-bc84-b9e6b38f5903}}\DefaultIcon", "", $@"{ir}\home.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}}\DefaultIcon", "", $@"{ir}\gallery.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{1777F761-68AD-4D8A-87BD-30B759FA33DD}}\DefaultIcon", "", $@"{ir}\folder-favorites.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968}}\DefaultIcon", "", $@"{ir}\folder-favorites.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{56784854-C6CB-462B-8169-88E350ACB882}}\DefaultIcon", "", $@"{ir}\user-folder.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}}\DefaultIcon", "", $@"{ir}\folder.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}}\DefaultIcon", "", $@"{ir}\folder.ico,0", RegistryValueKind.ExpandString);
+            Registry.SetValue($@"{clsidRoot}\{{0DB7E03F-FC29-4DC6-9020-FF41B59E513A}}\DefaultIcon", "", $@"{ir}\folder.ico,0", RegistryValueKind.ExpandString);
         }
 
         private static void ApplyCarbonProgIdsToClasses(string classesRoot, string ir)
@@ -1680,7 +1680,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     }
                 }
 
-                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.3" : plan.BuilderVersion.Trim();
+                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.4" : plan.BuilderVersion.Trim();
                 string verFile = Path.Combine(installDir, "version.json");
                 if (!File.Exists(verFile))
                 {

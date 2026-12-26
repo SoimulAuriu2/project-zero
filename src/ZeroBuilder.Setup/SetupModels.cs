@@ -15,7 +15,7 @@ namespace ZeroBuilder.Setup
     public sealed class SetupPlan
     {
         [DataMember] public bool IsOnlineMicrosoftAccount { get; set; }
-        [DataMember] public string BuilderVersion { get; set; } = "1.5.3";
+        [DataMember] public string BuilderVersion { get; set; } = "1.5.4";
         [DataMember] public string IconTintHex { get; set; } = "Default";
         [DataMember] public string DefaultPcName { get; set; } = "ProjectZero";
         [DataMember] public string DefaultAccountName { get; set; } = "User";

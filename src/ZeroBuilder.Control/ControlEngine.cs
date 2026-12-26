@@ -121,7 +121,7 @@ namespace ZeroBuilder.Control
 
     public static class ControlEngine
     {
-        public const string CurrentAppVersion = "1.5.3";
+        public const string CurrentAppVersion = "1.5.4";
         public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
         public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
         public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");
@@ -446,7 +446,7 @@ namespace ZeroBuilder.Control
             {
                 foreach (var c in ClsidMap)
                 {
-                    try { Registry.SetValue($@"{clsidRoot}\{c.Clsid}\DefaultIcon", c.ValueName, $@"{IconsDir}\{c.IcoFile},0", RegistryValueKind.String); } catch { }
+                    try { Registry.SetValue($@"{clsidRoot}\{c.Clsid}\DefaultIcon", c.ValueName, $@"{IconsDir}\{c.IcoFile},0", RegistryValueKind.ExpandString); } catch { }
                 }
             }
 
@@ -1137,7 +1137,7 @@ namespace ZeroBuilder.Control
 
                     SaveInstalledVersion(release.LatestVersion, currentState.IconPack, currentState.IconTintHex);
                     reportProgress(100, $"Updated to v{release.LatestVersion} cleanly.");
-                    return (true, $"Updated cleanly from v{currentState.Version} to v{release.LatestVersion}. All personal files and apps were left untouched.");
+                    return (true, $"Updated cleanly from v{currentState.Version} to v{release.LatestVersion}. Click Restart Control to load the updated app.");
                 }
             }
             catch (Exception ex)
@@ -1237,7 +1237,14 @@ namespace ZeroBuilder.Control
                         Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableWindowsConsumerFeatures", 1, RegistryValueKind.DWord);
                         Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableSoftLanding", 1, RegistryValueKind.DWord);
                     }
-                    else { try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", false); } catch { } }
+                    else
+                    {
+                        using (var cc = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", true))
+                        {
+                            cc?.DeleteValue("DisableWindowsConsumerFeatures", false);
+                            cc?.DeleteValue("DisableSoftLanding", false);
+                        }
+                    }
                     break;
                 case "disable-bing-search":
                     if (enable)
@@ -1376,6 +1383,16 @@ namespace ZeroBuilder.Control
             }
         }
 
+        public static void CleanupOldSelfUpdateBinary()
+        {
+            try
+            {
+                string oldPath = Path.Combine(InstallDir, "ProjectZeroControl.exe.old");
+                if (File.Exists(oldPath)) File.Delete(oldPath);
+            }
+            catch { }
+        }
+
         private static bool SubKeyExists(RegistryKey root, string subKey)
         {
             try
@@ -1483,6 +1500,13 @@ namespace ZeroBuilder.Control
                                             if (rule.Id == "Valve.Steam")
                                             {
                                                 if (string.Equals(name!.Trim(), "Steam", StringComparison.OrdinalIgnoreCase))
+                                                    found.Add(rule.Id);
+                                            }
+                                            else if (rule.Id == "voidtools.Everything")
+                                            {
+                                                string trimmed = name!.Trim();
+                                                if (trimmed.Equals("Everything", StringComparison.OrdinalIgnoreCase) ||
+                                                    trimmed.StartsWith("Everything ", StringComparison.OrdinalIgnoreCase))
                                                     found.Add(rule.Id);
                                             }
                                             else if (name!.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)

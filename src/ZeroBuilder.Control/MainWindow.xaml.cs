@@ -123,6 +123,7 @@ namespace ZeroBuilder.Control
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            _ = Task.Run(() => ControlEngine.CleanupOldSelfUpdateBinary());
             await LoadIconPreviewsAsync();
             bool syncInstalled = await Task.Run(() => ControlEngine.IsIconSyncTaskInstalled());
             _originalIconSyncTask = syncInstalled;
@@ -566,6 +567,10 @@ namespace ZeroBuilder.Control
                 TxtUpdateTitle.Text = $"You are on the latest release (v{_latestRelease.LatestVersion}).";
                 BtnApplyUpdate.IsEnabled = false;
                 BtnApplyUpdate.Content = "Already up to date";
+                if (File.Exists(Path.Combine(ControlEngine.InstallDir, "ProjectZeroControl.exe")))
+                {
+                    BtnRestartControl.Visibility = Visibility.Visible;
+                }
 
                 SidebarDot.Fill = EmeraldBrush;
                 TxtSidebarUpdateStatus.Text = "Up to date";
@@ -589,6 +594,23 @@ namespace ZeroBuilder.Control
             RefreshPendingChanges();
             BtnCheckUpdates.IsEnabled = true;
             ShowToast(msg, ok ? EmeraldBrush : RoseBrush);
+        }
+
+        private void BtnRestartControl_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string exe = Path.Combine(ControlEngine.InstallDir, "ProjectZeroControl.exe");
+                if (File.Exists(exe))
+                {
+                    Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+                    Application.Current.Shutdown();
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowToast("Could not relaunch Control: " + ex.Message, RoseBrush);
+            }
         }
 
         private void BtnOpenRelease_Click(object sender, RoutedEventArgs e)
