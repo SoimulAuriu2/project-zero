@@ -8,7 +8,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RootNamespace>ZeroBuilder.UI</RootNamespace>
     <AssemblyName>ZeroBuilder</AssemblyName>
-    <Version>1.5.0</Version>
+    <Version>1.5.1</Version>
     <ApplicationIcon>Assets\zero-builder.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
