@@ -121,7 +121,7 @@ namespace ZeroBuilder.Control
 
     public static class ControlEngine
     {
-        public const string CurrentAppVersion = "1.5.4";
+        public const string CurrentAppVersion = "1.5.5";
         public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
         public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
         public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");

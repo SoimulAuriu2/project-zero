@@ -268,6 +268,7 @@ public sealed class MainViewModel : ObservableObject
         ClearDriverFolderCommand = new RelayCommand(() => DriverFolderPath = string.Empty, () => !IsBusy && HasDriverFolder);
         ExportHostDriversCommand = new AsyncRelayCommand(ExportHostDriversInternalAsync, () => !IsBusy);
         ClearStarterAppsCommand = new RelayCommand(ClearStarterApps, () => !IsBusy && HasSelectedStarterApps);
+        ToggleVersionPinsCommand = new RelayCommand(() => IsVersionPinsExpanded = !IsVersionPinsExpanded);
 
         foreach (var app in WingetAppCatalog.All)
         {
@@ -1300,7 +1301,26 @@ public sealed class MainViewModel : ObservableObject
 
     public ObservableCollection<StarterAppItemViewModel> StarterApps { get; } = [];
 
+    private bool _isVersionPinsExpanded;
+
     public bool HasSelectedStarterApps => StarterApps.Any(a => a.IsSelected);
+
+    public bool IsVersionPinsExpanded
+    {
+        get => _isVersionPinsExpanded;
+        set
+        {
+            if (SetProperty(ref _isVersionPinsExpanded, value))
+            {
+                OnPropertyChanged(nameof(ShowVersionPinsPanel));
+                OnPropertyChanged(nameof(VersionPinsToggleLabel));
+            }
+        }
+    }
+
+    public bool ShowVersionPinsPanel => _isVersionPinsExpanded && HasSelectedStarterApps;
+    public string VersionPinsToggleLabel => _isVersionPinsExpanded ? "Hide versions" : "Pin versions";
+    public IEnumerable<StarterAppItemViewModel> SelectedStarterApps => StarterApps.Where(a => a.IsSelected);
 
     public string StarterAppsSummaryText
     {
@@ -1576,6 +1596,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand ClearDriverFolderCommand { get; }
     public AsyncRelayCommand ExportHostDriversCommand { get; }
     public RelayCommand ClearStarterAppsCommand { get; }
+    public RelayCommand ToggleVersionPinsCommand { get; }
 
     public void SetIsoFromDrop(string path)
     {
@@ -1759,11 +1780,18 @@ public sealed class MainViewModel : ObservableObject
             app.IsSelected = false;
             app.PinnedVersion = string.Empty;
         }
+        IsVersionPinsExpanded = false;
     }
 
     private void NotifyStarterAppsChanged()
     {
+        if (!HasSelectedStarterApps && _isVersionPinsExpanded)
+        {
+            IsVersionPinsExpanded = false;
+        }
         OnPropertyChanged(nameof(HasSelectedStarterApps));
+        OnPropertyChanged(nameof(ShowVersionPinsPanel));
+        OnPropertyChanged(nameof(SelectedStarterApps));
         OnPropertyChanged(nameof(StarterAppsSummaryText));
         OnPropertyChanged(nameof(PreBuildDiffText));
         OnPropertyChanged(nameof(PreBuildDiffCompactSummary));

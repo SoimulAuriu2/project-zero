@@ -4,7 +4,7 @@ namespace ZeroBuilder.Core.Models;
 
 public sealed record ShareablePresetConfig(
     string SchemaVersion = "1.5",
-    string BuilderVersion = "1.5.4",
+    string BuilderVersion = "1.5.5",
     string PresetName = "Custom Project Zero Preset",
     string Description = "",
     DateTimeOffset CreatedUtc = default,

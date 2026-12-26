@@ -16,7 +16,7 @@ public sealed class ReportAndConfigExporter
 {
     public const string CurrentSchemaVersion = "1.0";
     public const string ShareablePresetSchemaVersion = "1.5";
-    public const string BuilderVersion = "1.5.4";
+    public const string BuilderVersion = "1.5.5";
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 

@@ -165,7 +165,7 @@ public sealed class V15FeaturesTests
 
         var json = FirstBootSetupGenerator.GenerateSetupPlanJson([], WallpaperChoice.Wallpaper1, "bg.png", style, hasCustomIcons: true);
         using var doc = JsonDocument.Parse(json);
-        Assert.Equal("1.5.4", doc.RootElement.GetProperty("BuilderVersion").GetString());
+        Assert.Equal("1.5.5", doc.RootElement.GetProperty("BuilderVersion").GetString());
         Assert.Equal("#10B981", doc.RootElement.GetProperty("IconTintHex").GetString());
         var pins = doc.RootElement.GetProperty("PinnedWingetVersions");
         Assert.Equal(1, pins.GetArrayLength());
