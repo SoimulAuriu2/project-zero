@@ -207,13 +207,34 @@ namespace ZeroBuilder.Setup
             };
         }
 
+        private static readonly System.Text.RegularExpressions.Regex SafeWingetVersionRegex =
+            new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9._+-]{1,64}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static string? SanitizeWingetVersion(string? raw)
+        {
+            if (raw == null) return null;
+            var t = raw.Trim();
+            if (t.Length == 0) return null;
+            return SafeWingetVersionRegex.IsMatch(t) ? t : null;
+        }
+
+        private static readonly HashSet<string> DisallowedAccountNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ProjectZeroSetup", "Administrator", "Guest", "DefaultAccount", "WDAGUtilityAccount",
+            "SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE", "Administrators", "Users",
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        };
+
         public static string ValidateAccountName(string raw)
         {
             var trimmed = (raw ?? string.Empty).Trim();
             if (trimmed.Length == 0) return "Enter an account name.";
             if (trimmed.Length > 20) return "Account name must be 20 characters or fewer.";
-            if (trimmed.Equals("ProjectZeroSetup", StringComparison.OrdinalIgnoreCase))
-                return "Choose a personal account name.";
+            if (trimmed.EndsWith(".")) return "Account name cannot end with a period.";
+            if (DisallowedAccountNames.Contains(trimmed))
+                return "Choose a personal account name (built-in or reserved Windows names cannot be used).";
             char[] invalid = { '"', '/', '\\', '[', ']', ':', ';', '|', '=', ',', '+', '*', '?', '<', '>', '@' };
             if (trimmed.IndexOfAny(invalid) >= 0) return "Account name contains characters Windows does not allow.";
             return string.Empty;
@@ -225,7 +246,9 @@ namespace ZeroBuilder.Setup
             if (trimmed.Length == 0) return "Enter a PC name.";
             if (trimmed.Length > 15) return "PC name must be 15 characters or fewer.";
             if (trimmed.StartsWith("-") || trimmed.EndsWith("-")) return "PC name cannot start or end with a hyphen.";
-            if (!trimmed.All(c => char.IsLetterOrDigit(c) || c == '-')) return "Use letters, numbers, and hyphens only.";
+            if (!trimmed.All(c => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'))
+                return "Use ASCII letters, numbers, and hyphens only.";
+            if (trimmed.All(c => c >= '0' && c <= '9')) return "PC name cannot consist only of digits.";
             return string.Empty;
         }
 
@@ -280,11 +303,17 @@ namespace ZeroBuilder.Setup
                             online = connectTask.Wait(3500, ct) && tcp.Connected;
                         }
                     }
+                    catch (OperationCanceledException)
+                    {
+                        return false;
+                    }
                     catch
                     {
                         online = false;
                     }
                 }
+
+                if (ct.IsCancellationRequested) return false;
 
                 if (!online)
                 {
@@ -476,8 +505,15 @@ namespace ZeroBuilder.Setup
                             object? prog = downloadJob.GetType().InvokeMember("GetProgress", BindingFlags.InvokeMethod, null, downloadJob, null);
                             if (prog != null)
                             {
-                                dlProgPct = Convert.ToInt32(prog.GetType().InvokeMember("PercentComplete", BindingFlags.GetProperty, null, prog, null));
-                                curIdx = Convert.ToInt32(prog.GetType().InvokeMember("CurrentUpdateIndex", BindingFlags.GetProperty, null, prog, null));
+                                try
+                                {
+                                    dlProgPct = Convert.ToInt32(prog.GetType().InvokeMember("PercentComplete", BindingFlags.GetProperty, null, prog, null));
+                                    curIdx = Convert.ToInt32(prog.GetType().InvokeMember("CurrentUpdateIndex", BindingFlags.GetProperty, null, prog, null));
+                                }
+                                finally
+                                {
+                                    ReleaseComObjectSafe(prog);
+                                }
                             }
                         }
                         catch { }
@@ -522,8 +558,15 @@ namespace ZeroBuilder.Setup
                             object? prog = installJob.GetType().InvokeMember("GetProgress", BindingFlags.InvokeMethod, null, installJob, null);
                             if (prog != null)
                             {
-                                instProgPct = Convert.ToInt32(prog.GetType().InvokeMember("PercentComplete", BindingFlags.GetProperty, null, prog, null));
-                                curIdx = Convert.ToInt32(prog.GetType().InvokeMember("CurrentUpdateIndex", BindingFlags.GetProperty, null, prog, null));
+                                try
+                                {
+                                    instProgPct = Convert.ToInt32(prog.GetType().InvokeMember("PercentComplete", BindingFlags.GetProperty, null, prog, null));
+                                    curIdx = Convert.ToInt32(prog.GetType().InvokeMember("CurrentUpdateIndex", BindingFlags.GetProperty, null, prog, null));
+                                }
+                                finally
+                                {
+                                    ReleaseComObjectSafe(prog);
+                                }
                             }
                         }
                         catch { }
@@ -776,6 +819,7 @@ namespace ZeroBuilder.Setup
             var sb = new StringBuilder();
             string protectedArray = string.Join(",", ProtectedAppx.Select(p => $"'{EscapePs(p)}'"));
             sb.AppendLine($"$protected = @({protectedArray})");
+            sb.AppendLine("$protectedTokens = @('WindowsStore','SecHealthUI','StorePurchaseApp','DesktopAppInstaller','VCLibs','UI.Xaml','NET.Native','WindowsDefender','Defender','Servicing','GamingServices','XboxIdentityProvider','WindowsTerminal')");
 
             if (plan.AppxPatterns != null && plan.AppxPatterns.Count > 0)
             {
@@ -786,11 +830,15 @@ $pkgs = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue
 $targets = @()
 foreach ($pkg in $pkgs) {
     if ($protected -contains $pkg.DisplayName) { continue }
+    $isProt = $false; foreach ($tk in $protectedTokens) { if ($pkg.DisplayName -like ""*$tk*"" -or $pkg.PackageName -like ""*$tk*"") { $isProt = $true; break } }
+    if ($isProt) { continue }
+    $matched = $false
     foreach ($grp in $patterns) {
+        if ($matched) { break }
         foreach ($p in ($grp -split '\|')) {
             $t = $p.Trim(); if (-not $t) { continue }
             if (($t.Contains('*') -and ($pkg.DisplayName -like $t -or $pkg.PackageName -like $t)) -or ($pkg.DisplayName -eq $t -or $pkg.PackageName -like ""*$t*"")) {
-                $targets += $pkg; break
+                $targets += $pkg; $matched = $true; break
             }
         }
     }
@@ -1061,6 +1109,10 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 {
                     sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32', '', '', [Microsoft.Win32.RegistryValueKind]::String)");
                 }
+                else
+                {
+                    sb.AppendLine("  Remove-Item -Path 'Registry::HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}' -Recurse -Force -ErrorAction SilentlyContinue");
+                }
                 sb.AppendLine("} finally {");
                 sb.AppendLine("  [GC]::Collect(); [GC]::WaitForPendingFinalizers()");
                 sb.AppendLine("  for ($i=0; $i -lt 3; $i++) { & C:\\Windows\\System32\\reg.exe unload $defKey 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep -Milliseconds 250 }");
@@ -1211,11 +1263,12 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
             var sb = new StringBuilder();
             bool createdRealAccount = false;
+            Dictionary<string, string>? childEnv = null;
+            string okMarkerPath = Path.Combine(Path.GetTempPath(), $"pz_acct_ok_{Guid.NewGuid():N}.txt");
 
             if (isTempSetupAccount && !string.IsNullOrWhiteSpace(cleanUser)
                 && !cleanUser.Equals(currentUser, StringComparison.OrdinalIgnoreCase))
             {
-                createdRealAccount = true;
                 string systemCleanupPath = @"C:\Windows\Setup\ProjectZero\RemoveTempSetup.ps1";
                 string classicFlagPath = @"C:\Windows\Setup\ProjectZero\.classic-menu";
                 bool applyCustomIcons = plan.ApplyCustomStyle && plan.ApplyCarbonIcons;
@@ -1224,14 +1277,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(systemCleanupPath)!);
                     File.WriteAllText(systemCleanupPath, systemCleanupPs, new UTF8Encoding(true));
-                    if (useClassicMenu)
-                    {
-                        File.WriteAllText(classicFlagPath, "1", Encoding.ASCII);
-                    }
-                    else if (File.Exists(classicFlagPath))
-                    {
-                        File.Delete(classicFlagPath);
-                    }
+                    File.WriteAllText(classicFlagPath, useClassicMenu ? "1" : "0", Encoding.ASCII);
                 }
                 catch (Exception ex)
                 {
@@ -1240,15 +1286,14 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
                 sb.AppendLine($"$targetUser = '{EscapePs(cleanUser)}'");
                 sb.AppendLine($"$tempUser = '{EscapePs(currentUser)}'");
+                sb.AppendLine($"$okMarker = '{EscapePs(okMarkerPath)}'");
                 sb.AppendLine("$existing = Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue");
                 sb.AppendLine("if (-not $existing) {");
                 if (!string.IsNullOrEmpty(password))
                 {
-                    sb.AppendLine($"  $sec = ConvertTo-SecureString '{EscapePs(password)}' -AsPlainText -Force");
+                    childEnv = new Dictionary<string, string> { ["PZ_USER_PWD"] = password };
+                    sb.AppendLine("  $sec = ConvertTo-SecureString $env:PZ_USER_PWD -AsPlainText -Force");
                     sb.AppendLine("  New-LocalUser -Name $targetUser -Password $sec -FullName $targetUser -PasswordNeverExpires -ErrorAction SilentlyContinue | Out-Null");
-                    sb.AppendLine("  if (-not (Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue)) {");
-                    sb.AppendLine($"    & C:\\Windows\\System32\\net.exe user \"$targetUser\" '{EscapePs(password)}' /add /Y 2>&1 | Out-Null");
-                    sb.AppendLine("  }");
                 }
                 else
                 {
@@ -1258,11 +1303,12 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     sb.AppendLine("  }");
                 }
                 sb.AppendLine("}");
+                sb.AppendLine("Enable-LocalUser -Name $targetUser -ErrorAction SilentlyContinue");
                 sb.AppendLine("Add-LocalGroupMember -SID 'S-1-5-32-544' -Member $targetUser -ErrorAction SilentlyContinue");
                 sb.AppendLine("& C:\\Windows\\System32\\net.exe localgroup Administrators \"$targetUser\" /add 2>&1 | Out-Null");
                 sb.AppendLine();
                 sb.AppendLine("$verified = Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue");
-                sb.AppendLine("if ($verified) {");
+                sb.AppendLine("if ($verified -and $verified.Enabled) {");
                 sb.AppendLine("  $wl = 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'");
                 sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue($wl, 'Shell', 'explorer.exe', [Microsoft.Win32.RegistryValueKind]::String)");
                 sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue($wl, 'AutoRestartShell', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
@@ -1276,9 +1322,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\PasswordLess\\Device', 'DevicePasswordLessBuildVersion', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
                 sb.AppendLine("  Disable-LocalUser -Name $tempUser -ErrorAction SilentlyContinue");
                 sb.AppendLine("  & C:\\Windows\\System32\\net.exe user \"$tempUser\" /active:no 2>&1 | Out-Null");
-                sb.AppendLine("  # Run headless compiled WinExe at first real user logon (zero console window flash)");
                 sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce', 'ProjectZeroCleanup', '\"C:\\Windows\\Setup\\ProjectZero\\ProjectZeroSetup.exe\" --finish-first-logon', [Microsoft.Win32.RegistryValueKind]::String)");
-                sb.AppendLine("  # Register SYSTEM startup task using native PowerShell cmdlets cleanly (avoiding broken cmd/schtasks quote escaping)");
                 sb.AppendLine("  try {");
                 sb.AppendLine("    $act = New-ScheduledTaskAction -Execute 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' -Argument '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"C:\\Windows\\Setup\\ProjectZero\\RemoveTempSetup.ps1\"'");
                 sb.AppendLine("    $trg = New-ScheduledTaskTrigger -AtStartup");
@@ -1288,8 +1332,9 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine("    $trCmd = '\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"C:\\Windows\\Setup\\ProjectZero\\RemoveTempSetup.ps1\"'");
                 sb.AppendLine("    & C:\\Windows\\System32\\schtasks.exe /create /tn 'ProjectZeroCleanup' /tr $trCmd /sc ONSTART /ru SYSTEM /rl HIGHEST /f 2>&1 | Out-Null");
                 sb.AppendLine("  }");
+                sb.AppendLine("  Set-Content -LiteralPath $okMarker -Value '1' -Encoding ASCII -ErrorAction SilentlyContinue");
                 sb.AppendLine("} else {");
-                sb.AppendLine("  Write-Error \"Failed to create verified local account '$targetUser'; keeping '$tempUser' active to prevent lockout.\"");
+                sb.AppendLine("  Write-Error \"Failed to create verified enabled local account '$targetUser'; keeping '$tempUser' active to prevent lockout.\"");
                 sb.AppendLine("}");
             }
             else
@@ -1303,7 +1348,8 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     sb.AppendLine("}");
                     if (!string.IsNullOrEmpty(password))
                     {
-                        sb.AppendLine($"$sec = ConvertTo-SecureString '{EscapePs(password)}' -AsPlainText -Force");
+                        childEnv = new Dictionary<string, string> { ["PZ_USER_PWD"] = password };
+                        sb.AppendLine("$sec = ConvertTo-SecureString $env:PZ_USER_PWD -AsPlainText -Force");
                         sb.AppendLine($"Set-LocalUser -Name '{EscapePs(cleanUser)}' -Password $sec -ErrorAction SilentlyContinue");
                         sb.AppendLine("reg add 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v AutoAdminLogon /t REG_SZ /d 0 /f 2>&1 | Out-Null");
                         sb.AppendLine("reg delete 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' /v DefaultPassword /f 2>&1 | Out-Null");
@@ -1316,7 +1362,13 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine($"Rename-Computer -NewName '{EscapePs(cleanPc)}' -Force -ErrorAction SilentlyContinue");
             }
 
-            RunPowerShellFile(sb.ToString(), log, 30000);
+            RunPowerShellFile(sb.ToString(), log, 30000, childEnv);
+            try
+            {
+                createdRealAccount = File.Exists(okMarkerPath);
+                if (createdRealAccount) File.Delete(okMarkerPath);
+            }
+            catch { }
             return createdRealAccount || renamedPc;
         }
 
@@ -1406,7 +1458,12 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 EnsureExplorerShellRestored();
 
                 string classicFlag = @"C:\Windows\Setup\ProjectZero\.classic-menu";
-                bool useClassic = plan.UseClassicContextMenu || File.Exists(classicFlag);
+                bool useClassic = plan.UseClassicContextMenu;
+                if (File.Exists(classicFlag))
+                {
+                    string flagVal = File.ReadAllText(classicFlag).Trim();
+                    useClassic = flagVal != "0";
+                }
                 try { if (File.Exists(classicFlag)) File.Delete(classicFlag); } catch { }
 
                 for (int w = 0; w < 30 && FindWindow("Shell_TrayWnd", null) == IntPtr.Zero; w++)
@@ -1634,8 +1691,9 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         var trimmed = (raw ?? string.Empty).Trim();
                         if (allowed.TryGetValue(trimmed, out var canonical) && seen.Add(canonical))
                         {
-                            if (pins.TryGetValue(canonical, out var ver) && !string.IsNullOrWhiteSpace(ver))
-                                clean.Add($"{canonical}|{ver}");
+                            string? safeVer = pins.TryGetValue(canonical, out var ver) ? SanitizeWingetVersion(ver) : null;
+                            if (!string.IsNullOrWhiteSpace(safeVer))
+                                clean.Add($"{canonical}|{safeVer}");
                             else
                                 clean.Add(canonical);
                         }
@@ -1669,9 +1727,10 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 {
                     foreach (var p in plan.PinnedWingetVersions)
                     {
-                        if (!string.IsNullOrWhiteSpace(p.Id) && !string.IsNullOrWhiteSpace(p.Version))
+                        var safeVer = SanitizeWingetVersion(p.Version);
+                        if (!string.IsNullOrWhiteSpace(p.Id) && !string.IsNullOrWhiteSpace(safeVer))
                         {
-                            pins[p.Id.Trim()] = p.Version.Trim();
+                            pins[p.Id.Trim()] = safeVer!;
                         }
                     }
                 }
@@ -1681,9 +1740,10 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     foreach (var line in File.ReadAllLines(WingetQueuePath, Encoding.UTF8))
                     {
                         var parts = (line ?? string.Empty).Split('|');
-                        if (parts.Length >= 2 && !string.IsNullOrWhiteSpace(parts[0]) && !string.IsNullOrWhiteSpace(parts[1]))
+                        var safeVer = parts.Length >= 2 ? SanitizeWingetVersion(parts[1]) : null;
+                        if (parts.Length >= 2 && !string.IsNullOrWhiteSpace(parts[0]) && !string.IsNullOrWhiteSpace(safeVer))
                         {
-                            pins[parts[0].Trim()] = parts[1].Trim();
+                            pins[parts[0].Trim()] = safeVer!;
                         }
                     }
                 }
@@ -1709,7 +1769,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     }
                 }
 
-                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.7" : plan.BuilderVersion.Trim();
+                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.8" : plan.BuilderVersion.Trim();
                 string verFile = Path.Combine(installDir, "version.json");
                 if (!File.Exists(verFile))
                 {
@@ -1792,10 +1852,18 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     "  <Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><StartWhenAvailable>true</StartWhenAvailable></Settings>\r\n" +
                     "  <Actions Context=\"Author\"><Exec><Command>" + escapedExe + "</Command><Arguments>--sync-icons</Arguments></Exec></Actions>\r\n" +
                     "</Task>";
-                string xmlPath = Path.Combine(Path.GetTempPath(), "pz_iconsync_task.xml");
-                File.WriteAllText(xmlPath, xml, Encoding.Unicode);
-                RunProcess("schtasks.exe", $"/create /tn \"ProjectZeroIconSync\" /xml \"{xmlPath}\" /f", log, 10000);
-                try { File.Delete(xmlPath); } catch { }
+                string taskDir = Path.GetDirectoryName(ctrlExe) ?? @"C:\Program Files\Project Zero";
+                Directory.CreateDirectory(taskDir);
+                string xmlPath = Path.Combine(taskDir, $".pz_iconsync_{Guid.NewGuid():N}.xml");
+                try
+                {
+                    File.WriteAllText(xmlPath, xml, Encoding.Unicode);
+                    RunProcess("schtasks.exe", $"/create /tn \"ProjectZeroIconSync\" /xml \"{xmlPath}\" /f", log, 10000);
+                }
+                finally
+                {
+                    try { if (File.Exists(xmlPath)) File.Delete(xmlPath); } catch { }
+                }
             }
             catch (Exception ex)
             {
@@ -1945,7 +2013,18 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         }
                         catch { online = false; }
                     }
+                    if (ct.IsCancellationRequested)
+                    {
+                        try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
+                        return result;
+                    }
                     if (!online && attempt == 0) Thread.Sleep(2000);
+                }
+
+                if (ct.IsCancellationRequested)
+                {
+                    try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
+                    return result;
                 }
 
                 if (!online)
@@ -2004,6 +2083,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         };
                         p.Start();
 
+                        var progressLock = new object();
                         double curSliceFrac = 0.05;
                         string lastPhase = !string.IsNullOrWhiteSpace(pinnedVersion)
                             ? $"Downloading {name} v{pinnedVersion}..."
@@ -2026,7 +2106,10 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                                             {
                                                 string segment = line.ToString().Trim();
                                                 line.Clear();
-                                                UpdateWingetProgressFromLine(segment, name, ref curSliceFrac, ref lastPhase, sliceStart, sliceEnd, idxOneBased, cleanIds.Count, reportProgress);
+                                                lock (progressLock)
+                                                {
+                                                    UpdateWingetProgressFromLine(segment, name, ref curSliceFrac, ref lastPhase, sliceStart, sliceEnd, idxOneBased, cleanIds.Count, reportProgress);
+                                                }
                                             }
                                         }
                                         else { line.Append(ch); }
@@ -2046,12 +2129,24 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                                 KillProcessTree(p);
                                 break;
                             }
-                            if ((DateTime.UtcNow - lastBump).TotalSeconds >= 3.5 && curSliceFrac < 0.78)
+                            if ((DateTime.UtcNow - lastBump).TotalSeconds >= 3.5)
                             {
-                                lastBump = DateTime.UtcNow;
-                                curSliceFrac = Math.Min(0.78, curSliceFrac + 0.06);
-                                int pctTick = (int)Math.Round(sliceStart + (sliceEnd - sliceStart) * curSliceFrac);
-                                reportProgress(pctTick, $"Installing {name} ({idxOneBased}/{cleanIds.Count})...", lastPhase);
+                                int pctTick = -1;
+                                string phaseCopy = string.Empty;
+                                lock (progressLock)
+                                {
+                                    if (curSliceFrac < 0.78)
+                                    {
+                                        lastBump = DateTime.UtcNow;
+                                        curSliceFrac = Math.Min(0.78, curSliceFrac + 0.06);
+                                        pctTick = (int)Math.Round(sliceStart + (sliceEnd - sliceStart) * curSliceFrac);
+                                        phaseCopy = lastPhase;
+                                    }
+                                }
+                                if (pctTick >= 0)
+                                {
+                                    reportProgress(pctTick, $"Installing {name} ({idxOneBased}/{cleanIds.Count})...", phaseCopy);
+                                }
                             }
                         }
 
@@ -2504,7 +2599,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             catch { }
         }
 
-        private static void RunPowerShellFile(string script, Action<string> log, int timeoutMs)
+        private static void RunPowerShellFile(string script, Action<string> log, int timeoutMs, IReadOnlyDictionary<string, string>? envVars = null)
         {
             if (string.IsNullOrWhiteSpace(script)) return;
             string psPath = Path.Combine(Path.GetTempPath(), $"pz_step_{Guid.NewGuid():N}.ps1");
@@ -2513,7 +2608,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 File.WriteAllText(psPath, script, new UTF8Encoding(true));
                 string psExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\WindowsPowerShell\v1.0\powershell.exe");
                 if (!File.Exists(psExe)) psExe = "powershell.exe";
-                RunProcess(psExe, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{psPath}\"", log, timeoutMs);
+                RunProcess(psExe, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{psPath}\"", log, timeoutMs, envVars);
             }
             catch (Exception ex)
             {
@@ -2525,7 +2620,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             }
         }
 
-        private static void RunProcess(string file, string args, Action<string> log, int timeoutMs)
+        private static void RunProcess(string file, string args, Action<string> log, int timeoutMs, IReadOnlyDictionary<string, string>? envVars = null)
         {
             try
             {
@@ -2541,6 +2636,10 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         CreateNoWindow = true,
                         WindowStyle = ProcessWindowStyle.Hidden
                     };
+                    if (envVars != null)
+                    {
+                        foreach (var kv in envVars) p.StartInfo.EnvironmentVariables[kv.Key] = kv.Value;
+                    }
                     p.ErrorDataReceived += (_, e) =>
                     {
                         if (!string.IsNullOrWhiteSpace(e.Data))

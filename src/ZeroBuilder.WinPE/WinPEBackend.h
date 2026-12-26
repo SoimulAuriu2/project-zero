@@ -89,7 +89,8 @@ namespace pz::winpe
         int editionIndex,
         const InstallTarget& target,
         const std::function<void(int pct, const std::wstring& stage)>& onProgress,
-        std::wstring& outError);
+        std::wstring& outError,
+        const std::vector<std::wstring>& extraDriverInfs = {});
 
     void LaunchCommandPrompt();
     bool LaunchStandardWindowsSetup();

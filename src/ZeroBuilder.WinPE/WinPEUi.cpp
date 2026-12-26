@@ -54,6 +54,7 @@ namespace pz::winpe
         struct AppState
         {
             HINSTANCE Instance = nullptr;
+            std::mutex HwndMutex;
             HWND Hwnd = nullptr;
             bool PreviewMode = false;
             float OsDpiScale = 1.0f;
@@ -109,6 +110,9 @@ namespace pz::winpe
             std::wstring AsyncNotice;
             bool AsyncSelectFirstPrimaryOnDisk = false;
             int AsyncTargetDisk = -1;
+            std::vector<std::wstring> LoadedDriverInfs;
+            std::wstring AsyncAddedDriverInf;
+            std::weak_ptr<AppState> SelfWeak;
 
             // Install progress
             std::mutex ProgressMutex;
@@ -176,6 +180,16 @@ namespace pz::winpe
                 FontCollection.reset();
             }
         };
+
+        void PostToWindow(const std::shared_ptr<AppState>& st, UINT msg, WPARAM wp = 0, LPARAM lp = 0)
+        {
+            if (!st) return;
+            std::lock_guard<std::mutex> lk(st->HwndMutex);
+            if (st->Hwnd && IsWindow(st->Hwnd))
+            {
+                PostMessageW(st->Hwnd, msg, wp, lp);
+            }
+        }
 
         std::wstring GetExeDir()
         {
@@ -511,7 +525,23 @@ namespace pz::winpe
             else if (autoSelectIdx >= 0) st.SelectedDriveRow = autoSelectIdx;
             else if (st.SelectedDriveRow < 0 || st.SelectedDriveRow >= static_cast<int>(st.DriveRows.size()))
             {
-                st.SelectedDriveRow = st.DriveRows.size() > 3 ? 3 : 0;
+                int firstInstallable = -1;
+                for (size_t i = 0; i < st.DriveRows.size(); ++i)
+                {
+                    if (st.DriveRows[i].CanInstall && !st.DriveRows[i].IsDiskHeader)
+                    {
+                        firstInstallable = static_cast<int>(i);
+                        break;
+                    }
+                }
+                if (firstInstallable < 0)
+                {
+                    for (size_t i = 0; i < st.DriveRows.size(); ++i)
+                    {
+                        if (st.DriveRows[i].CanInstall) { firstInstallable = static_cast<int>(i); break; }
+                    }
+                }
+                st.SelectedDriveRow = firstInstallable >= 0 ? firstInstallable : 0;
             }
         }
 
@@ -593,14 +623,15 @@ namespace pz::winpe
         void StartAsyncMediaRescan(AppState& st)
         {
             if (st.BusyWorking) return;
+            auto self = st.SelfWeak.lock();
+            if (!self) return;
             st.BusyWorking = true;
             st.StatusNotice = L"Rescanning drives for Windows installation media...";
             st.StatusIsError = false;
             InvalidateRect(st.Hwnd, nullptr, FALSE);
 
             bool preview = st.PreviewMode;
-            HWND hwnd = st.Hwnd;
-            std::thread([&st, preview, hwnd]()
+            std::thread([self, preview]()
             {
                 std::wstring mRoot, imgPath, err, notice;
                 std::vector<WimEdition> eds;
@@ -642,18 +673,18 @@ namespace pz::winpe
                 }
 
                 {
-                    std::lock_guard<std::mutex> lk(st.AsyncMutex);
-                    st.AsyncSuccess = ok;
-                    st.AsyncReloadEditions = true;
-                    st.AsyncReloadDisks = false;
-                    st.AsyncMediaRoot = mRoot;
-                    st.AsyncImagePath = imgPath;
-                    st.AsyncEditions = std::move(eds);
-                    st.AsyncPreferredIndex = pref;
-                    st.AsyncNotice = notice;
-                    st.AsyncSelectFirstPrimaryOnDisk = false;
+                    std::lock_guard<std::mutex> lk(self->AsyncMutex);
+                    self->AsyncSuccess = ok;
+                    self->AsyncReloadEditions = true;
+                    self->AsyncReloadDisks = false;
+                    self->AsyncMediaRoot = mRoot;
+                    self->AsyncImagePath = imgPath;
+                    self->AsyncEditions = std::move(eds);
+                    self->AsyncPreferredIndex = pref;
+                    self->AsyncNotice = notice;
+                    self->AsyncSelectFirstPrimaryOnDisk = false;
                 }
-                PostMessageW(hwnd, WM_APP + 11, 0, 0);
+                PostToWindow(self, WM_APP + 11, 0, 0);
             }).detach();
         }
 
@@ -662,22 +693,25 @@ namespace pz::winpe
             const std::wstring& busyText,
             bool selectFirstPrimaryAfter,
             int targetDisk,
-            std::function<bool(std::wstring& outErr, std::wstring& outOkMsg)> workFn)
+            std::function<bool(std::wstring& outErr, std::wstring& outOkMsg)> workFn,
+            const std::wstring& addDriverInfOnSuccess = L"")
         {
             if (st.BusyWorking) return;
+            auto self = st.SelfWeak.lock();
+            if (!self) return;
             st.BusyWorking = true;
             st.ShowConfirmBar = false;
             st.StatusNotice = busyText;
             st.StatusIsError = false;
             InvalidateRect(st.Hwnd, nullptr, FALSE);
 
-            HWND hwnd = st.Hwnd;
-            std::thread([&st, hwnd, selectFirstPrimaryAfter, targetDisk, workFn = std::move(workFn)]()
+            bool preview = st.PreviewMode;
+            std::thread([self, preview, selectFirstPrimaryAfter, targetDisk, addDriverInfOnSuccess, workFn = std::move(workFn)]()
             {
                 std::wstring err, okMsg, qErr;
                 bool ok = workFn(err, okMsg);
                 std::vector<DiskEntry> newDisks;
-                if (st.PreviewMode)
+                if (preview)
                 {
                     Sleep(200);
                     newDisks = BuildPreviewDisks();
@@ -689,16 +723,17 @@ namespace pz::winpe
                 }
 
                 {
-                    std::lock_guard<std::mutex> lk(st.AsyncMutex);
-                    st.AsyncSuccess = ok;
-                    st.AsyncReloadEditions = false;
-                    st.AsyncReloadDisks = true;
-                    st.AsyncDisks = std::move(newDisks);
-                    st.AsyncNotice = ok ? okMsg : err;
-                    st.AsyncSelectFirstPrimaryOnDisk = ok && selectFirstPrimaryAfter;
-                    st.AsyncTargetDisk = targetDisk;
+                    std::lock_guard<std::mutex> lk(self->AsyncMutex);
+                    self->AsyncSuccess = ok;
+                    self->AsyncReloadEditions = false;
+                    self->AsyncReloadDisks = true;
+                    self->AsyncDisks = std::move(newDisks);
+                    self->AsyncNotice = ok ? okMsg : err;
+                    self->AsyncSelectFirstPrimaryOnDisk = ok && selectFirstPrimaryAfter;
+                    self->AsyncTargetDisk = targetDisk;
+                    self->AsyncAddedDriverInf = (ok && !addDriverInfOnSuccess.empty()) ? addDriverInfOnSuccess : L"";
                 }
-                PostMessageW(hwnd, WM_APP + 11, 0, 0);
+                PostToWindow(self, WM_APP + 11, 0, 0);
             }).detach();
         }
 
@@ -733,14 +768,17 @@ namespace pz::winpe
             GoToStep(st, ScreenStep::Installing);
             SetTimer(st.Hwnd, 2, 16, nullptr);
 
+            auto self = st.SelfWeak.lock();
+            if (!self) return;
+
             int edIdx = (st.SelectedEditionIdx >= 0 && st.SelectedEditionIdx < static_cast<int>(st.Editions.size()))
                 ? st.Editions[st.SelectedEditionIdx].Index : 1;
             std::wstring mediaRoot = st.MediaRoot;
             std::wstring imagePath = st.ImagePath;
             bool preview = st.PreviewMode;
-            HWND hwnd = st.Hwnd;
+            std::vector<std::wstring> extraDrivers = st.LoadedDriverInfs;
 
-            std::thread([&st, mediaRoot, imagePath, edIdx, target, preview, hwnd]()
+            std::thread([self, mediaRoot, imagePath, edIdx, target, preview, extraDrivers = std::move(extraDrivers)]()
             {
                 std::wstring err;
                 bool ok = false;
@@ -757,9 +795,9 @@ namespace pz::winpe
                     for (int i = 0; i < 5; ++i)
                     {
                         {
-                            std::lock_guard<std::mutex> lk(st.ProgressMutex);
-                            st.TargetPct = pcts[i];
-                            st.StageText = stages[i];
+                            std::lock_guard<std::mutex> lk(self->ProgressMutex);
+                            self->TargetPct = pcts[i];
+                            self->StageText = stages[i];
                         }
                         Sleep(420);
                     }
@@ -769,21 +807,21 @@ namespace pz::winpe
                 {
                     ok = ExecuteInstallation(mediaRoot, imagePath, edIdx, target, [&](int pct, const std::wstring& msg)
                     {
-                        std::lock_guard<std::mutex> lk(st.ProgressMutex);
-                        st.TargetPct = pct;
-                        st.StageText = msg;
-                    }, err);
+                        std::lock_guard<std::mutex> lk(self->ProgressMutex);
+                        self->TargetPct = pct;
+                        self->StageText = msg;
+                    }, err, extraDrivers);
                 }
 
                 {
-                    std::lock_guard<std::mutex> lk(st.ProgressMutex);
-                    st.InstallRunning = false;
-                    st.InstallFinished = ok;
-                    st.InstallFailed = !ok;
-                    if (ok) { st.TargetPct = 100; st.StageText = L"Installation complete."; }
-                    else { st.InstallError = err; }
+                    std::lock_guard<std::mutex> lk(self->ProgressMutex);
+                    self->InstallRunning = false;
+                    self->InstallFinished = ok;
+                    self->InstallFailed = !ok;
+                    if (ok) { self->TargetPct = 100; self->StageText = L"Installation complete."; }
+                    else { self->InstallError = err; }
                 }
-                PostMessageW(hwnd, WM_APP + 10, ok ? 1 : 0, 0);
+                PostToWindow(self, WM_APP + 10, ok ? 1 : 0, 0);
             }).detach();
         }
 
@@ -1529,7 +1567,7 @@ namespace pz::winpe
                                 }
                                 okMsg = L"Driver loaded and storage devices refreshed.";
                                 return true;
-                            });
+                            }, inf);
                     }
                 }
                 return;
@@ -1864,6 +1902,20 @@ namespace pz::winpe
                     else if (st->Step == ScreenStep::Drive && !st->DriveRows.empty())
                     {
                         st->SelectedDriveRow = std::clamp(st->SelectedDriveRow + delta, 0, static_cast<int>(st->DriveRows.size()) - 1);
+                        float s = st->DpiScale;
+                        float rowTop = 8.0f * s;
+                        float rowH = 48.0f * s;
+                        for (int i = 0; i < st->SelectedDriveRow; ++i)
+                        {
+                            rowTop += (st->DriveRows[i].IsDiskHeader ? 50.0f : 48.0f) * s + 5.0f * s;
+                        }
+                        rowH = (st->DriveRows[st->SelectedDriveRow].IsDiskHeader ? 50.0f : 48.0f) * s;
+                        float viewH = (st->ShowConfirmBar || st->ShowNewPartBar) ? 242.0f * s : 302.0f * s;
+                        if (rowTop < st->DriveScrollY) st->DriveScrollY = std::max(0.0f, rowTop - 8.0f * s);
+                        else if (rowTop + rowH > st->DriveScrollY + viewH - 8.0f * s)
+                        {
+                            st->DriveScrollY = std::min(st->DriveMaxScrollY, rowTop + rowH - viewH + 8.0f * s);
+                        }
                         st->ShowConfirmBar = false;
                         st->ShowNewPartBar = false;
                         InvalidateRect(hwnd, nullptr, FALSE);
@@ -1959,6 +2011,15 @@ namespace pz::winpe
                     st->Editions = st->AsyncEditions;
                     SelectDefaultEditionAndScroll(*st, st->AsyncPreferredIndex);
                 }
+                if (!st->AsyncAddedDriverInf.empty())
+                {
+                    std::wstring infAdded = st->AsyncAddedDriverInf;
+                    st->AsyncAddedDriverInf.clear();
+                    if (std::find(st->LoadedDriverInfs.begin(), st->LoadedDriverInfs.end(), infAdded) == st->LoadedDriverInfs.end())
+                    {
+                        st->LoadedDriverInfs.push_back(infAdded);
+                    }
+                }
                 if (st->AsyncReloadDisks)
                 {
                     st->Disks = st->AsyncDisks;
@@ -1972,7 +2033,29 @@ namespace pz::winpe
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
             }
+            case WM_CLOSE:
+            {
+                if (st && !st->PreviewMode)
+                {
+                    bool installing = false;
+                    {
+                        std::lock_guard<std::mutex> lk(st->ProgressMutex);
+                        installing = st->InstallRunning;
+                    }
+                    if (installing || st->BusyWorking)
+                    {
+                        return 0;
+                    }
+                }
+                DestroyWindow(hwnd);
+                return 0;
+            }
             case WM_DESTROY:
+                if (st)
+                {
+                    std::lock_guard<std::mutex> lk(st->HwndMutex);
+                    st->Hwnd = nullptr;
+                }
                 PostQuitMessage(0);
                 return 0;
             }
@@ -1989,7 +2072,9 @@ namespace pz::winpe
         Gdiplus::GdiplusStartupInput gsi;
         Gdiplus::GdiplusStartup(&gdiplusToken, &gsi, nullptr);
 
-        AppState state;
+        auto statePtr = std::make_shared<AppState>();
+        statePtr->SelfWeak = statePtr;
+        AppState& state = *statePtr;
         state.Instance = hInstance;
         state.PreviewMode = previewMode || !IsRunningInWinPE();
 
@@ -2054,21 +2139,25 @@ namespace pz::winpe
         wc.lpszClassName = L"ProjectZeroWinPEInstaller";
         RegisterClassExW(&wc);
 
-        state.Hwnd = CreateWindowExW(
+        HWND createdHwnd = CreateWindowExW(
             WS_EX_APPWINDOW,
             wc.lpszClassName,
             L"Project Zero Windows 11 Installer",
             WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN,
             wx, wy, ww, wh,
-            nullptr, nullptr, hInstance, &state);
+            nullptr, nullptr, hInstance, statePtr.get());
 
-        ShowWindow(state.Hwnd, SW_SHOW);
-        UpdateWindow(state.Hwnd);
+        {
+            std::lock_guard<std::mutex> lk(state.HwndMutex);
+            state.Hwnd = createdHwnd;
+        }
+
+        ShowWindow(createdHwnd, SW_SHOW);
+        UpdateWindow(createdHwnd);
 
         if (!state.PreviewMode)
         {
-            HWND hwnd = state.Hwnd;
-            std::thread([&state, hwnd]()
+            std::thread([statePtr]()
             {
                 RunProcessCapture(L"wpeinit.exe");
                 std::wstring mRoot, imgPath, edErr, dErr;
@@ -2087,19 +2176,19 @@ namespace pz::winpe
                 else notice = L"Media ready (" + mRoot + L")";
 
                 {
-                    std::lock_guard<std::mutex> lk(state.AsyncMutex);
-                    state.AsyncSuccess = ok;
-                    state.AsyncReloadEditions = true;
-                    state.AsyncReloadDisks = true;
-                    state.AsyncMediaRoot = mRoot;
-                    state.AsyncImagePath = imgPath;
-                    state.AsyncEditions = std::move(eds);
-                    state.AsyncPreferredIndex = pref;
-                    state.AsyncDisks = std::move(disks);
-                    state.AsyncNotice = notice;
-                    state.AsyncSelectFirstPrimaryOnDisk = false;
+                    std::lock_guard<std::mutex> lk(statePtr->AsyncMutex);
+                    statePtr->AsyncSuccess = ok;
+                    statePtr->AsyncReloadEditions = true;
+                    statePtr->AsyncReloadDisks = true;
+                    statePtr->AsyncMediaRoot = mRoot;
+                    statePtr->AsyncImagePath = imgPath;
+                    statePtr->AsyncEditions = std::move(eds);
+                    statePtr->AsyncPreferredIndex = pref;
+                    statePtr->AsyncDisks = std::move(disks);
+                    statePtr->AsyncNotice = notice;
+                    statePtr->AsyncSelectFirstPrimaryOnDisk = false;
                 }
-                PostMessageW(hwnd, WM_APP + 11, 0, 0);
+                PostToWindow(statePtr, WM_APP + 11, 0, 0);
             }).detach();
         }
 
@@ -2110,10 +2199,15 @@ namespace pz::winpe
             DispatchMessageW(&msg);
         }
 
-        if (state.Hwnd && IsWindow(state.Hwnd))
+        HWND hwndToDestroy = nullptr;
         {
-            DestroyWindow(state.Hwnd);
+            std::lock_guard<std::mutex> lk(state.HwndMutex);
+            hwndToDestroy = state.Hwnd;
             state.Hwnd = nullptr;
+        }
+        if (hwndToDestroy && IsWindow(hwndToDestroy))
+        {
+            DestroyWindow(hwndToDestroy);
         }
         state.ReleaseGdiResources();
         Gdiplus::GdiplusShutdown(gdiplusToken);

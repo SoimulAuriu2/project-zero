@@ -218,6 +218,8 @@ namespace pz::winpe
                 L"microsoft.windowsnotepad",
                 L"microsoft.paint",
                 L"microsoft.screensketch",
+                L"microsoft.gamingapp",
+                L"microsoft.gamingservices",
                 L"microsoft.xboxgamingoverlay",
                 L"microsoft.xboxidentityprovider",
                 L"microsoft.xbox.tcui"
@@ -281,10 +283,32 @@ namespace pz::winpe
         bool MatchesPatternWildcard(const std::wstring& targetLower, const std::wstring& patLower)
         {
             if (patLower.empty()) return false;
-            std::wstring core = patLower;
-            core.erase(std::remove(core.begin(), core.end(), L'*'), core.end());
-            if (core.empty()) return false;
-            return targetLower.find(core) != std::wstring::npos;
+            size_t ti = 0, pi = 0;
+            size_t starIdx = std::wstring::npos, matchIdx = 0;
+            while (ti < targetLower.size())
+            {
+                if (pi < patLower.size() && (patLower[pi] == L'?' || patLower[pi] == targetLower[ti]))
+                {
+                    ++ti;
+                    ++pi;
+                }
+                else if (pi < patLower.size() && patLower[pi] == L'*')
+                {
+                    starIdx = pi++;
+                    matchIdx = ti;
+                }
+                else if (starIdx != std::wstring::npos)
+                {
+                    pi = starIdx + 1;
+                    ti = ++matchIdx;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            while (pi < patLower.size() && patLower[pi] == L'*') ++pi;
+            return pi == patLower.size();
         }
 
         void ReadInstallOptions(const std::wstring& mediaRoot, bool& useCompactOs, bool& disableReservedStorage)
@@ -615,17 +639,31 @@ namespace pz::winpe
         }
 
         std::vector<int> diskNums;
+        size_t gptColPos = std::wstring::npos;
         std::wstringstream ss(listRes.StdOut);
         std::wstring line;
         while (std::getline(ss, line))
         {
+            if (line.find(L"Disk ###") != std::wstring::npos && line.find(L"Gpt") != std::wstring::npos)
+            {
+                gptColPos = line.find(L"Gpt");
+                continue;
+            }
             std::wstring t = Trim(line);
             if (t.rfind(L"Disk ", 0) == 0 && t.size() > 5 && iswdigit(t[5]))
             {
                 // Format: Disk 0    Online          238 GB      0 B        *
+                // Or:     Disk 1    No Media          0 B       0 B
                 std::wstringstream ls(t);
-                std::wstring wordDisk, numStr, status, szNum, szUnit, frNum, frUnit, rest;
-                ls >> wordDisk >> numStr >> status >> szNum >> szUnit >> frNum >> frUnit;
+                std::wstring wordDisk, numStr, status, szNum, szUnit, frNum, frUnit;
+                ls >> wordDisk >> numStr >> status;
+                if (ToLower(status) == L"no")
+                {
+                    std::wstring mediaWord;
+                    ls >> mediaWord;
+                    status += L" " + mediaWord;
+                }
+                ls >> szNum >> szUnit >> frNum >> frUnit;
                 int num = _wtoi(numStr.c_str());
                 DiskEntry d;
                 d.DiskNumber = num;
@@ -634,8 +672,20 @@ namespace pz::winpe
                 d.FreeGb = ParseSizeToGb(frNum, frUnit);
                 d.SizeText = FormatGb(d.SizeGb);
                 d.FreeText = FormatGb(d.FreeGb);
-                std::getline(ls, rest);
-                d.IsGpt = rest.find(L'*') != std::wstring::npos;
+                if (gptColPos != std::wstring::npos && line.size() > gptColPos)
+                {
+                    size_t colStart = gptColPos > 1 ? gptColPos - 1 : 0;
+                    size_t colEnd = std::min(line.size(), gptColPos + 4);
+                    d.IsGpt = line.substr(colStart, colEnd - colStart).find(L'*') != std::wstring::npos;
+                }
+                else
+                {
+                    std::wstring rest;
+                    std::getline(ls, rest);
+                    // Only count '*' if there is no trailing non-space text before Dyn column.
+                    // Without a header offset, check whether line ends with '*' and isn't a sole Dyn '*' (rare).
+                    d.IsGpt = (!rest.empty() && Trim(rest).find(L'*') != std::wstring::npos);
+                }
                 d.FriendlyName = L"Disk " + std::to_wstring(num);
                 disks.push_back(d);
                 diskNums.push_back(num);
@@ -699,18 +749,33 @@ namespace pz::winpe
 
                 if (inPartitions && t.rfind(L"Partition ", 0) == 0 && t.size() > 10 && iswdigit(t[10]))
                 {
+                    std::vector<std::wstring> toks;
                     std::wstringstream ps(t);
-                    std::wstring wPart, numStr, type, szNum, szUnit, offNum, offUnit;
-                    ps >> wPart >> numStr >> type >> szNum >> szUnit >> offNum >> offUnit;
-                    PartitionEntry pe;
-                    pe.DiskNumber = disks[activeDiskIdx].DiskNumber;
-                    pe.PartitionNumber = _wtoi(numStr.c_str());
-                    pe.Type = type;
-                    pe.SizeGb = ParseSizeToGb(szNum, szUnit);
-                    pe.SizeText = FormatGb(pe.SizeGb);
-                    pe.OffsetText = offNum + L" " + offUnit;
-                    pe.CanInstall = (ToLower(type) == L"primary" && pe.SizeGb >= 16.0);
-                    disks[activeDiskIdx].Partitions.push_back(pe);
+                    std::wstring tok;
+                    while (ps >> tok) toks.push_back(tok);
+                    if (toks.size() >= 7)
+                    {
+                        std::wstring numStr = toks[1];
+                        std::wstring offUnit = toks[toks.size() - 1];
+                        std::wstring offNum = toks[toks.size() - 2];
+                        std::wstring szUnit = toks[toks.size() - 3];
+                        std::wstring szNum = toks[toks.size() - 4];
+                        std::wstring type;
+                        for (size_t ti = 2; ti + 4 < toks.size(); ++ti)
+                        {
+                            if (!type.empty()) type += L" ";
+                            type += toks[ti];
+                        }
+                        PartitionEntry pe;
+                        pe.DiskNumber = disks[activeDiskIdx].DiskNumber;
+                        pe.PartitionNumber = _wtoi(numStr.c_str());
+                        pe.Type = type;
+                        pe.SizeGb = ParseSizeToGb(szNum, szUnit);
+                        pe.SizeText = FormatGb(pe.SizeGb);
+                        pe.OffsetText = offNum + L" " + offUnit;
+                        pe.CanInstall = (ToLower(type) == L"primary" && pe.SizeGb >= 16.0);
+                        disks[activeDiskIdx].Partitions.push_back(pe);
+                    }
                 }
             }
         }
@@ -779,6 +844,7 @@ namespace pz::winpe
         bool uefi = IsUefiFirmware();
         bool hasAnyPart = false;
         bool hasSysPart = false;
+        bool targetIsGpt = true;
         double freeGb = 0.0;
 
         for (const auto& d : disks)
@@ -786,6 +852,7 @@ namespace pz::winpe
             if (d.DiskNumber == diskNumber)
             {
                 freeGb = d.FreeGb;
+                targetIsGpt = d.IsGpt;
                 for (const auto& p : d.Partitions)
                 {
                     if (!p.IsUnallocated)
@@ -797,6 +864,12 @@ namespace pz::winpe
                 }
                 break;
             }
+        }
+
+        if (uefi && hasAnyPart && !hasSysPart && !targetIsGpt)
+        {
+            outError = L"Disk " + std::to_wstring(diskNumber) + L" uses MBR partitioning, which cannot hold a UEFI EFI System partition. Select the whole disk for a clean GPT install or delete existing partitions first.";
+            return false;
         }
 
         unsigned long long freeMb = static_cast<unsigned long long>(std::max(0.0, freeGb * 1024.0));
@@ -827,15 +900,25 @@ namespace pz::winpe
                    << L"create partition msr size=16\r\n";
             }
 
-            if (targetWinMb > 0) ss << L"create partition primary size=" << targetWinMb << L"\r\n";
+            bool willCreateRecovery = false;
+            if (targetWinMb > 0)
+            {
+                ss << L"create partition primary size=" << targetWinMb << L"\r\n";
+                unsigned long long usedMb = (hasSysPart ? 0ULL : 276ULL) + targetWinMb;
+                willCreateRecovery = !hasSysPart && freeMb >= usedMb + 700ULL;
+            }
             else
             {
                 ss << L"create partition primary\r\n";
-                if (!hasSysPart && freeMb > 20000ULL) ss << L"shrink minimum=700\r\n";
+                if (!hasSysPart && freeMb > 20000ULL)
+                {
+                    ss << L"shrink minimum=700\r\n";
+                    willCreateRecovery = true;
+                }
             }
             ss << L"format quick fs=ntfs label=\"Windows\"\r\n";
 
-            if (!hasSysPart)
+            if (willCreateRecovery)
             {
                 // Leave room or use up to 700 MB for Windows Recovery partition
                 ss << L"create partition primary" << (targetWinMb > 0 ? L" size=700\r\n" : L"\r\n")
@@ -877,7 +960,8 @@ namespace pz::winpe
         int editionIndex,
         const InstallTarget& target,
         const std::function<void(int pct, const std::wstring& stage)>& onProgress,
-        std::wstring& outError)
+        std::wstring& outError,
+        const std::vector<std::wstring>& extraDriverInfs)
     {
         outError.clear();
         bool uefi = IsUefiFirmware();
@@ -896,16 +980,16 @@ namespace pz::winpe
         {
             std::wstring dummyErr;
             auto currentDisks = QueryDisksAndPartitions(dummyErr);
-            int nonFreePartCount = 0;
+            bool targetIsGpt = false;
             for (const auto& d : currentDisks)
             {
                 if (d.DiskNumber == target.DiskNumber)
                 {
+                    targetIsGpt = d.IsGpt;
                     for (const auto& p : d.Partitions)
                     {
                         if (!p.IsUnallocated)
                         {
-                            ++nonFreePartCount;
                             if (ToLower(p.Type) == L"system") { sysDiskNum = d.DiskNumber; sysPartNum = p.PartitionNumber; }
                             else if (!uefi && sysPartNum == 0 && IsMbrSystemPartitionCandidate(p, target.PartitionNumber))
                             {
@@ -917,8 +1001,8 @@ namespace pz::winpe
                     break;
                 }
             }
-            // Cross-disk UEFI dual-boot support: reuse an existing EFI System partition on another disk
-            if (uefi && sysPartNum == 0)
+            // Cross-disk UEFI dual-boot support: reuse an existing EFI System partition on another GPT disk (when target disk is GPT)
+            if (uefi && sysPartNum == 0 && targetIsGpt)
             {
                 for (const auto& d : currentDisks)
                 {
@@ -938,16 +1022,10 @@ namespace pz::winpe
             }
             if (uefi && sysPartNum == 0)
             {
-                if (nonFreePartCount <= 1)
-                {
-                    // Single user-created partition with no EFI yet: convert cleanly to UEFI layout automatically
-                    useWholeDiskClean = true;
-                }
-                else
-                {
-                    outError = L"No EFI System partition was found on Disk " + std::to_wstring(target.DiskNumber) + L". Select the whole disk for a clean installation.";
-                    return false;
-                }
+                outError = !targetIsGpt
+                    ? L"Disk " + std::to_wstring(target.DiskNumber) + L" uses MBR partitioning and cannot boot in UEFI mode. Select the whole disk for a clean GPT installation."
+                    : L"No EFI System partition was found on Disk " + std::to_wstring(target.DiskNumber) + L". Select the whole disk for a clean installation.";
+                return false;
             }
         }
 
@@ -1079,8 +1157,12 @@ namespace pz::winpe
         }
 
         if (onProgress) onProgress(92, L"Transferring Project Zero setup and drivers...");
-        CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$$", winRoot + L"\\Windows");
-        CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$1", winRoot);
+        if (!CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$$", winRoot + L"\\Windows") ||
+            !CopyTreeRecursive(mediaRoot + L"sources\\$OEM$\\$1", winRoot))
+        {
+            outError = L"Failed to copy Project Zero setup files to the target Windows volume. Check X:\\ProjectZero-WinPE.log for details.";
+            return false;
+        }
 
         std::wstring stagedDriversDir = winRoot + L"\\Windows\\Setup\\ProjectZero\\Drivers";
         DWORD drvAttrs = GetFileAttributesW(stagedDriversDir.c_str());
@@ -1093,11 +1175,31 @@ namespace pz::winpe
             AppendLog(L"DISM /Add-Driver exit=" + std::to_wstring(drvRes.ExitCode));
         }
 
+        if (!extraDriverInfs.empty())
+        {
+            if (onProgress) onProgress(93, L"Injecting loaded storage drivers...");
+            for (const auto& inf : extraDriverInfs)
+            {
+                if (inf.empty() || GetFileAttributesW(inf.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+                std::wstring addExtraCmd = L"dism.exe /English /Image:" + winRoot + L"\\ /Add-Driver /Driver:\"" + inf + L"\"";
+                AppendLog(L"Running: " + addExtraCmd);
+                auto exRes = RunProcessCapture(addExtraCmd);
+                AppendLog(L"DISM /Add-Driver (extra) exit=" + std::to_wstring(exRes.ExitCode) + L" inf=" + inf);
+            }
+        }
+
         std::wstring unattendSrc = mediaRoot + L"autounattend.xml";
         if (GetFileAttributesW(unattendSrc.c_str()) != INVALID_FILE_ATTRIBUTES)
         {
             EnsureDirectoryTree(winRoot + L"\\Windows\\Panther");
-            CopyFileW(unattendSrc.c_str(), (winRoot + L"\\Windows\\Panther\\Unattend.xml").c_str(), FALSE);
+            std::wstring unattendDst = winRoot + L"\\Windows\\Panther\\Unattend.xml";
+            SetFileAttributesW(unattendDst.c_str(), FILE_ATTRIBUTE_NORMAL);
+            if (!CopyFileW(unattendSrc.c_str(), unattendDst.c_str(), FALSE))
+            {
+                AppendLog(L"CopyFile Unattend.xml failed err=" + std::to_wstring(GetLastError()));
+                outError = L"Failed to copy Unattend.xml to the target Windows volume.";
+                return false;
+            }
         }
 
         if (onProgress) onProgress(94, L"Configuring boot loader...");

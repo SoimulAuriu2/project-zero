@@ -91,13 +91,40 @@ public sealed class OfflineOptimizationEngine
             }
         }
 
+        var bootMountRoot = Path.Combine(workDirectory, "boot-mount");
+        if (Directory.Exists(bootMountRoot))
+        {
+            var bootSubDirs = Directory.GetDirectories(bootMountRoot);
+            if (bootSubDirs.Length > 0)
+            {
+                if (HostPreflightInspector.IsProcessElevated() && dismRunner is not null)
+                {
+                    foreach (var dir in bootSubDirs)
+                    {
+                        await dismRunner.UnmountImageDiscardAsync(dir).ConfigureAwait(false);
+                    }
+                    await dismRunner.CleanupMountpointsAsync(ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    foreach (var dir in bootSubDirs)
+                    {
+                        if (Directory.EnumerateFileSystemEntries(dir).Any())
+                        {
+                            hasLockedOrphanMount = true;
+                        }
+                    }
+                }
+            }
+        }
+
         long freedBytes = 0;
-        foreach (var sub in new[] { "cache", "mount", "serviced", "iso-stage" })
+        foreach (var sub in new[] { "cache", "mount", "boot-mount", "serviced", "iso-stage" })
         {
             var dir = Path.Combine(workDirectory, sub);
             if (!Directory.Exists(dir)) continue;
 
-            if (sub == "mount" && hasLockedOrphanMount)
+            if ((sub == "mount" || sub == "boot-mount") && hasLockedOrphanMount)
             {
                 continue;
             }
@@ -122,7 +149,7 @@ public sealed class OfflineOptimizationEngine
     public static long CleanupTemporaryWorkFiles(string workDirectory)
     {
         long freedBytes = 0;
-        foreach (var sub in new[] { "cache", "mount", "serviced", "iso-stage" })
+        foreach (var sub in new[] { "cache", "mount", "boot-mount", "serviced", "iso-stage" })
         {
             var dir = Path.Combine(workDirectory, sub);
             if (!Directory.Exists(dir)) continue;
@@ -186,7 +213,7 @@ public sealed class OfflineOptimizationEngine
                 var baseName = Path.GetFileNameWithoutExtension(iso.IsoFileName);
                 dryUnattendPath = _paths.BuildNonOverwritingFilePath(outputDirectory, $"{baseName}_autounattend", ".xml", iso.IsoPath);
                 Directory.CreateDirectory(outputDirectory);
-                await File.WriteAllTextAsync(dryUnattendPath, UnattendGenerator.GenerateAutounattendXml(styleSettings, includeSpecializeSetupScript: buildMode == IsoBuildMode.FastLightIso), Encoding.UTF8, ct).ConfigureAwait(false);
+                await File.WriteAllTextAsync(dryUnattendPath, UnattendGenerator.GenerateAutounattendXml(styleSettings, includeSpecializeSetupScript: buildMode == IsoBuildMode.FastLightIso, includeFirstBootSetup: true, architecture: edition.Architecture, uiLanguage: edition.Languages.FirstOrDefault()), Encoding.UTF8, ct).ConfigureAwait(false);
                 dryItems.Add(new ModificationExecutionItem(
                     "oobe-projectzero-setup",
                     $"Project Zero Setup ({styleSettings.AccountMode}, PC: {styleSettings.ComputerName})",
@@ -698,11 +725,26 @@ public sealed class OfflineOptimizationEngine
                     && effectiveStyle.IconPack == SystemIconPackChoice.ProjectZeroMinimal
                     && !string.IsNullOrWhiteSpace(customIconsPackDirectory)
                     && Directory.Exists(customIconsPackDirectory);
+                string? offlineWallName = null;
+                if (effectiveStyle.ApplyCustomStyle)
+                {
+                    var wallSrc = WallpaperAssetResolver.Resolve(wallpapersDirectory, wallpaperChoice, effectiveStyle.CustomWallpaperPath);
+                    if (!string.IsNullOrWhiteSpace(wallSrc) && File.Exists(wallSrc))
+                    {
+                        var ext = Path.GetExtension(wallSrc);
+                        offlineWallName = $"project-zero-default{(string.IsNullOrWhiteSpace(ext) ? ".png" : ext)}";
+                    }
+                }
+                var fullOfflineFirstBootMods = evaluated
+                    .Where(e => e.Definition.TargetType is ModificationTargetType.OfflineRegistry or ModificationTargetType.VisualAsset
+                                || string.Equals(e.Definition.Id, "cat-a-onedrive", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(e.Definition.Id, "cat-b-perf-hibernation-off", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
                 StageFirstBootSetupAssets(
                     Path.Combine(stageDir, "sources", "$OEM$", "$$"),
-                    Array.Empty<EvaluatedModification>(),
+                    fullOfflineFirstBootMods,
                     wallpaperChoice,
-                    null,
+                    offlineWallName,
                     effectiveStyle,
                     hasCustomIcons,
                     preferredEditionIndex: 1,
@@ -720,7 +762,7 @@ public sealed class OfflineOptimizationEngine
 
                 await File.WriteAllTextAsync(
                     Path.Combine(stageDir, "autounattend.xml"),
-                    UnattendGenerator.GenerateAutounattendXml(effectiveStyle, includeSpecializeSetupScript: false, includeFirstBootSetup: true),
+                    UnattendGenerator.GenerateAutounattendXml(effectiveStyle, includeSpecializeSetupScript: false, includeFirstBootSetup: true, architecture: edition.Architecture, uiLanguage: edition.Languages.FirstOrDefault()),
                     Encoding.UTF8,
                     ct).ConfigureAwait(false);
 
@@ -927,7 +969,7 @@ public sealed class OfflineOptimizationEngine
                 Encoding.ASCII,
                 ct).ConfigureAwait(false);
 
-            var autounattendXml = UnattendGenerator.GenerateAutounattendXml(effectiveStyle, includeSpecializeSetupScript: true);
+            var autounattendXml = UnattendGenerator.GenerateAutounattendXml(effectiveStyle, includeSpecializeSetupScript: true, architecture: edition.Architecture, uiLanguage: edition.Languages.FirstOrDefault());
             await File.WriteAllTextAsync(Path.Combine(overlayDir, "autounattend.xml"), autounattendXml, Encoding.UTF8, ct).ConfigureAwait(false);
 
             Directory.CreateDirectory(outputDirectory);
@@ -969,6 +1011,8 @@ public sealed class OfflineOptimizationEngine
                             try { if (File.Exists(trimmedWim)) File.Delete(trimmedWim); } catch { }
                             warnings.Add($"Could not export single-edition WIM (DISM exit {exportRes.ExitCode}); keeping all editions.");
                             await File.WriteAllTextAsync(Path.Combine(overlaySourcesDir, "pz-edition.txt"), edition.Index.ToString(), Encoding.ASCII, ct).ConfigureAwait(false);
+                            StageFirstBootSetupAssets(
+                                oemWindowsDir, evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons, edition.Index, edition.Name);
                         }
                     }
                 }
@@ -1015,7 +1059,14 @@ public sealed class OfflineOptimizationEngine
                             if (swmRes.Succeeded)
                             {
                                 if (File.Exists(trimmedWimPath)) { try { File.Delete(trimmedWimPath); } catch { } }
-                                if (tempWimCreated) { try { File.Delete(wimToSplit); } catch { } }
+                                if (tempWimCreated)
+                                {
+                                    try { File.Delete(wimToSplit); } catch { }
+                                    // ESD-to-WIM export extracts only the selected edition into index 1
+                                    await File.WriteAllTextAsync(Path.Combine(overlaySourcesDir, "pz-edition.txt"), "1", Encoding.ASCII, ct).ConfigureAwait(false);
+                                    StageFirstBootSetupAssets(
+                                        oemWindowsDir, evaluated, wallpaperChoice, stagedWallpaperName, effectiveStyle, hasCustomIcons, preferredEditionIndex: 1, editionName: edition.Name);
+                                }
                                 executionItems.Add(new ModificationExecutionItem(
                                     "split-install-wim",
                                     "FAT32 Split-Image (install.swm)",

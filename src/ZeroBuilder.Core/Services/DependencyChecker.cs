@@ -74,12 +74,12 @@ public sealed class DependencyChecker
         if (!string.IsNullOrWhiteSpace(style?.ComputerName))
         {
             var pc = style.ComputerName.Trim();
-            if (pc.Length > 15 || !pc.All(c => char.IsLetterOrDigit(c) || c == '-'))
+            if (pc.Length > 15 || !pc.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || pc.StartsWith('-') || pc.EndsWith('-') || pc.All(char.IsAsciiDigit))
             {
                 issues.Add(new DependencyIssue(
                     "computer-name",
                     DependencyIssueSeverity.Error,
-                    $"PC name '{pc}' must be 1-15 characters using only letters, numbers, and hyphens (-)."));
+                    $"PC name '{pc}' must be 1-15 ASCII letters, numbers, or hyphens, cannot start/end with '-', and cannot be all digits."));
             }
         }
 

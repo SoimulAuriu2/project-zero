@@ -181,6 +181,16 @@ namespace ZeroBuilder.Setup
             {
                 ContentRendered += OnContentRenderedWalkthrough;
             }
+
+            Closing += (_, e) =>
+            {
+                if (!_previewMode && !_setupFinished)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+                CancelPendingUpdates();
+            };
         }
 
         private async void OnContentRenderedWalkthrough(object? sender, EventArgs e)
@@ -562,7 +572,6 @@ namespace ZeroBuilder.Setup
             try
             {
                 _updateCts?.Cancel();
-                _updateCts?.Dispose();
             }
             catch { }
             _updateCts = null;
@@ -573,8 +582,9 @@ namespace ZeroBuilder.Setup
         {
             if (_updatesRunning) return;
             CancelPendingUpdates();
-            _updateCts = new System.Threading.CancellationTokenSource();
-            var token = _updateCts.Token;
+            var myCts = new System.Threading.CancellationTokenSource();
+            _updateCts = myCts;
+            var token = myCts.Token;
 
             _updatesRunning = true;
             BtnRunUpdates.IsEnabled = false;
@@ -589,8 +599,9 @@ namespace ZeroBuilder.Setup
                 bool ok = await SetupExecutor.RunWindowsAndDriverUpdatesAsync(
                     _previewMode,
                     includeCumulative,
-                    (pct, headline, detail, btnLabel) => Dispatcher.Invoke(() =>
+                    (pct, headline, detail, btnLabel) => Dispatcher.BeginInvoke(new Action(() =>
                     {
+                        if (!ReferenceEquals(_updateCts, myCts)) return;
                         TxtUpdateHeadline.Text = headline;
                         TxtUpdateDetail.Text = detail;
                         TxtUpdatePct.Text = pct + "%";
@@ -599,7 +610,7 @@ namespace ZeroBuilder.Setup
                             BtnRunUpdates.Content = btnLabel;
                         }
                         SetPillProgress(UpdateProgressTrack, UpdateProgressFill, Math.Min(1.0, pct / 100.0), animate: true);
-                    }),
+                    })),
                     token);
 
                 if (ok)
@@ -621,9 +632,14 @@ namespace ZeroBuilder.Setup
             }
             finally
             {
-                _updatesRunning = false;
-                BtnRunUpdates.IsEnabled = true;
-                ChkIncludeCumulativeUpdates.IsEnabled = true;
+                if (ReferenceEquals(_updateCts, myCts))
+                {
+                    _updateCts = null;
+                    _updatesRunning = false;
+                    BtnRunUpdates.IsEnabled = true;
+                    ChkIncludeCumulativeUpdates.IsEnabled = true;
+                }
+                try { myCts.Dispose(); } catch { }
             }
         }
 
@@ -703,12 +719,12 @@ namespace ZeroBuilder.Setup
 
             _needsRebootAfterSetup = await SetupExecutor.ExecuteAsync(
                 _plan, region, keyboard, acc, pc, pwd, clip, sense, classic, selectedApps, _previewMode,
-                (pct, msg) => Dispatcher.Invoke(() =>
+                (pct, msg) => Dispatcher.BeginInvoke(new Action(() =>
                 {
                     TxtApplyDetail.Text = msg;
                     TxtApplyPct.Text = pct + "%";
                     SetPillProgress(ProgressTrack, ProgressFill, Math.Max(0.02, Math.Min(1.0, pct / 100.0)), animate: true);
-                }));
+                })));
 
             _setupFinished = true;
             TxtApplyHeading.Text = "Your PC is ready";

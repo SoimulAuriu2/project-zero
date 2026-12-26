@@ -121,7 +121,7 @@ namespace ZeroBuilder.Control
 
     public static class ControlEngine
     {
-        public const string CurrentAppVersion = "1.5.7";
+        public const string CurrentAppVersion = "1.5.8";
         public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
         public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
         public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");
@@ -131,6 +131,28 @@ namespace ZeroBuilder.Control
         public static readonly string LogsDir = Path.Combine(WindowsDir, "Setup", "Scripts");
         public static readonly string VersionJsonPath = Path.Combine(InstallDir, "version.json");
         public const string RepoLatestApi = "https://api.github.com/repos/SoimulAuriu2/project-zero/releases/latest";
+        public const string TrustedReleaseDownloadPrefix = "https://github.com/SoimulAuriu2/project-zero/releases/download/";
+        public const string TrustedReleasePagePrefix = "https://github.com/SoimulAuriu2/project-zero/releases/";
+
+        private static readonly Regex Sha256UpdatePackRegex = new Regex(
+            @"^([0-9a-fA-F]{64})\s+\*?ProjectZero-UpdatePack-win-x64\.zip$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        [DataContract]
+        private sealed class GitHubReleaseDto
+        {
+            [DataMember(Name = "tag_name")] public string? TagName { get; set; }
+            [DataMember(Name = "html_url")] public string? HtmlUrl { get; set; }
+            [DataMember(Name = "body")] public string? Body { get; set; }
+            [DataMember(Name = "assets")] public List<GitHubAssetDto>? Assets { get; set; }
+        }
+
+        [DataContract]
+        private sealed class GitHubAssetDto
+        {
+            [DataMember(Name = "name")] public string? Name { get; set; }
+            [DataMember(Name = "browser_download_url")] public string? BrowserDownloadUrl { get; set; }
+        }
 
         private static readonly HashSet<string> TrustedDownloadHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -158,10 +180,48 @@ namespace ZeroBuilder.Control
         private static HttpClient CreateSharedHttpClient()
         {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
-            var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            var handler = new HttpClientHandler { AllowAutoRedirect = false };
+            var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
             client.DefaultRequestHeaders.UserAgent.ParseAdd($"ProjectZeroControl/{CurrentAppVersion}");
             return client;
         }
+
+        private static async Task<HttpResponseMessage> GetTrustedAsync(string initialUrl, CancellationToken ct)
+        {
+            string current = initialUrl;
+            for (int hop = 0; hop <= 5; hop++)
+            {
+                if (!IsTrustedGitHubUrl(current))
+                {
+                    throw new InvalidOperationException($"Blocked untrusted URL: {current}");
+                }
+
+                var resp = await SharedHttpClient.GetAsync(current, ct).ConfigureAwait(false);
+                int status = (int)resp.StatusCode;
+                if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308)
+                {
+                    var loc = resp.Headers.Location;
+                    resp.Dispose();
+                    if (loc == null) throw new InvalidOperationException("Redirect missing Location header.");
+                    current = loc.IsAbsoluteUri ? loc.AbsoluteUri : new Uri(new Uri(current), loc).AbsoluteUri;
+                    continue;
+                }
+                return resp;
+            }
+            throw new InvalidOperationException("Too many redirects while fetching GitHub resource.");
+        }
+
+        public static bool IsTrustedReleasePageUrl(string? url) =>
+            !string.IsNullOrWhiteSpace(url) &&
+            url!.StartsWith(TrustedReleasePagePrefix, StringComparison.OrdinalIgnoreCase) &&
+            Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+            string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsTrustedReleaseDownloadUrl(string? url) =>
+            !string.IsNullOrWhiteSpace(url) &&
+            url!.StartsWith(TrustedReleaseDownloadPrefix, StringComparison.OrdinalIgnoreCase) &&
+            Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+            string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
 
         private static bool IsTrustedGitHubUrl(string? url)
         {
@@ -178,6 +238,107 @@ namespace ZeroBuilder.Control
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool DeleteFileW(string lpFileName);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DuplicateTokenEx(
+            IntPtr hExistingToken, uint dwDesiredAccess, IntPtr lpTokenAttributes,
+            int impersonationLevel, int tokenType, out IntPtr phNewToken);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CreateProcessWithTokenW(
+            IntPtr hToken, int dwLogonFlags, string? lpApplicationName, string lpCommandLine,
+            int dwCreationFlags, IntPtr lpEnvironment, string? lpCurrentDirectory,
+            ref STARTUPINFO lpStartupInfo, out PROCESS_INFORMATION lpProcessInformation);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct STARTUPINFO
+        {
+            public int cb;
+            public string? lpReserved;
+            public string? lpDesktop;
+            public string? lpTitle;
+            public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+            public short wShowWindow, cbReserved2;
+            public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_INFORMATION
+        {
+            public IntPtr hProcess, hThread;
+            public int dwProcessId, dwThreadId;
+        }
+
+        private static IntPtr TryCaptureExplorerPrimaryToken()
+        {
+            const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+            const uint TOKEN_DUPLICATE = 0x0002;
+            const uint TOKEN_QUERY = 0x0008;
+            const uint TOKEN_ASSIGN_PRIMARY = 0x0001;
+            const uint MAXIMUM_ALLOWED = 0x02000000;
+            IntPtr hProc = IntPtr.Zero;
+            IntPtr hTok = IntPtr.Zero;
+            IntPtr hDup = IntPtr.Zero;
+            Process[] procs = Array.Empty<Process>();
+            try
+            {
+                procs = Process.GetProcessesByName("explorer");
+                if (procs.Length == 0) return IntPtr.Zero;
+                hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, procs[0].Id);
+                if (hProc == IntPtr.Zero) return IntPtr.Zero;
+                if (!OpenProcessToken(hProc, TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY, out hTok)) return IntPtr.Zero;
+                if (!DuplicateTokenEx(hTok, MAXIMUM_ALLOWED, IntPtr.Zero, 2 /* SecurityImpersonation */, 1 /* TokenPrimary */, out hDup))
+                    return IntPtr.Zero;
+                IntPtr ret = hDup;
+                hDup = IntPtr.Zero;
+                return ret;
+            }
+            catch
+            {
+                return IntPtr.Zero;
+            }
+            finally
+            {
+                foreach (var p in procs) { try { p.Dispose(); } catch { } }
+                if (hDup != IntPtr.Zero) CloseHandle(hDup);
+                if (hTok != IntPtr.Zero) CloseHandle(hTok);
+                if (hProc != IntPtr.Zero) CloseHandle(hProc);
+            }
+        }
+
+        private static void RelaunchExplorerNonElevated(IntPtr explorerToken)
+        {
+            string explorerPath = Path.Combine(WindowsDir, "explorer.exe");
+            if (explorerToken != IntPtr.Zero)
+            {
+                var si = new STARTUPINFO { cb = Marshal.SizeOf(typeof(STARTUPINFO)), lpDesktop = @"winsta0\default" };
+                PROCESS_INFORMATION pi;
+                if (CreateProcessWithTokenW(explorerToken, 0, explorerPath, $"\"{explorerPath}\"", 0, IntPtr.Zero, WindowsDir, ref si, out pi))
+                {
+                    if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+                    if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+                    return;
+                }
+            }
+            try
+            {
+                using (var p = Process.Start(new ProcessStartInfo(explorerPath) { UseShellExecute = true })) { }
+            }
+            catch { }
+        }
 
         [DllImport("shell32.dll")]
         private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
@@ -399,10 +560,21 @@ namespace ZeroBuilder.Control
                 return;
             }
 
-            string ctrlExe = Path.Combine(InstallDir, "ProjectZeroControl.exe");
-            if (!File.Exists(ctrlExe)) ctrlExe = Assembly.GetExecutingAssembly().Location;
+            string targetCtrl = Path.Combine(InstallDir, "ProjectZeroControl.exe");
+            if (!File.Exists(targetCtrl))
+            {
+                string selfPath = Assembly.GetExecutingAssembly().Location;
+                if (File.Exists(selfPath))
+                {
+                    Directory.CreateDirectory(InstallDir);
+                    ClearReadOnly(targetCtrl);
+                    File.Copy(selfPath, targetCtrl, overwrite: true);
+                    ClearReadOnly(targetCtrl);
+                }
+            }
+            if (!File.Exists(targetCtrl)) return;
 
-            string escapedExe = ctrlExe.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+            string escapedExe = targetCtrl.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
             string xml =
                 "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
                 "<Task version=\"1.4\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
@@ -414,10 +586,17 @@ namespace ZeroBuilder.Control
                 "  <Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><StartWhenAvailable>true</StartWhenAvailable></Settings>\r\n" +
                 "  <Actions Context=\"Author\"><Exec><Command>" + escapedExe + "</Command><Arguments>--sync-icons</Arguments></Exec></Actions>\r\n" +
                 "</Task>";
-            string xmlPath = Path.Combine(Path.GetTempPath(), "pz_iconsync_ctrl.xml");
-            File.WriteAllText(xmlPath, xml, Encoding.Unicode);
-            RunProcess("schtasks.exe", $"/create /tn \"ProjectZeroIconSync\" /xml \"{xmlPath}\" /f", 10000);
-            try { File.Delete(xmlPath); } catch { }
+            Directory.CreateDirectory(InstallDir);
+            string xmlPath = Path.Combine(InstallDir, $".pz_iconsync_{Guid.NewGuid():N}.xml");
+            try
+            {
+                File.WriteAllText(xmlPath, xml, Encoding.Unicode);
+                RunProcess("schtasks.exe", $"/create /tn \"ProjectZeroIconSync\" /xml \"{xmlPath}\" /f", 10000);
+            }
+            finally
+            {
+                try { if (File.Exists(xmlPath)) File.Delete(xmlPath); } catch { }
+            }
         }
 
         public static void RunHeadlessIconSyncIfNeeded()
@@ -648,11 +827,13 @@ namespace ZeroBuilder.Control
         {
             const string winlogonKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon";
             int? prevAutoRestart = null;
+            IntPtr explorerToken = IntPtr.Zero;
 
             try
             {
                 if (restartExplorer)
                 {
+                    explorerToken = TryCaptureExplorerPrimaryToken();
                     try
                     {
                         using (var wl = Registry.LocalMachine.OpenSubKey(winlogonKey, true))
@@ -669,7 +850,10 @@ namespace ZeroBuilder.Control
                     RunProcess("taskkill.exe", "/f /im explorer.exe", 5000);
                     for (int i = 0; i < 20; i++)
                     {
-                        if (Process.GetProcessesByName("explorer").Length == 0) break;
+                        var running = Process.GetProcessesByName("explorer");
+                        int count = running.Length;
+                        foreach (var p in running) { try { p.Dispose(); } catch { } }
+                        if (count == 0) break;
                         Thread.Sleep(150);
                     }
                 }
@@ -710,13 +894,17 @@ namespace ZeroBuilder.Control
 
                     try
                     {
-                        if (Process.GetProcessesByName("explorer").Length == 0)
+                        var running = Process.GetProcessesByName("explorer");
+                        int count = running.Length;
+                        foreach (var p in running) { try { p.Dispose(); } catch { } }
+                        if (count == 0)
                         {
-                            Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+                            RelaunchExplorerNonElevated(explorerToken);
                         }
                     }
                     catch { }
                 }
+                if (explorerToken != IntPtr.Zero) CloseHandle(explorerToken);
             }
         }
 
@@ -973,23 +1161,40 @@ namespace ZeroBuilder.Control
             try
             {
                 using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
-                using (var resp = await SharedHttpClient.GetAsync(RepoLatestApi, cts.Token).ConfigureAwait(false))
+                using (var resp = await GetTrustedAsync(RepoLatestApi, cts.Token).ConfigureAwait(false))
                 {
                     resp.EnsureSuccessStatusCode();
-                    string json = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-
-                    res.TagName = MatchJsonString(json, "tag_name");
-                    res.LatestVersion = res.TagName.TrimStart('v', 'V');
-                    res.ReleaseUrl = MatchJsonString(json, "html_url");
-                    res.ReleaseNotes = MatchJsonString(json, "body").Replace("\\r\\n", "\n").Replace("\\n", "\n").Replace("\\\"", "\"");
-
-                    foreach (Match m in Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\""))
+                    byte[] bodyBytes = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                    var serializer = new DataContractJsonSerializer(typeof(GitHubReleaseDto));
+                    GitHubReleaseDto? dto;
+                    using (var ms = new MemoryStream(bodyBytes))
                     {
-                        string url = m.Groups[1].Value;
-                        if (url.EndsWith("/ProjectZero-UpdatePack-win-x64.zip", StringComparison.OrdinalIgnoreCase) && IsTrustedGitHubUrl(url))
-                            res.UpdatePackUrl = url;
-                        else if (url.EndsWith("/SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) && IsTrustedGitHubUrl(url))
-                            res.Sha256SumsUrl = url;
+                        dto = serializer.ReadObject(ms) as GitHubReleaseDto;
+                    }
+                    if (dto == null || string.IsNullOrWhiteSpace(dto.TagName))
+                    {
+                        res.ErrorMessage = "Unexpected response format from GitHub Releases API.";
+                        return res;
+                    }
+
+                    res.TagName = dto.TagName ?? string.Empty;
+                    res.LatestVersion = res.TagName.TrimStart('v', 'V');
+                    res.ReleaseUrl = IsTrustedReleasePageUrl(dto.HtmlUrl)
+                        ? dto.HtmlUrl!
+                        : "https://github.com/SoimulAuriu2/project-zero/releases";
+                    res.ReleaseNotes = (dto.Body ?? string.Empty).Replace("\r\n", "\n");
+
+                    if (dto.Assets != null)
+                    {
+                        foreach (var asset in dto.Assets)
+                        {
+                            string url = asset.BrowserDownloadUrl ?? string.Empty;
+                            if (!IsTrustedReleaseDownloadUrl(url)) continue;
+                            if (string.Equals(asset.Name, "ProjectZero-UpdatePack-win-x64.zip", StringComparison.OrdinalIgnoreCase))
+                                res.UpdatePackUrl = url;
+                            else if (string.Equals(asset.Name, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
+                                res.Sha256SumsUrl = url;
+                        }
                     }
 
                     var current = DetectInstalledState();
@@ -1004,7 +1209,7 @@ namespace ZeroBuilder.Control
             return res;
         }
 
-        private static void ExtractZipSafely(string zipPath, string extractDir)
+        private static void ExtractZipSafelyFromMemory(byte[] zipBytes, string extractDir)
         {
             Directory.CreateDirectory(extractDir);
             string baseDir = Path.GetFullPath(extractDir);
@@ -1013,7 +1218,8 @@ namespace ZeroBuilder.Control
                 baseDir += Path.DirectorySeparatorChar;
             }
 
-            using (var archive = ZipFile.OpenRead(zipPath))
+            using (var ms = new MemoryStream(zipBytes, writable: false))
+            using (var archive = new ZipArchive(ms, ZipArchiveMode.Read))
             {
                 foreach (var entry in archive.Entries)
                 {
@@ -1031,7 +1237,9 @@ namespace ZeroBuilder.Control
 
                     string? parent = Path.GetDirectoryName(targetPath);
                     if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    ClearReadOnly(targetPath);
                     entry.ExtractToFile(targetPath, overwrite: true);
+                    ClearReadOnly(targetPath);
                 }
             }
         }
@@ -1040,36 +1248,35 @@ namespace ZeroBuilder.Control
             ReleaseCheckResult release,
             Action<int, string> reportProgress)
         {
-            if (string.IsNullOrWhiteSpace(release.UpdatePackUrl) || !IsTrustedGitHubUrl(release.UpdatePackUrl))
+            if (!IsTrustedReleaseDownloadUrl(release.UpdatePackUrl))
             {
                 return (false, "Release does not include a trusted ProjectZero-UpdatePack-win-x64.zip download URL.");
             }
 
-            if (string.IsNullOrWhiteSpace(release.Sha256SumsUrl) || !IsTrustedGitHubUrl(release.Sha256SumsUrl))
+            if (!IsTrustedReleaseDownloadUrl(release.Sha256SumsUrl))
             {
                 return (false, "Release is missing SHA256SUMS.txt. Update aborted because checksum verification is required.");
             }
 
-            string tempDir = Path.Combine(Path.GetTempPath(), "ProjectZeroUpdate_" + Guid.NewGuid().ToString("N"));
+            string stagingRoot = Path.Combine(InstallDir, ".update-staging");
+            string tempDir = Path.Combine(stagingRoot, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
 
             try
             {
                 using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
                 {
-                    string zipPath = Path.Combine(tempDir, "ProjectZero-UpdatePack-win-x64.zip");
                     reportProgress(15, $"Downloading update pack v{release.LatestVersion}...");
                     byte[] zipBytes;
-                    using (var resp = await SharedHttpClient.GetAsync(release.UpdatePackUrl, cts.Token).ConfigureAwait(false))
+                    using (var resp = await GetTrustedAsync(release.UpdatePackUrl, cts.Token).ConfigureAwait(false))
                     {
                         resp.EnsureSuccessStatusCode();
                         zipBytes = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
                     }
-                    File.WriteAllBytes(zipPath, zipBytes);
 
                     reportProgress(35, "Verifying SHA-256 checksum...");
                     string sums;
-                    using (var resp = await SharedHttpClient.GetAsync(release.Sha256SumsUrl, cts.Token).ConfigureAwait(false))
+                    using (var resp = await GetTrustedAsync(release.Sha256SumsUrl, cts.Token).ConfigureAwait(false))
                     {
                         resp.EnsureSuccessStatusCode();
                         sums = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -1078,16 +1285,17 @@ namespace ZeroBuilder.Control
                     string? expectedHash = null;
                     foreach (var line in sums.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                     {
-                        if (line.IndexOf("ProjectZero-UpdatePack-win-x64.zip", StringComparison.OrdinalIgnoreCase) >= 0)
+                        var m = Sha256UpdatePackRegex.Match(line.Trim());
+                        if (m.Success)
                         {
-                            expectedHash = line.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                            expectedHash = m.Groups[1].Value;
                             break;
                         }
                     }
 
                     if (string.IsNullOrWhiteSpace(expectedHash))
                     {
-                        return (false, "SHA256SUMS.txt does not contain an entry for ProjectZero-UpdatePack-win-x64.zip. Update aborted.");
+                        return (false, "SHA256SUMS.txt does not contain a valid SHA-256 entry for ProjectZero-UpdatePack-win-x64.zip. Update aborted.");
                     }
 
                     string actualHash;
@@ -1103,7 +1311,7 @@ namespace ZeroBuilder.Control
 
                     reportProgress(50, "Extracting verified update pack...");
                     string extractDir = Path.Combine(tempDir, "extracted");
-                    ExtractZipSafely(zipPath, extractDir);
+                    ExtractZipSafelyFromMemory(zipBytes, extractDir);
 
                     var currentState = DetectInstalledState();
 
@@ -1164,16 +1372,29 @@ namespace ZeroBuilder.Control
                     if (File.Exists(newCtrl))
                     {
                         string selfPath = Assembly.GetExecutingAssembly().Location;
+                        string? movedOldPath = null;
                         if (string.Equals(Path.GetFullPath(selfPath), Path.GetFullPath(targetCtrl), StringComparison.OrdinalIgnoreCase))
                         {
                             string oldPath = targetCtrl + ".old";
                             try { if (File.Exists(oldPath)) { ClearReadOnly(oldPath); File.Delete(oldPath); } } catch { }
                             ClearReadOnly(targetCtrl);
                             File.Move(targetCtrl, oldPath);
+                            movedOldPath = oldPath;
                         }
-                        ClearReadOnly(targetCtrl);
-                        File.Copy(newCtrl, targetCtrl, overwrite: true);
-                        ClearReadOnly(targetCtrl);
+                        try
+                        {
+                            ClearReadOnly(targetCtrl);
+                            File.Copy(newCtrl, targetCtrl, overwrite: true);
+                            ClearReadOnly(targetCtrl);
+                        }
+                        catch
+                        {
+                            if (movedOldPath != null && File.Exists(movedOldPath) && !File.Exists(targetCtrl))
+                            {
+                                try { File.Move(movedOldPath, targetCtrl); } catch { }
+                            }
+                            throw;
+                        }
                     }
 
                     string smDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Project Zero");
@@ -1197,6 +1418,7 @@ namespace ZeroBuilder.Control
             finally
             {
                 try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+                try { if (Directory.Exists(stagingRoot) && Directory.GetFileSystemEntries(stagingRoot).Length == 0) Directory.Delete(stagingRoot); } catch { }
             }
         }
 
@@ -1265,7 +1487,7 @@ namespace ZeroBuilder.Control
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask", enable ? 1 : 0, RegistryValueKind.DWord);
                     break;
                 case "hide-widgets":
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", enable ? 0 : 1, RegistryValueKind.DWord);
+                    try { Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", enable ? 0 : 1, RegistryValueKind.DWord); } catch { }
                     if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, RegistryValueKind.DWord);
                     else { try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Dsh", false); } catch { } }
                     break;
@@ -1273,13 +1495,41 @@ namespace ZeroBuilder.Control
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAl", enable ? 0 : 1, RegistryValueKind.DWord);
                     break;
                 case "disable-telemetry":
-                    if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1, RegistryValueKind.DWord);
-                    else { try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", false); } catch { } }
+                    if (enable)
+                    {
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "AllowTelemetry", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "MaxTelemetryAllowed", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, RegistryValueKind.DWord);
+                    }
+                    else
+                    {
+                        try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", false); } catch { }
+                        try
+                        {
+                            using (var dc = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", true))
+                            {
+                                dc?.DeleteValue("AllowTelemetry", false);
+                                dc?.DeleteValue("MaxTelemetryAllowed", false);
+                            }
+                        }
+                        catch { }
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 1, RegistryValueKind.DWord);
+                    }
                     break;
                 case "disable-ads":
-                    if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo", "DisabledByGroupPolicy", 1, RegistryValueKind.DWord);
-                    else { try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo", false); } catch { } }
+                    if (enable)
+                    {
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo", "DisabledByGroupPolicy", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableTailoredExperiencesWithDiagnosticData", 1, RegistryValueKind.DWord);
+                    }
+                    else
+                    {
+                        try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo", false); } catch { }
+                        try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableTailoredExperiencesWithDiagnosticData", false); } catch { }
+                    }
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", enable ? 0 : 1, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", enable ? 0 : 1, RegistryValueKind.DWord);
                     break;
                 case "disable-consumer":
                     if (enable)
@@ -1300,17 +1550,29 @@ namespace ZeroBuilder.Control
                     if (enable)
                     {
                         Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, RegistryValueKind.DWord);
                         Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", 0, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", 0, RegistryValueKind.DWord);
                     }
                     else
                     {
                         try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\Explorer", true)?.DeleteValue("DisableSearchBoxSuggestions", false); } catch { }
+                        try { Registry.CurrentUser.OpenSubKey(@"Software\Policies\Microsoft\Windows\Explorer", true)?.DeleteValue("DisableSearchBoxSuggestions", false); } catch { }
                         Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", 1, RegistryValueKind.DWord);
                     }
                     break;
                 case "disable-copilot":
-                    if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, RegistryValueKind.DWord);
-                    else { try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", false); } catch { } }
+                    if (enable)
+                    {
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, RegistryValueKind.DWord);
+                    }
+                    else
+                    {
+                        try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", false); } catch { }
+                        try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Policies\Microsoft\Windows\WindowsCopilot", false); } catch { }
+                    }
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowCopilotButton", enable ? 0 : 1, RegistryValueKind.DWord);
                     break;
                 case "disable-bg-apps":
@@ -1346,6 +1608,7 @@ namespace ZeroBuilder.Control
                     if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR", 0, RegistryValueKind.DWord);
                     else { try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\GameDVR", false); } catch { } }
                     Registry.SetValue(@"HKEY_CURRENT_USER\System\GameConfigStore", "GameDVR_Enabled", enable ? 0 : 1, RegistryValueKind.DWord);
+                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", enable ? 0 : 1, RegistryValueKind.DWord);
                     break;
                 case "disable-hibernation":
                     Registry.SetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled", enable ? 0 : 1, RegistryValueKind.DWord);
@@ -1361,7 +1624,16 @@ namespace ZeroBuilder.Control
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Clipboard", "EnableClipboardHistory", enable ? 1 : 0, RegistryValueKind.DWord);
                     break;
                 case "storage-sense":
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy", "01", enable ? 1 : 0, RegistryValueKind.DWord);
+                    if (!enable)
+                    {
+                        try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\StorageSense", false); } catch { }
+                    }
+                    const string ssKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy";
+                    Registry.SetValue(ssKey, "01", enable ? 1 : 0, RegistryValueKind.DWord);
+                    Registry.SetValue(ssKey, "2048", enable ? 1 : 0, RegistryValueKind.DWord);
+                    Registry.SetValue(ssKey, "04", enable ? 1 : 0, RegistryValueKind.DWord);
+                    Registry.SetValue(ssKey, "08", enable ? 1 : 0, RegistryValueKind.DWord);
+                    Registry.SetValue(ssKey, "256", enable ? 1 : 0, RegistryValueKind.DWord);
                     break;
                 case "compact-explorer":
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "UseCompactMode", enable ? 1 : 0, RegistryValueKind.DWord);
@@ -1417,8 +1689,18 @@ namespace ZeroBuilder.Control
                     else { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services", true)?.DeleteValue("fAllowToGetHelp", false); }
                     break;
                 case "disable-location":
-                    if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableLocation", 1, RegistryValueKind.DWord);
-                    else { try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", false); } catch { } }
+                    if (enable)
+                    {
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableLocation", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Deny", RegistryValueKind.String);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Deny", RegistryValueKind.String);
+                    }
+                    else
+                    {
+                        try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", false); } catch { }
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Allow", RegistryValueKind.String);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Allow", RegistryValueKind.String);
+                    }
                     break;
                 case "defender-low-cpu":
                     if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows Defender\Scan", "AvgCPULoadFactor", 25, RegistryValueKind.DWord);
@@ -1672,6 +1954,36 @@ namespace ZeroBuilder.Control
             {
                 RunProcess("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"", 30000);
             }
+            // Clear Group Policies that override ConsentStore (camera, mic, location) and other optional policies
+            try
+            {
+                using (var ap = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", true))
+                {
+                    ap?.DeleteValue("LetAppsAccessCamera", false);
+                    ap?.DeleteValue("LetAppsAccessMicrophone", false);
+                    ap?.DeleteValue("LetAppsRunInBackground", false);
+                }
+            }
+            catch { }
+            try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", false); } catch { }
+            try
+            {
+                using (var sys = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\System", true))
+                {
+                    sys?.DeleteValue("EnableActivityFeed", false);
+                    sys?.DeleteValue("PublishUserActivities", false);
+                    sys?.DeleteValue("UploadUserActivities", false);
+                }
+            }
+            catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services", true)?.DeleteValue("fAllowToGetHelp", false); } catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\PolicyManager\current\device\Start", true)?.DeleteValue("ConfigureStartPins", false); } catch { }
+            foreach (var cap in new[] { "location", "webcam", "microphone" })
+            {
+                try { Registry.SetValue($@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{cap}", "Value", "Allow", RegistryValueKind.String); } catch { }
+                try { Registry.SetValue($@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{cap}", "Value", "Allow", RegistryValueKind.String); } catch { }
+            }
+            try { Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\edgeupdate", true)?.SetValue("Start", 2, RegistryValueKind.DWord); } catch { }
             // Always run full stock icon & cache restoration (cleans HKLM/HKCU CLSIDs, ProgIDs, shortcuts, and unlocked cache DBs)
             RestoreStockIcons();
             foreach (var t in LoadLiveTweaks())
@@ -1713,7 +2025,7 @@ namespace ZeroBuilder.Control
                 Array.Copy(icoBytes, off, hdr, 0, 16);
                 uint sz = BitConverter.ToUInt32(hdr, 8);
                 uint pOff = BitConverter.ToUInt32(hdr, 12);
-                if (pOff + sz > (uint)icoBytes.Length) return icoBytes;
+                if ((ulong)pOff + sz > (ulong)icoBytes.Length || sz > int.MaxValue) return icoBytes;
                 var payload = new byte[sz];
                 Array.Copy(icoBytes, (int)pOff, payload, 0, (int)sz);
                 if (payload.Length > 8 && payload[0] == 137 && payload[1] == 80 && payload[2] == 78 && payload[3] == 71)
@@ -1905,46 +2217,67 @@ namespace ZeroBuilder.Control
 
         private static string EscJson(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
 
+        private static void ReleaseComObjectSafe(object? obj)
+        {
+            try { if (obj != null && Marshal.IsComObject(obj)) Marshal.FinalReleaseComObject(obj); } catch { }
+        }
+
         private static string? GetShortcutIcon(string lnkPath)
         {
+            object? wsh = null;
+            object? sc = null;
             try
             {
                 var st = Type.GetTypeFromProgID("WScript.Shell");
                 if (st == null) return null;
-                object? wsh = Activator.CreateInstance(st);
+                wsh = Activator.CreateInstance(st);
                 if (wsh == null) return null;
-                object? sc = st.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, wsh, new object[] { lnkPath });
+                sc = st.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, wsh, new object[] { lnkPath });
                 if (sc == null) return null;
                 return sc.GetType().InvokeMember("IconLocation", BindingFlags.GetProperty, null, sc, null) as string;
             }
             catch { return null; }
+            finally
+            {
+                ReleaseComObjectSafe(sc);
+                ReleaseComObjectSafe(wsh);
+            }
         }
 
         private static void SetShortcutIcon(string lnkPath, string iconLoc)
         {
+            object? wsh = null;
+            object? sc = null;
             try
             {
                 var st = Type.GetTypeFromProgID("WScript.Shell");
                 if (st == null) return;
-                object? wsh = Activator.CreateInstance(st);
+                wsh = Activator.CreateInstance(st);
                 if (wsh == null) return;
-                object? sc = st.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, wsh, new object[] { lnkPath });
+                sc = st.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, wsh, new object[] { lnkPath });
                 if (sc == null) return;
                 sc.GetType().InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconLoc });
                 sc.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
             }
             catch { }
+            finally
+            {
+                ReleaseComObjectSafe(sc);
+                ReleaseComObjectSafe(wsh);
+            }
         }
 
         private static void CreateShortcut(string lnkPath, string target, string args, string? iconPath, string desc)
         {
+            object? wsh = null;
+            object? sc = null;
             try
             {
                 var st = Type.GetTypeFromProgID("WScript.Shell");
                 if (st == null) return;
-                object? wsh = Activator.CreateInstance(st);
+                wsh = Activator.CreateInstance(st);
                 if (wsh == null) return;
-                object? sc = st.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, wsh, new object[] { lnkPath });
+                sc = st.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, wsh, new object[] { lnkPath });
                 if (sc == null) return;
                 var t = sc.GetType();
                 t.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { target });
@@ -1954,6 +2287,11 @@ namespace ZeroBuilder.Control
                 t.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
             }
             catch { }
+            finally
+            {
+                ReleaseComObjectSafe(sc);
+                ReleaseComObjectSafe(wsh);
+            }
         }
 
         private static int RunProcess(string file, string args, int timeoutMs)
@@ -1970,8 +2308,12 @@ namespace ZeroBuilder.Control
                 }))
                 {
                     if (p == null) return -1;
-                    p.WaitForExit(timeoutMs);
-                    return p.HasExited ? p.ExitCode : -1;
+                    if (!p.WaitForExit(timeoutMs))
+                    {
+                        try { p.Kill(); } catch { }
+                        return -1;
+                    }
+                    return p.ExitCode;
                 }
             }
             catch { return -1; }

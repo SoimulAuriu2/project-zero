@@ -160,6 +160,13 @@ namespace ZeroBuilder.Setup
             if (!_previewMode)
             {
                 SetupExecutor.EnsureExplorerShellRestored();
+                var explorers = System.Diagnostics.Process.GetProcessesByName("explorer");
+                int explorerCount = explorers.Length;
+                foreach (var p in explorers) { try { p.Dispose(); } catch { } }
+                if (explorerCount == 0)
+                {
+                    SetupExecutor.RestartExplorer();
+                }
             }
             base.OnExit(e);
         }

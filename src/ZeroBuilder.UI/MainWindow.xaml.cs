@@ -163,7 +163,9 @@ public partial class MainWindow : Window
 
     private void Window_DragOver(object sender, DragEventArgs e)
     {
-        var hasIso = e.Data.GetDataPresent(DataFormats.FileDrop) &&
+        bool busy = DataContext is MainViewModel vm && vm.IsBusy;
+        var hasIso = !busy &&
+                     e.Data.GetDataPresent(DataFormats.FileDrop) &&
                      e.Data.GetData(DataFormats.FileDrop) is string[] files &&
                      files.Length > 0 &&
                      files[0].EndsWith(".iso", StringComparison.OrdinalIgnoreCase);
@@ -185,7 +187,7 @@ public partial class MainWindow : Window
     private void Window_Drop(object sender, DragEventArgs e)
     {
         ResetDropZoneHighlight();
-        if (DataContext is not MainViewModel vm) return;
+        if (DataContext is not MainViewModel vm || vm.IsBusy) return;
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
         {
             vm.SetIsoFromDrop(files[0]);

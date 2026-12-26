@@ -23,6 +23,12 @@ namespace ZeroBuilder.Control
             _apps = apps;
             Loaded += WingetCornerWindow_Loaded;
             SizeChanged += (_, _) => PositionBottomRight();
+            Closed += (_, _) =>
+            {
+                _closing = true;
+                try { _cts.Cancel(); } catch { }
+                try { _cts.Dispose(); } catch { }
+            };
         }
 
         private void PositionBottomRight()
@@ -43,8 +49,10 @@ namespace ZeroBuilder.Control
                     _apps,
                     (pct, headline, detail) =>
                     {
+                        if (_closing || !IsLoaded) return;
                         Dispatcher.BeginInvoke(new Action(() =>
                         {
+                            if (_closing || !IsLoaded) return;
                             TxtPct.Text = $"{pct}%";
                             TxtHeadline.Text = headline;
                             TxtDetail.Text = detail;

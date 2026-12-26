@@ -18,11 +18,18 @@ public static class UnattendGenerator
     public static string GenerateAutounattendXml(StyleAndOobeSettings settings) =>
         GenerateAutounattendXml(settings, includeSpecializeSetupScript: false);
 
-    public static string GenerateAutounattendXml(StyleAndOobeSettings? settings, bool includeSpecializeSetupScript, bool? includeFirstBootSetup = null)
+    public static string GenerateAutounattendXml(
+        StyleAndOobeSettings? settings,
+        bool includeSpecializeSetupScript,
+        bool? includeFirstBootSetup = null,
+        string? architecture = null,
+        string? uiLanguage = null)
     {
         var effective = settings ?? new StyleAndOobeSettings();
         bool emitFirstBoot = includeFirstBootSetup ?? includeSpecializeSetupScript;
         var wantsFirstBootLocal = effective.AccountMode == AccountSetupMode.ProjectZeroFirstBootSetup;
+        string procArch = NormalizeArch(architecture);
+        string lang = string.IsNullOrWhiteSpace(uiLanguage) ? "en-US" : uiLanguage.Trim();
 
         if (!wantsFirstBootLocal && !includeSpecializeSetupScript && !emitFirstBoot && !effective.BypassHardwareRequirements)
         {
@@ -49,7 +56,7 @@ public static class UnattendGenerator
                 new XAttribute("pass", "windowsPE"),
                 new XElement(UnattendNs + "component",
                     new XAttribute("name", "Microsoft-Windows-Setup"),
-                    new XAttribute("processorArchitecture", "amd64"),
+                    new XAttribute("processorArchitecture", procArch),
                     new XAttribute("publicKeyToken", "31bf3856ad364e35"),
                     new XAttribute("language", "neutral"),
                     new XAttribute("versionScope", "nonSxS"),
@@ -66,7 +73,7 @@ public static class UnattendGenerator
             {
                 var shellComp = new XElement(UnattendNs + "component",
                     new XAttribute("name", "Microsoft-Windows-Shell-Setup"),
-                    new XAttribute("processorArchitecture", "amd64"),
+                    new XAttribute("processorArchitecture", procArch),
                     new XAttribute("publicKeyToken", "31bf3856ad364e35"),
                     new XAttribute("language", "neutral"),
                     new XAttribute("versionScope", "nonSxS"),
@@ -116,7 +123,7 @@ public static class UnattendGenerator
 
                 specPass.Add(new XElement(UnattendNs + "component",
                     new XAttribute("name", "Microsoft-Windows-Deployment"),
-                    new XAttribute("processorArchitecture", "amd64"),
+                    new XAttribute("processorArchitecture", procArch),
                     new XAttribute("publicKeyToken", "31bf3856ad364e35"),
                     new XAttribute("language", "neutral"),
                     new XAttribute("versionScope", "nonSxS"),
@@ -135,20 +142,20 @@ public static class UnattendGenerator
             {
                 oobePass.Add(new XElement(UnattendNs + "component",
                     new XAttribute("name", "Microsoft-Windows-International-Core"),
-                    new XAttribute("processorArchitecture", "amd64"),
+                    new XAttribute("processorArchitecture", procArch),
                     new XAttribute("publicKeyToken", "31bf3856ad364e35"),
                     new XAttribute("language", "neutral"),
                     new XAttribute("versionScope", "nonSxS"),
-                    new XElement(UnattendNs + "InputLocale", "0409:00000409"),
-                    new XElement(UnattendNs + "SystemLocale", "en-US"),
-                    new XElement(UnattendNs + "UILanguage", "en-US"),
+                    new XElement(UnattendNs + "InputLocale", lang.Equals("en-US", StringComparison.OrdinalIgnoreCase) ? "0409:00000409" : lang),
+                    new XElement(UnattendNs + "SystemLocale", lang),
+                    new XElement(UnattendNs + "UILanguage", lang),
                     new XElement(UnattendNs + "UILanguageFallback", "en-US"),
-                    new XElement(UnattendNs + "UserLocale", "en-US")));
+                    new XElement(UnattendNs + "UserLocale", lang)));
             }
 
             var shellComp = new XElement(UnattendNs + "component",
                 new XAttribute("name", "Microsoft-Windows-Shell-Setup"),
-                new XAttribute("processorArchitecture", "amd64"),
+                new XAttribute("processorArchitecture", procArch),
                 new XAttribute("publicKeyToken", "31bf3856ad364e35"),
                 new XAttribute("language", "neutral"),
                 new XAttribute("versionScope", "nonSxS"));
@@ -209,11 +216,22 @@ public static class UnattendGenerator
         return doc.Declaration + Environment.NewLine + doc;
     }
 
-    private static string SanitizeComputerName(string? raw)
+    private static string NormalizeArch(string? arch)
+    {
+        if (string.IsNullOrWhiteSpace(arch)) return "amd64";
+        var a = arch.Trim().ToLowerInvariant();
+        if (a is "arm64" or "aarch64") return "arm64";
+        if (a is "x86") return "x86";
+        return "amd64";
+    }
+
+    public static string SanitizeComputerName(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return "ProjectZero";
-        var filtered = new string(raw.Trim().Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray());
-        if (string.IsNullOrWhiteSpace(filtered)) return "ProjectZero";
-        return filtered.Length > 15 ? filtered[..15] : filtered;
+        var filtered = new string(raw.Trim().Where(c => char.IsAsciiLetterOrDigit(c) || c == '-').ToArray());
+        if (filtered.Length > 15) filtered = filtered[..15];
+        filtered = filtered.Trim('-');
+        if (string.IsNullOrWhiteSpace(filtered) || filtered.All(char.IsAsciiDigit)) return "ProjectZero";
+        return filtered;
     }
 }

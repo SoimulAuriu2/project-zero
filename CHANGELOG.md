@@ -2,6 +2,22 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.5.8] - 2026-12-26
+
+### Security
+- **Hardened Winget version pinning & preset imports**: Added strict `WingetAppCatalog.SanitizeVersion` (`^[A-Za-z0-9._+-]{1,64}$`) and `SanitizePinnedVersions` across Core, Application, Pre-Build Diff, First-Boot generator, and Setup. Imported presets now strip local `DriverFolderPath` and `CustomWallpaperPath` (resetting `WallpaperChoice.Custom` to `Wallpaper1`), and `LoadConfigJsonAsync` rejects UNC paths (`\\...`/`//...`).
+- **Hardened `ProjectZeroControl` self-updater & token hygiene**: Replaced ad-hoc JSON parsing with `DataContractJsonSerializer`, enforced HTTPS repo-scoped URL and per-hop redirect validation, anchored `SHA256SUMS.txt` matching, staged updates in an admin-only subfolder under `InstallDir`, extracted directly from memory to eliminate disk TOCTOU, and added automatic rollback on copy failure.
+- **Medium-IL File Explorer relaunch**: `ClearAndRefreshIconCache` now duplicates an existing Explorer primary token (`CreateProcessWithTokenW`) so restarted `explorer.exe` stays at Medium Integrity Level instead of inheriting administrator elevation.
+- **Installer credential & task XML safety**: `ZeroBuilder.Setup` passes the new local account password via child environment variable (`PZ_USER_PWD`) instead of writing it into `.ps1` or CLI args, uses `Guid`-named task XML files in protected folders, and rejects reserved account names or trailing dots.
+- **ISO tool & driver audit hardening**: Removed `PATH` lookup from `FindOscdimgPath`, implemented real Authenticode PE hashing via `CryptCATAdminCalcHashFromFileHandle2` + same-directory `.cat` matching for `.inf` files in `DriverInspectorService`, and fixed `ConvertTo-Json` single-object parsing.
+
+### Fixed
+- **Zero Builder & Infrastructure**: Fixed `cat-b-perf-defender-low-cpu` reload lock in `LoadConfigJsonAsync`; bounded `26H2` detection to `< 26400` and stopped duplicating `"Build "` for future builds; enforced strict ASCII computer names; moved `ClassicMenu`, `ClipboardHistory`, and `StorageSense1d` into `PreBuildDiffGenerator` regardless of `ApplyCustomStyle`; drained stdout/stderr EOF properly in `DismRunner`; set `mounted = true` before mount in `BootWimServicer`; guarded `edgeupdate` keys and killed `reg.exe` trees on cancel in `OfflineRegistryServicer`; moved `DisableCloudOptimizedContent` inside `cat-b-privacy-consumer-features`; cleaned `C:\Users\Default\NTUSER.DAT`, `AppPrivacy`, `LocationAndSensors`, `ConfigureStartPins`, and restored `edgeupdate` `Start = 2` in `GenerateRestoreDefaultsScript`; added `boot-mount` cleanup and ESD-split plan re-staging in `OfflineOptimizationEngine`; deleted partial ISOs on cancel/failure in `IsoGeneratorService`; guarded drag-and-drop and CTS races in `MainWindow`/`MainViewModel`.
+- **ZeroBuilder.Setup**: Added `ReleaseComObjectSafe(prog)` in WUA progress polling, fixed cancellation handling during the Winget online check, fixed `CancelPendingUpdates()` cleanup, blocked premature window close during live setup, and added Explorer restart fallback on exit.
+- **WinPE C++20 Installer (`ProjectZeroWinPE.exe`)**: Rebuilt with MSVC after adding `microsoft.gamingapp`/`gamingservices` protection, proper `*`/`?` glob matching, `list disk` `No Media`/GPT column parsing, multi-word `list partition` type parsing, MBR guard and conditional Recovery partition creation in `CreateNewPartition`, removal of silent `useWholeDiskClean` flip, `targetIsGpt` check for cross-disk UEFI dual-boot, checked `CopyTreeRecursive`/`CopyFileW` returns, extra loaded `.inf` driver injection before `bcdboot`, `std::shared_ptr<AppState>` thread safety, live `WM_CLOSE` guard, first-installable drive default selection, and `DriveScrollY` keyboard auto-scroll.
+- **Project Zero Control**: Symmetric companion-key cleanup when toggling tweaks OFF and in `RestoreAllDefaults`, 32-bit overflow guard in `TintIcoBytes`, `Kill()` on timed-out helper processes, `Marshal.FinalReleaseComObject` for `WScript.Shell`, nav lock while `Review & apply` runs, and `WingetCornerWindow` disposal guard.
+- **Landing page mobile layout**: Fixed `.hero-scene-bar` clipping `Updates + Apps` at `390x844` by switching it to an evenly distributed 3-column grid on mobile viewports, and bumped preview labels to `v1.5.8`.
+
 ## [1.5.7] - 2026-12-26
 
 ### Fixed

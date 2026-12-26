@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ZeroBuilder.Core\ZeroBuilder.Core.csproj" />
+    <InternalsVisibleTo Include="ZeroBuilder.Tests" />
   </ItemGroup>
 </Project>

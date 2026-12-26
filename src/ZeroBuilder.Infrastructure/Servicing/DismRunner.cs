@@ -139,28 +139,34 @@ public sealed class DismRunner
 
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
+        var stdoutDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stderrDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         process.OutputDataReceived += (_, e) =>
         {
-            if (e.Data is not null)
+            if (e.Data is null)
             {
-                stdout.AppendLine(e.Data);
-                if (!ct.IsCancellationRequested && e.Data.Contains('%'))
+                stdoutDone.TrySetResult(true);
+                return;
+            }
+            lock (stdout) { stdout.AppendLine(e.Data); }
+            if (!ct.IsCancellationRequested && e.Data.Contains('%'))
+            {
+                var m = ProgressRegex.Match(e.Data);
+                if (m.Success && double.TryParse(m.Groups[1].Value, global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out var pct))
                 {
-                    var m = ProgressRegex.Match(e.Data);
-                    if (m.Success && double.TryParse(m.Groups[1].Value, global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out var pct))
-                    {
-                        ProgressReported?.Invoke(pct);
-                    }
+                    ProgressReported?.Invoke(pct);
                 }
             }
         };
         process.ErrorDataReceived += (_, e) =>
         {
-            if (e.Data is not null)
+            if (e.Data is null)
             {
-                stderr.AppendLine(e.Data);
+                stderrDone.TrySetResult(true);
+                return;
             }
+            lock (stderr) { stderr.AppendLine(e.Data); }
         };
 
         process.Start();
@@ -170,6 +176,11 @@ public sealed class DismRunner
         try
         {
             await process.WaitForExitAsync(ct).ConfigureAwait(false);
+            await Task.WhenAll(stdoutDone.Task, stderrDone.Task).WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // Proceed with whatever output was drained within 5s.
         }
         catch (OperationCanceledException)
         {
@@ -188,7 +199,11 @@ public sealed class DismRunner
             throw;
         }
 
-        var result = new DismResult(process.ExitCode, stdout.ToString(), stderr.ToString());
+        string stdoutStr;
+        string stderrStr;
+        lock (stdout) { stdoutStr = stdout.ToString(); }
+        lock (stderr) { stderrStr = stderr.ToString(); }
+        var result = new DismResult(process.ExitCode, stdoutStr, stderrStr);
         if (result.RequiresElevation)
         {
             _logger.Warning("DISM", "DISM returned exit code 740 (Administrator privileges required).");

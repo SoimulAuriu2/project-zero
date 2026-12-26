@@ -50,7 +50,7 @@ public sealed class StarterAppItemViewModel(WingetAppDefinition def, Action onCh
         get => _pinnedVersion;
         set
         {
-            var trimmed = value?.Trim() ?? string.Empty;
+            var trimmed = WingetAppCatalog.SanitizeVersion(value) ?? (string.IsNullOrWhiteSpace(value) ? string.Empty : _pinnedVersion);
             if (SetProperty(ref _pinnedVersion, trimmed))
             {
                 onChanged();
@@ -257,8 +257,8 @@ public sealed class MainViewModel : ObservableObject
         BrowseWallpaperFolderCommand = new RelayCommand(BrowseWallpaperFolder, () => !IsBusy);
         SelectWallpaperItemCommand = new RelayCommand<WallpaperGalleryItem>(SelectWallpaperGalleryItem);
         LoadOnlineWallpapersCommand = new AsyncRelayCommand(ct => LoadOnlineWallpapersInternalAsync(forceRefresh: false, ct), () => !IsBusy && !IsLoadingOnlineWallpapers);
-        LoadConfigCommand = new AsyncRelayCommand(LoadConfigInternalAsync, () => !IsBusy);
-        ImportPresetCommand = new AsyncRelayCommand(LoadConfigInternalAsync, () => !IsBusy);
+        LoadConfigCommand = new AsyncRelayCommand(ct => LoadConfigInternalAsync(ct, LoadConfigCommand), () => !IsBusy);
+        ImportPresetCommand = new AsyncRelayCommand(ct => LoadConfigInternalAsync(ct, ImportPresetCommand), () => !IsBusy);
         ExportPresetCommand = new AsyncRelayCommand(ExportPresetInternalAsync, () => !IsBusy);
         CopyPreBuildDiffCommand = new RelayCommand(CopyPreBuildDiff);
         ExportPreBuildDiffCommand = new AsyncRelayCommand(ExportPreBuildDiffInternalAsync, () => !IsBusy);
@@ -1655,6 +1655,7 @@ public sealed class MainViewModel : ObservableObject
 
     public void SetIsoFromDrop(string path)
     {
+        if (IsBusy) return;
         if (File.Exists(path) && path.EndsWith(".iso", StringComparison.OrdinalIgnoreCase))
         {
             SelectNewIso(path);
@@ -1856,7 +1857,6 @@ public sealed class MainViewModel : ObservableObject
     private void StartDriverAudit(string folderPath)
     {
         try { _driverAuditCts?.Cancel(); } catch { }
-        _driverAuditCts?.Dispose();
         _driverAuditCts = null;
 
         if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
@@ -1873,16 +1873,29 @@ public sealed class MainViewModel : ObservableObject
             try
             {
                 var audit = await _driverInspector.InspectFolderAsync(captured, cts.Token).ConfigureAwait(false);
-                if (!cts.IsCancellationRequested && string.Equals(DriverFolderPath.Trim(), captured, StringComparison.OrdinalIgnoreCase))
+                if (!cts.IsCancellationRequested)
                 {
-                    System.Windows.Application.Current?.Dispatcher.InvokeAsync(() => DriverAudit = audit);
+                    await (System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+                    {
+                        if (!cts.IsCancellationRequested &&
+                            ReferenceEquals(_driverAuditCts, cts) &&
+                            string.Equals(DriverFolderPath.Trim(), captured, StringComparison.OrdinalIgnoreCase))
+                        {
+                            DriverAudit = audit;
+                        }
+                    }).Task ?? Task.CompletedTask);
                 }
             }
             catch
             {
                 // Ignored on cancel
             }
-        }, cts.Token);
+            finally
+            {
+                if (ReferenceEquals(_driverAuditCts, cts)) _driverAuditCts = null;
+                try { cts.Dispose(); } catch { }
+            }
+        });
     }
 
     private void CopyPreBuildDiff()
@@ -1907,8 +1920,11 @@ public sealed class MainViewModel : ObservableObject
             FileName = "project-zero-prebuild-diff.txt"
         };
         if (dlg.ShowDialog() != true) return;
-        await System.IO.File.WriteAllTextAsync(dlg.FileName, PreBuildDiffText, new System.Text.UTF8Encoding(false), ct);
-        StatusMessage = $"Saved pre-build diff to {dlg.FileName}";
+        await RunBusyAsync(ExportPreBuildDiffCommand, ct, async token =>
+        {
+            await System.IO.File.WriteAllTextAsync(dlg.FileName, PreBuildDiffText, new System.Text.UTF8Encoding(false), token);
+            StatusMessage = $"Saved pre-build diff to {dlg.FileName}";
+        });
     }
 
     private async Task ExportPresetInternalAsync(CancellationToken ct)
@@ -1963,15 +1979,29 @@ public sealed class MainViewModel : ObservableObject
 
     private void OpenLogsFolder()
     {
-        Directory.CreateDirectory(_logger.LogsDirectory);
-        Process.Start(new ProcessStartInfo { FileName = _logger.LogsDirectory, UseShellExecute = true });
+        try
+        {
+            Directory.CreateDirectory(_logger.LogsDirectory);
+            Process.Start(new ProcessStartInfo { FileName = _logger.LogsDirectory, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not open logs folder: {ex.Message}";
+        }
     }
 
     private void OpenOutputFolder()
     {
-        var dir = ResolvedOutputDirectoryPreview;
-        Directory.CreateDirectory(dir);
-        Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        try
+        {
+            var dir = ResolvedOutputDirectoryPreview;
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not open output folder: {ex.Message}";
+        }
     }
 
     private void OpenSelectedModificationDocs()
@@ -1985,7 +2015,14 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
 
-        Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not open documentation link: {ex.Message}";
+        }
     }
 
     private void OpenGitHub()
@@ -2316,7 +2353,7 @@ public sealed class MainViewModel : ObservableObject
         });
     }
 
-    private async Task LoadConfigInternalAsync(CancellationToken ct)
+    private async Task LoadConfigInternalAsync(CancellationToken ct, AsyncRelayCommand? sourceCommand = null)
     {
         var dlg = new OpenFileDialog
         {
@@ -2326,7 +2363,7 @@ public sealed class MainViewModel : ObservableObject
         };
         if (dlg.ShowDialog() != true) return;
 
-        await RunBusyAsync(LoadConfigCommand, ct, async _ =>
+        await RunBusyAsync(sourceCommand ?? LoadConfigCommand, ct, async _ =>
         {
             var (decisionMap, loadedStyle, outputMode, displayName, blockedProtected) =
                 await _exporter.LoadPresetOrConfigJsonAsync(dlg.FileName, _baseCatalog);
@@ -2880,13 +2917,9 @@ public sealed class MainViewModel : ObservableObject
 
     private void CancelOnlineThumbnailDownloads()
     {
-        try
-        {
-            _onlineThumbCts?.Cancel();
-            _onlineThumbCts?.Dispose();
-        }
-        catch { }
+        var old = _onlineThumbCts;
         _onlineThumbCts = null;
+        try { old?.Cancel(); } catch { }
     }
 
     private void StartOnlineWallpaperThumbnailsIfNeeded()
@@ -2944,7 +2977,12 @@ public sealed class MainViewModel : ObservableObject
             });
 
             try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
-        }, token);
+            finally
+            {
+                if (ReferenceEquals(_onlineThumbCts, cts)) _onlineThumbCts = null;
+                try { cts.Dispose(); } catch { }
+            }
+        });
     }
 
     private void RefreshFilteredWallpapers()

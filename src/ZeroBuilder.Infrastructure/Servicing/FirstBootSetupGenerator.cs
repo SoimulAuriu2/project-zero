@@ -70,22 +70,19 @@ public static class FirstBootSetupGenerator
 
         var cleanWingetIds = WingetAppCatalog.SanitizeIds(effectiveStyle.PreselectedWingetApps).ToList();
         var pinnedEntries = new List<object>();
-        if (effectiveStyle.PinnedWingetVersions is { Count: > 0 })
+        var sanitizedPins = WingetAppCatalog.SanitizePinnedVersions(effectiveStyle.PinnedWingetVersions, cleanWingetIds);
+        if (sanitizedPins is { Count: > 0 })
         {
-            var idSet = new HashSet<string>(cleanWingetIds, StringComparer.OrdinalIgnoreCase);
-            foreach (var kv in effectiveStyle.PinnedWingetVersions)
+            foreach (var kv in sanitizedPins)
             {
-                if (idSet.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
-                {
-                    pinnedEntries.Add(new { Id = kv.Key, Version = kv.Value.Trim() });
-                }
+                pinnedEntries.Add(new { Id = kv.Key, Version = kv.Value });
             }
         }
 
         var payload = new
         {
             PreferredEditionIndex = preferredEditionIndex ?? 0,
-            BuilderVersion = "1.5.7",
+            BuilderVersion = "1.5.8",
             IconTintHex = string.IsNullOrWhiteSpace(effectiveStyle.IconTintHex) ? "Default" : effectiveStyle.IconTintHex,
             IsOnlineMicrosoftAccount = effectiveStyle.AccountMode == AccountSetupMode.OnlineMicrosoftAccount,
             DefaultPcName = defaultPcName,
@@ -437,6 +434,7 @@ public static class FirstBootSetupGenerator
         sb.AppendLine("        }");
         sb.AppendLine("        PZLog 'FirstBootSetup started.'");
         sb.AppendLine("        $protected = @('Microsoft.WindowsStore', 'Microsoft.SecHealthUI', 'Microsoft.StorePurchaseApp', 'Microsoft.DesktopAppInstaller', 'Microsoft.ScreenSketch', 'Microsoft.WindowsCalculator', 'Microsoft.WindowsNotepad', 'Microsoft.Paint', 'Microsoft.WindowsTerminal', 'Microsoft.XboxGamingOverlay', 'Microsoft.XboxIdentityProvider', 'Microsoft.Xbox.TCUI', 'Microsoft.GamingApp', 'Microsoft.GamingServices')");
+        sb.AppendLine("        $protectedTokens = @('WindowsStore', 'SecHealthUI', 'StorePurchaseApp', 'DesktopAppInstaller', 'VCLibs', 'UI.Xaml', 'NET.Native', 'WindowsDefender', 'Defender', 'Servicing', 'GamingServices', 'XboxIdentityProvider', 'WindowsTerminal')");
         sb.AppendLine("        if ($AppxPatterns.Count -gt 0) {");
         sb.AppendLine("            $sync.Msg = 'Scanning provisioned apps...'; $sync.Pct = 12");
         sb.AppendLine("            try {");
@@ -444,10 +442,14 @@ public static class FirstBootSetupGenerator
         sb.AppendLine("                $toRemove = @()");
         sb.AppendLine("                foreach ($pkg in $pkgs) {");
         sb.AppendLine("                    if ($protected -contains $pkg.DisplayName) { continue }");
+        sb.AppendLine("                    $isProt = $false; foreach ($tk in $protectedTokens) { if ($pkg.DisplayName -like \"*$tk*\" -or $pkg.PackageName -like \"*$tk*\") { $isProt = $true; break } }");
+        sb.AppendLine("                    if ($isProt) { continue }");
+        sb.AppendLine("                    $matched = $false");
         sb.AppendLine("                    foreach ($grp in $AppxPatterns) {");
+        sb.AppendLine("                        if ($matched) { break }");
         sb.AppendLine("                        foreach ($p in ($grp -split '\\|')) {");
         sb.AppendLine("                            $t = $p.Trim(); if (-not $t) { continue }");
-        sb.AppendLine("                            if (($t.Contains('*') -and ($pkg.DisplayName -like $t -or $pkg.PackageName -like $t)) -or ($pkg.DisplayName -eq $t -or $pkg.PackageName -like \"*$t*\")) { $toRemove += $pkg; break }");
+        sb.AppendLine("                            if (($t.Contains('*') -and ($pkg.DisplayName -like $t -or $pkg.PackageName -like $t)) -or ($pkg.DisplayName -eq $t -or $pkg.PackageName -like \"*$t*\")) { $toRemove += $pkg; $matched = $true; break }");
         sb.AppendLine("                        }");
         sb.AppendLine("                    }");
         sb.AppendLine("                }");
@@ -506,7 +508,7 @@ public static class FirstBootSetupGenerator
         sb.AppendLine("                }");
         sb.AppendLine("            }");
         sb.AppendLine("        }");
-        sb.AppendLine("        if (-not [string]::IsNullOrWhiteSpace($targetPc) -and $targetPc -ne $env:COMPUTERNAME -and $targetPc -match '^[A-Za-z0-9-]{1,15}$') {");
+        sb.AppendLine("        if (-not [string]::IsNullOrWhiteSpace($targetPc) -and $targetPc -ne $env:COMPUTERNAME -and $targetPc -match '^[A-Za-z0-9][A-Za-z0-9-]{0,13}[A-Za-z0-9]$|^[A-Za-z]$' -and $targetPc -notmatch '^[0-9]+$') {");
         sb.AppendLine("            try { Rename-Computer -NewName $targetPc -Force -ErrorAction SilentlyContinue | Out-Null } catch {}");
         sb.AppendLine("        }");
         sb.AppendLine("        if (-not [string]::IsNullOrWhiteSpace($dispName) -and $dispName -ne $env:USERNAME) {");

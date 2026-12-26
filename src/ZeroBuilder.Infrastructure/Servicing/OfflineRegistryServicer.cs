@@ -310,8 +310,16 @@ public sealed class OfflineRegistryServicer
 
                 if (ids.Contains("cat-b-edge-background-off", StringComparer.OrdinalIgnoreCase))
                 {
-                    await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Services\edgeupdate", "Start", 3, ct).ConfigureAwait(false);
-                    await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Services\edgeupdatem", "Start", 3, ct).ConfigureAwait(false);
+                    var euCheck = await RunRegAsync($@"query ""{SystemMountKey}\ControlSet001\Services\edgeupdate""", ct).ConfigureAwait(false);
+                    if (euCheck.ExitCode == 0)
+                    {
+                        await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Services\edgeupdate", "Start", 3, ct).ConfigureAwait(false);
+                    }
+                    var eumCheck = await RunRegAsync($@"query ""{SystemMountKey}\ControlSet001\Services\edgeupdatem""", ct).ConfigureAwait(false);
+                    if (eumCheck.ExitCode == 0)
+                    {
+                        await SetDwordAndVerifyAsync($@"{SystemMountKey}\ControlSet001\Services\edgeupdatem", "Start", 3, ct).ConfigureAwait(false);
+                    }
                     appliedDetails.Add("EdgeUpdaters=Manual");
                 }
             }).ConfigureAwait(false);
@@ -791,7 +799,23 @@ public sealed class OfflineRegistryServicer
         process.Start();
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
         var stderrTask = process.StandardError.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit(3000);
+                }
+            }
+            catch { }
+            throw;
+        }
 
         return (process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));
     }

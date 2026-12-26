@@ -34,16 +34,6 @@ public sealed class IsoGeneratorService
         if (File.Exists(DefaultAdkX64)) return DefaultAdkX64;
         if (File.Exists(DefaultAdkX86)) return DefaultAdkX86;
 
-        var pathEnv = Environment.GetEnvironmentVariable("PATH");
-        if (!string.IsNullOrWhiteSpace(pathEnv))
-        {
-            foreach (var dir in pathEnv.Split(';', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var candidate = Path.Combine(dir.Trim(), "oscdimg.exe");
-                if (File.Exists(candidate)) return candidate;
-            }
-        }
-
         return null;
     }
 
@@ -67,7 +57,9 @@ public sealed class IsoGeneratorService
         CancellationToken ct,
         IProgress<double>? writeProgress = null)
     {
-        var label = string.IsNullOrWhiteSpace(volumeLabel) ? "PROJECT_ZERO" : volumeLabel.Trim().Replace(' ', '_');
+        var rawLabel = string.IsNullOrWhiteSpace(volumeLabel) ? "PROJECT_ZERO" : volumeLabel.Trim().Replace(' ', '_');
+        var label = new string(rawLabel.Where(c => char.IsAsciiLetterOrDigit(c) || c == '_').ToArray());
+        if (string.IsNullOrWhiteSpace(label)) label = "PROJECT_ZERO";
         if (label.Length > 32) label = label[..32];
 
         var outDir = Path.GetDirectoryName(outputIsoPath);
@@ -115,7 +107,9 @@ public sealed class IsoGeneratorService
                 ? $"-bootdata:1#pEF,e,b\"{uefiBoot}\""
                 : $"-b\"{biosBoot}\"";
 
-        var args = $"-m -o -u2 -udfver102 -l{label} {bootArg} \"{stagedIsoDir}\" \"{outputIsoPath}\"";
+        var trimmedSrc = stagedIsoDir.TrimEnd('\\');
+        if (trimmedSrc.EndsWith(':')) trimmedSrc += ".";
+        var args = $"-m -o -u2 -udfver102 -l{label} {bootArg} \"{trimmedSrc}\" \"{outputIsoPath}\"";
         _logger.Info("ISOBuild", $"Running oscdimg: {oscdimg} {args}");
         status?.Report("Creating bootable ISO (Windows ADK oscdimg)...");
 
@@ -145,6 +139,7 @@ public sealed class IsoGeneratorService
         catch (OperationCanceledException)
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { /* best effort */ }
+            TryDeletePartialIso(outputIsoPath);
             throw;
         }
 
@@ -153,6 +148,7 @@ public sealed class IsoGeneratorService
 
         if (process.ExitCode != 0 || !File.Exists(outputIsoPath))
         {
+            TryDeletePartialIso(outputIsoPath);
             _logger.Error("ISOBuild", $"oscdimg failed (exit {process.ExitCode}): {stderr} {stdout}".Trim());
             return (false, outputIsoPath, $"oscdimg failed (exit {process.ExitCode}): {stderr}".Trim(), engine);
         }
@@ -434,6 +430,7 @@ Write-Output 'IMAPI2_SUCCESS'
         catch (OperationCanceledException)
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { /* best effort */ }
+            TryDeletePartialIso(outputIsoPath);
             throw;
         }
 
@@ -442,6 +439,7 @@ Write-Output 'IMAPI2_SUCCESS'
 
         if (process.ExitCode != 0 || !File.Exists(outputIsoPath) || new FileInfo(outputIsoPath).Length == 0)
         {
+            TryDeletePartialIso(outputIsoPath);
             var cleanErr = CleanPowerShellError(stderr);
             _logger.Error("ISOBuild", $"IMAPI2 ISO creation failed (exit {process.ExitCode}): {cleanErr} {stdout}".Trim());
             return (false, outputIsoPath, $"IMAPI2 failed (exit {process.ExitCode}): {cleanErr}".Trim(), engine);
@@ -454,6 +452,18 @@ Write-Output 'IMAPI2_SUCCESS'
 
         _logger.Info("ISOBuild", $"Created bootable ISO '{outputIsoPath}' ({lenText}) using {engine}.");
         return (true, outputIsoPath, $"Created bootable ISO ({lenText}) via {engine}.", engine);
+    }
+
+    private static void TryDeletePartialIso(string path)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch { }
     }
 
     public static string CleanPowerShellError(string? raw)

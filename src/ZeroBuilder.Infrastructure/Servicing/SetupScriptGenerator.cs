@@ -104,6 +104,7 @@ public static class SetupScriptGenerator
             {
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableWindowsConsumerFeatures' 1");
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableSoftLanding' 1");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableCloudOptimizedContent' 1");
             }
             if (policyIds.Contains("cat-b-perm-location"))
             {
@@ -197,11 +198,7 @@ public static class SetupScriptGenerator
         }
         sb.AppendLine();
 
-        // Disable Spotlight, cloud consumer app pins, and configure a clean minimal Start layout
-        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableWindowsConsumerFeatures' 1");
-        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableWindowsSpotlightFeatures' 1");
-        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableSoftLanding' 1");
-        sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableCloudOptimizedContent' 1");
+        // Configure a clean minimal Start layout (CloudContent policies are emitted only inside their opted-in blocks above)
         sb.AppendLine(@"Set-RegString 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Start' 'ConfigureStartPins' '{""pinnedList"":[{""packagedAppId"":""Microsoft.WindowsStore_8wekyb3d8bbwe!App""},{""packagedAppId"":""windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel""},{""desktopAppLink"":""%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk""},{""desktopAppLink"":""%ALLUSERSPROFILE%\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk""}]}'");
         sb.AppendLine();
 
@@ -591,13 +588,31 @@ public static class SetupScriptGenerator
         sb.AppendLine("Unregister-ScheduledTask -TaskName 'ProjectZeroIconSync' -Confirm:$false -ErrorAction SilentlyContinue");
         sb.AppendLine("& C:\\Windows\\System32\\schtasks.exe /delete /tn 'ProjectZeroIconSync' /f 2>&1 | Out-Null");
         sb.AppendLine();
-        sb.AppendLine("$clsidRoots = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'HKCU:\\Software\\Classes\\CLSID', 'Registry::HKEY_USERS\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'Registry::HKEY_USERS\\.DEFAULT\\Software\\Classes\\CLSID')");
-        sb.AppendLine("$clsids = @('{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031A47-3F72-44A7-89C5-5595FE6B30EE}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}','{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}','{26EE0668-A00A-44D7-9371-BEB064C98683}','{ED7BA470-8E54-465E-825C-99712043E01C}','{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}','{d3162b92-9365-467a-956b-92703aca08af}','{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}','{088e3905-0323-4b02-9826-5d99428e115f}','{374DE290-123F-4565-9164-39C4925E467B}','{24ad3ad4-a569-4530-98e1-ab02f941dfa4}','{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}','{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}','{1CF1260C-4DD0-4ebb-811F-33C572699FDE}','{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}','{A0953C92-50DC-43bf-BE83-3742FED03C9C}','{f874310e-b6b7-47dc-bc84-b9e6b38f5903}','{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}','{1777F761-68AD-4D8A-87BD-30B759FA33DD}','{BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968}','{56784854-C6CB-462B-8169-88E350ACB882}','{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}','{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}','{0DB7E03F-FC29-4DC6-9020-FF41B59E513A}')");
-        sb.AppendLine("foreach ($root in $clsidRoots) {");
-        sb.AppendLine("    foreach ($id in $clsids) {");
-        sb.AppendLine("        $k = Join-Path $root \"$id\\DefaultIcon\"");
-        sb.AppendLine("        if (Test-Path $k) { Remove-Item -Path $k -Recurse -Force -ErrorAction SilentlyContinue }");
+        sb.AppendLine("$defHive = 'C:\\Users\\Default\\NTUSER.DAT'");
+        sb.AppendLine("$defLoaded = $false");
+        sb.AppendLine("if (Test-Path $defHive) {");
+        sb.AppendLine("    & C:\\Windows\\System32\\reg.exe load 'HKLM\\PZ_RESTORE_DEF' $defHive 2>&1 | Out-Null");
+        sb.AppendLine("    if ($LASTEXITCODE -eq 0) { $defLoaded = $true }");
+        sb.AppendLine("}");
+        sb.AppendLine("try {");
+        sb.AppendLine("    $clsidRoots = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'HKCU:\\Software\\Classes\\CLSID')");
+        sb.AppendLine("    if ($defLoaded) { $clsidRoots += @('Registry::HKEY_LOCAL_MACHINE\\PZ_RESTORE_DEF\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CLSID', 'Registry::HKEY_LOCAL_MACHINE\\PZ_RESTORE_DEF\\Software\\Classes\\CLSID') }");
+        sb.AppendLine("    $clsids = @('{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031A47-3F72-44A7-89C5-5595FE6B30EE}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}','{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}','{26EE0668-A00A-44D7-9371-BEB064C98683}','{ED7BA470-8E54-465E-825C-99712043E01C}','{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}','{d3162b92-9365-467a-956b-92703aca08af}','{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}','{088e3905-0323-4b02-9826-5d99428e115f}','{374DE290-123F-4565-9164-39C4925E467B}','{24ad3ad4-a569-4530-98e1-ab02f941dfa4}','{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}','{3dfdf296-dbec-4fb4-81d1-6a3438bcf4de}','{1CF1260C-4DD0-4ebb-811F-33C572699FDE}','{f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a}','{A0953C92-50DC-43bf-BE83-3742FED03C9C}','{f874310e-b6b7-47dc-bc84-b9e6b38f5903}','{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}','{1777F761-68AD-4D8A-87BD-30B759FA33DD}','{BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968}','{56784854-C6CB-462B-8169-88E350ACB882}','{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}','{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}','{0DB7E03F-FC29-4DC6-9020-FF41B59E513A}')");
+        sb.AppendLine("    foreach ($root in $clsidRoots) {");
+        sb.AppendLine("        foreach ($id in $clsids) {");
+        sb.AppendLine("            $k = Join-Path $root \"$id\\DefaultIcon\"");
+        sb.AppendLine("            if (Test-Path $k) { Remove-Item -Path $k -Recurse -Force -ErrorAction SilentlyContinue }");
+        sb.AppendLine("        }");
         sb.AppendLine("    }");
+        sb.AppendLine("    if ($defLoaded) {");
+        sb.AppendLine("        foreach ($p in $progIds) {");
+        sb.AppendLine("            $dp = \"Registry::HKEY_LOCAL_MACHINE\\PZ_RESTORE_DEF\\Software\\Classes\\$p\\DefaultIcon\"");
+        sb.AppendLine("            $dv = Get-ItemPropertyValue -Path $dp -Name '(default)' -ErrorAction SilentlyContinue");
+        sb.AppendLine("            if ($dv -like '*ProjectZero\\Icons*') { Remove-Item -Path $dp -Recurse -Force -ErrorAction SilentlyContinue }");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
+        sb.AppendLine("} finally {");
+        sb.AppendLine("    if ($defLoaded) { [gc]::Collect(); [gc]::WaitForPendingFinalizers(); & C:\\Windows\\System32\\reg.exe unload 'HKLM\\PZ_RESTORE_DEF' 2>&1 | Out-Null }");
         sb.AppendLine("}");
         sb.AppendLine();
         sb.AppendLine("$wsh = New-Object -ComObject WScript.Shell");
@@ -671,15 +686,24 @@ public static class SetupScriptGenerator
         sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh',");
         sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR',");
         sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization',");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors',");
         sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge'");
         sb.AppendLine("    )");
         sb.AppendLine("    foreach ($pp in $policyPaths) {");
         sb.AppendLine("        if (Test-Path $pp) { Remove-Item -Path $pp -Recurse -Force -ErrorAction SilentlyContinue }");
         sb.AppendLine("    }");
+        sb.AppendLine("    foreach ($apName in @('LetAppsAccessCamera','LetAppsAccessMicrophone','LetAppsRunInBackground')) {");
+        sb.AppendLine("        Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy' -Name $apName -ErrorAction SilentlyContinue");
+        sb.AppendLine("    }");
+        sb.AppendLine("    foreach ($sysName in @('EnableActivityFeed','PublishUserActivities','UploadUserActivities')) {");
+        sb.AppendLine("        Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System' -Name $sysName -ErrorAction SilentlyContinue");
+        sb.AppendLine("    }");
+        sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services' -Name 'fAllowToGetHelp' -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Start' -Name 'ConfigureStartPins' -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Scan' -Name 'AvgCPULoadFactor' -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer' -Name 'DisableSearchBoxSuggestions' -ErrorAction SilentlyContinue");
         sb.AppendLine("    if (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SysMain') { Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SysMain' -Name 'Start' -Value 2 -Type DWord -ErrorAction SilentlyContinue }");
-        sb.AppendLine("    if (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\edgeupdate') { Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\edgeupdate' -Name 'Start' -Value 3 -Type DWord -ErrorAction SilentlyContinue }");
+        sb.AppendLine("    if (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\edgeupdate') { Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\edgeupdate' -Name 'Start' -Value 2 -Type DWord -ErrorAction SilentlyContinue }");
         sb.AppendLine("    Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power' -Name 'HibernateEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power' -Name 'HibernateEnabledDefault' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power' -Name 'HiberbootEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
@@ -689,6 +713,8 @@ public static class SetupScriptGenerator
         sb.AppendLine("    foreach ($cs in @('location','webcam','microphone')) {");
         sb.AppendLine("        $p = \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\$cs\"");
         sb.AppendLine("        if (Test-Path $p) { Set-ItemProperty -Path $p -Name 'Value' -Value 'Allow' -Type String -ErrorAction SilentlyContinue }");
+        sb.AppendLine("        $cp = \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\$cs\"");
+        sb.AppendLine("        if (Test-Path $cp) { Set-ItemProperty -Path $cp -Name 'Value' -Value 'Allow' -Type String -ErrorAction SilentlyContinue }");
         sb.AppendLine("    }");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo' -Name 'Enabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search' -Name 'BingSearchEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");

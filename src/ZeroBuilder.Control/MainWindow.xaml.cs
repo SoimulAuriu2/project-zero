@@ -617,7 +617,7 @@ namespace ZeroBuilder.Control
         {
             try
             {
-                string url = !string.IsNullOrWhiteSpace(_latestRelease?.ReleaseUrl)
+                string url = ControlEngine.IsTrustedReleasePageUrl(_latestRelease?.ReleaseUrl)
                     ? _latestRelease!.ReleaseUrl
                     : "https://github.com/SoimulAuriu2/project-zero/releases";
                 Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
@@ -1057,6 +1057,12 @@ namespace ZeroBuilder.Control
             if (totalSteps == 0) return;
 
             _isApplyingReview = true;
+            NavUpdates.IsEnabled = false;
+            NavIcons.IsEnabled = false;
+            NavTweaks.IsEnabled = false;
+            NavRecovery.IsEnabled = false;
+            NavReview.IsEnabled = false;
+            SidebarBuildCard.IsEnabled = false;
             BtnApplyAllChanges.IsEnabled = false;
             BtnDiscardAllChanges.IsEnabled = false;
             ListPendingChanges.IsEnabled = false;
@@ -1175,6 +1181,12 @@ namespace ZeroBuilder.Control
             finally
             {
                 _isApplyingReview = false;
+                NavUpdates.IsEnabled = true;
+                NavIcons.IsEnabled = true;
+                NavTweaks.IsEnabled = true;
+                NavRecovery.IsEnabled = true;
+                NavReview.IsEnabled = true;
+                SidebarBuildCard.IsEnabled = true;
                 ListPendingChanges.IsEnabled = true;
                 RefreshPendingChanges();
             }

@@ -19,10 +19,11 @@ public static class PreBuildDiffGenerator
         DriverFolderAuditResult? driverAudit,
         IsoBuildMode buildMode)
     {
+        ArgumentNullException.ThrowIfNull(evaluated);
         var sb = new StringBuilder();
         var effectiveStyle = style ?? new StyleAndOobeSettings();
 
-        sb.AppendLine("=== PROJECT ZERO PRE-BUILD DIFF (v1.5.5) ===");
+        sb.AppendLine("=== PROJECT ZERO PRE-BUILD DIFF (v1.5.8) ===");
         sb.AppendLine();
 
         // 1. Target image
@@ -105,14 +106,14 @@ public static class PreBuildDiffGenerator
         {
             sb.AppendLine($"  Theme / Taskbar:     {effectiveStyle.ThemeMode} / {effectiveStyle.TaskbarAlignment} (HideSearch={effectiveStyle.HideTaskbarSearch}, HideTaskView={effectiveStyle.HideTaskViewButton}, HideWidgets={effectiveStyle.HideWidgetsButton}, HideChat={effectiveStyle.HideChatButton})");
             sb.AppendLine($"  Accent / Wallpaper:  {effectiveStyle.AccentColorHex} / {effectiveStyle.WallpaperChoice}");
-            sb.AppendLine($"  Explorer:            FileExt={effectiveStyle.ShowFileExtensions}, Hidden={effectiveStyle.ShowHiddenFiles}, LaunchToThisPC={effectiveStyle.OpenExplorerToThisPc}, Compact={effectiveStyle.UseCompactExplorerView}, ClassicMenu={effectiveStyle.UseClassicContextMenu}, EndTask={effectiveStyle.EnableTaskbarEndTask}");
-            sb.AppendLine($"  Productivity:        ClipboardHistory={effectiveStyle.EnableClipboardHistory}, StorageSense1d={effectiveStyle.EnableStorageSenseDaily}");
+            sb.AppendLine($"  Explorer:            FileExt={effectiveStyle.ShowFileExtensions}, Hidden={effectiveStyle.ShowHiddenFiles}, LaunchToThisPC={effectiveStyle.OpenExplorerToThisPc}, Compact={effectiveStyle.UseCompactExplorerView}, EndTask={effectiveStyle.EnableTaskbarEndTask}");
             sb.AppendLine($"  Icon Pack / Tint:    {effectiveStyle.IconPack} (Tint={effectiveStyle.IconTintHex})");
         }
         else
         {
             sb.AppendLine("  Custom Style:        DISABLED (Windows defaults kept)");
         }
+        sb.AppendLine($"  Shell Defaults:      ClassicMenu={effectiveStyle.UseClassicContextMenu}, ClipboardHistory={effectiveStyle.EnableClipboardHistory}, StorageSense1d={effectiveStyle.EnableStorageSenseDaily}");
         sb.AppendLine();
 
         // 6. Drivers Added
@@ -158,13 +159,13 @@ public static class PreBuildDiffGenerator
         }
         else
         {
-            var pins = effectiveStyle.PinnedWingetVersions;
+            var pins = WingetAppCatalog.SanitizePinnedVersions(effectiveStyle.PinnedWingetVersions, apps);
             foreach (var appId in apps)
             {
                 string verLabel = "latest";
                 if (pins is not null && pins.TryGetValue(appId, out var ver) && !string.IsNullOrWhiteSpace(ver))
                 {
-                    verLabel = $"pinned {ver.Trim()} (fallback to latest on failure)";
+                    verLabel = $"pinned {ver} (fallback to latest on failure)";
                 }
                 sb.AppendLine($"  + {appId} [{verLabel}]");
             }

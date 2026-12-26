@@ -16,7 +16,7 @@ public sealed class ReportAndConfigExporter
 {
     public const string CurrentSchemaVersion = "1.0";
     public const string ShareablePresetSchemaVersion = "1.5";
-    public const string BuilderVersion = "1.5.7";
+    public const string BuilderVersion = "1.5.8";
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -45,15 +45,17 @@ public sealed class ReportAndConfigExporter
         if (edition is not null)
         {
             var release = servicing?.DetectedDisplayVersion;
-            if (string.IsNullOrWhiteSpace(release) || release.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(release)
+                || release.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+                || release.StartsWith("Build ", StringComparison.OrdinalIgnoreCase))
             {
                 release = edition.MajorBuild switch
                 {
-                    >= 26300 => "26H2",
-                    >= 26200 => "25H2",
-                    >= 26100 => "24H2",
-                    >= 22631 => "23H2",
-                    >= 22621 => "22H2",
+                    >= 26300 and < 26400 => "26H2",
+                    >= 26200 and < 26300 => "25H2",
+                    >= 26100 and < 26200 => "24H2",
+                    >= 22631 and < 26100 => "23H2",
+                    >= 22621 and < 22631 => "22H2",
                     _ => string.Empty
                 };
             }
@@ -157,15 +159,22 @@ public sealed class ReportAndConfigExporter
         var raw = JsonSerializer.Deserialize<BuildProfileConfig>(json, JsonOptions)
             ?? throw new InvalidDataException($"Could not parse build config '{configPath}'.");
 
+        if (raw.Decisions is null)
+        {
+            throw new InvalidDataException($"Build config '{configPath}' is missing required 'decisions' array.");
+        }
+
         var catalogById = catalog.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
 
         var sanitizedDecisions = raw.Decisions
+            .Where(d => d is not null && !string.IsNullOrWhiteSpace(d.ModificationId))
             .Select(d =>
             {
                 var isLocked = d.Locked ||
                                d.Category == ModificationCategory.C_Protected ||
-                               ProtectedComponentGuard.IsProtectedIdentifier(d.Name) ||
-                               (catalogById.TryGetValue(d.ModificationId, out var def) && ProtectedComponentGuard.IsLocked(def));
+                               (catalogById.TryGetValue(d.ModificationId, out var def)
+                                   ? ProtectedComponentGuard.IsLocked(def)
+                                   : (ProtectedComponentGuard.IsProtectedIdentifier(d.Name) || ProtectedComponentGuard.IsProtectedIdentifier(d.ModificationId)));
 
                 return d with
                 {
@@ -175,8 +184,51 @@ public sealed class ReportAndConfigExporter
             })
             .ToList();
 
+        StyleAndOobeSettings? sanitizedStyle = raw.StyleAndOobe;
+        if (sanitizedStyle is not null)
+        {
+            var cleanApps = WingetAppCatalog.SanitizeIds(sanitizedStyle.PreselectedWingetApps);
+            var cleanPins = WingetAppCatalog.SanitizePinnedVersions(sanitizedStyle.PinnedWingetVersions, cleanApps);
+            bool driverIsUnc = IsUncPath(sanitizedStyle.DriverFolderPath);
+            bool wallIsUnc = IsUncPath(sanitizedStyle.CustomWallpaperPath);
+            if (driverIsUnc)
+            {
+                _logger.Warning("Config", $"Rejected UNC driver folder path '{sanitizedStyle.DriverFolderPath}' from config '{configPath}'.");
+            }
+            if (wallIsUnc)
+            {
+                _logger.Warning("Config", $"Rejected UNC custom wallpaper path '{sanitizedStyle.CustomWallpaperPath}' from config '{configPath}'.");
+            }
+            sanitizedStyle = sanitizedStyle with
+            {
+                DriverFolderPath = driverIsUnc ? null : sanitizedStyle.DriverFolderPath,
+                CustomWallpaperPath = wallIsUnc ? null : sanitizedStyle.CustomWallpaperPath,
+                WallpaperChoice = wallIsUnc && sanitizedStyle.WallpaperChoice == WallpaperChoice.Custom ? WallpaperChoice.Wallpaper1 : sanitizedStyle.WallpaperChoice,
+                PreselectedWingetApps = cleanApps,
+                PinnedWingetVersions = cleanPins
+            };
+        }
+
         _logger.Info("Config", $"Loaded build config '{configPath}' ({sanitizedDecisions.Count} decisions, Category C locks enforced).");
-        return raw with { Decisions = sanitizedDecisions };
+        return raw with { Decisions = sanitizedDecisions, StyleAndOobe = sanitizedStyle };
+    }
+
+    private static bool IsUncPath(string? path) =>
+        !string.IsNullOrWhiteSpace(path) && (path.TrimStart().StartsWith(@"\\", StringComparison.Ordinal) || path.TrimStart().StartsWith("//", StringComparison.Ordinal));
+
+    private static StyleAndOobeSettings? SanitizeImportedPresetStyle(StyleAndOobeSettings? style)
+    {
+        if (style is null) return null;
+        var cleanApps = WingetAppCatalog.SanitizeIds(style.PreselectedWingetApps);
+        var cleanPins = WingetAppCatalog.SanitizePinnedVersions(style.PinnedWingetVersions, cleanApps);
+        return style with
+        {
+            DriverFolderPath = null,
+            CustomWallpaperPath = null,
+            WallpaperChoice = style.WallpaperChoice == WallpaperChoice.Custom ? WallpaperChoice.Wallpaper1 : style.WallpaperChoice,
+            PreselectedWingetApps = cleanApps,
+            PinnedWingetVersions = cleanPins
+        };
     }
 
     public ShareablePresetConfig CreateShareablePreset(
@@ -195,20 +247,7 @@ public sealed class ReportAndConfigExporter
             .ToList();
 
         var cleanApps = WingetAppCatalog.SanitizeIds(effective.PreselectedWingetApps);
-        var cleanAppSet = new HashSet<string>(cleanApps, StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, string>? cleanPins = null;
-        if (effective.PinnedWingetVersions is { Count: > 0 })
-        {
-            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var kv in effective.PinnedWingetVersions)
-            {
-                if (cleanAppSet.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
-                {
-                    dict[kv.Key] = kv.Value.Trim();
-                }
-            }
-            if (dict.Count > 0) cleanPins = dict;
-        }
+        var cleanPins = WingetAppCatalog.SanitizePinnedVersions(effective.PinnedWingetVersions, cleanApps);
 
         // Strip machine-local paths so presets are cleanly shareable across PCs
         var portableStyle = effective with
@@ -290,13 +329,18 @@ public sealed class ReportAndConfigExporter
             }
 
             _logger.Info("Preset", $"Imported shareable preset '{preset.PresetName}' from '{filePath}' ({approvedMap.Count(kv => kv.Value)} enabled, {blockedProtected} protected blocked).");
-            return (approvedMap, preset.StyleAndOobe, null, preset.PresetName, blockedProtected);
+            return (approvedMap, SanitizeImportedPresetStyle(preset.StyleAndOobe), null, preset.PresetName, blockedProtected);
         }
 
         var legacy = JsonSerializer.Deserialize<BuildProfileConfig>(json, JsonOptions)
             ?? throw new InvalidDataException($"Could not parse configuration '{filePath}'.");
 
-        foreach (var d in legacy.Decisions)
+        if (legacy.Decisions is null)
+        {
+            throw new InvalidDataException($"Configuration '{filePath}' is missing required 'decisions' array.");
+        }
+
+        foreach (var d in legacy.Decisions.Where(x => x is not null && !string.IsNullOrWhiteSpace(x.ModificationId)))
         {
             bool isProtected = d.Locked ||
                 d.Category == ModificationCategory.C_Protected ||
@@ -316,7 +360,7 @@ public sealed class ReportAndConfigExporter
         }
 
         _logger.Info("Config", $"Loaded legacy v1.0 config '{filePath}' ({approvedMap.Count} decisions, {blockedProtected} protected blocked).");
-        return (approvedMap, legacy.StyleAndOobe, legacy.OutputPathMode, Path.GetFileNameWithoutExtension(filePath), blockedProtected);
+        return (approvedMap, SanitizeImportedPresetStyle(legacy.StyleAndOobe), legacy.OutputPathMode, Path.GetFileNameWithoutExtension(filePath), blockedProtected);
     }
 
     public async Task<(string MarkdownPath, string JsonPath)> ExportModificationReportAsync(

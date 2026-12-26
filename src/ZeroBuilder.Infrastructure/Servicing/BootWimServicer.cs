@@ -72,12 +72,12 @@ public sealed class BootWimServicer
             int targetIndex = infoRes.StdOut.Contains("Index : 2") ? 2 : 1;
 
             status?.Report($"Mounting boot.wim index {targetIndex}...");
+            mounted = true;
             var mountRes = await _dismRunner.MountImageReadWriteAsync(destinationBootWimPath, targetIndex, mountDir, ct).ConfigureAwait(false);
             if (!mountRes.Succeeded)
             {
                 return (false, $"Could not mount boot.wim index {targetIndex}: {mountRes.StdOut} {mountRes.StdErr}".Trim());
             }
-            mounted = true;
 
             var pzDir = Path.Combine(mountDir, "Windows", "System32", "ProjectZero");
             Directory.CreateDirectory(pzDir);
