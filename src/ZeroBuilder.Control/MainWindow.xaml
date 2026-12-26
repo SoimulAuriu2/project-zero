@@ -1,89 +1,324 @@
 <Window x:Class="ZeroBuilder.Control.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Project Zero Control — v1.5.0"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="po"
+        Title="Project Zero Control"
         Icon="pack://application:,,,/zero-builder.ico"
-        Width="980"
-        Height="650"
-        MinWidth="820"
-        MinHeight="540"
+        Width="1040"
+        Height="680"
+        MinWidth="860"
+        MinHeight="560"
         WindowStartupLocation="CenterScreen"
-        Background="#0B0D12"
-        Foreground="#F1F5F9"
+        Background="#0C0D10"
+        Foreground="#F3F5F8"
         FontFamily="Segoe UI Variable Display, Segoe UI"
         FontSize="13.5"
-        UseLayoutRounding="True">
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        PreviewKeyDown="Window_PreviewKeyDown">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="42"
+                            CornerRadius="10"
+                            GlassFrameThickness="0"
+                            ResizeBorderThickness="6"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
     <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVis" />
-        <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="#13161F" />
-            <Setter Property="BorderBrush" Value="#232838" />
+        <!-- Obsidian Graphite Design Tokens (aligned with Zero Builder) -->
+        <SolidColorBrush x:Key="CanvasBrush" po:Freeze="True" Color="#0C0D10" />
+        <SolidColorBrush x:Key="SidebarBrush" po:Freeze="True" Color="#111318" />
+        <SolidColorBrush x:Key="SurfaceBrush" po:Freeze="True" Color="#161920" />
+        <SolidColorBrush x:Key="ElevatedBrush" po:Freeze="True" Color="#1D212B" />
+        <SolidColorBrush x:Key="InputBrush" po:Freeze="True" Color="#12141A" />
+        <SolidColorBrush x:Key="BorderHairlineBrush" po:Freeze="True" Color="#232733" />
+        <SolidColorBrush x:Key="BorderStrongBrush" po:Freeze="True" Color="#323849" />
+        <SolidColorBrush x:Key="InkPrimaryBrush" po:Freeze="True" Color="#F3F5F8" />
+        <SolidColorBrush x:Key="InkSecondaryBrush" po:Freeze="True" Color="#8E96A8" />
+        <SolidColorBrush x:Key="InkMutedBrush" po:Freeze="True" Color="#5D6577" />
+        <SolidColorBrush x:Key="SapphireBrush" po:Freeze="True" Color="#3B82F6" />
+        <SolidColorBrush x:Key="SapphireTintBrush" po:Freeze="True" Color="#172540" />
+        <SolidColorBrush x:Key="EmeraldBrush" po:Freeze="True" Color="#34D399" />
+        <SolidColorBrush x:Key="EmeraldTintBrush" po:Freeze="True" Color="#122B23" />
+        <SolidColorBrush x:Key="AmberBrush" po:Freeze="True" Color="#FBBF24" />
+        <SolidColorBrush x:Key="AmberTintBrush" po:Freeze="True" Color="#2E2411" />
+        <SolidColorBrush x:Key="RoseBrush" po:Freeze="True" Color="#FB7185" />
+        <SolidColorBrush x:Key="RoseTintBrush" po:Freeze="True" Color="#2D171F" />
+
+        <LinearGradientBrush x:Key="HeroSurfaceBrush" po:Freeze="True" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#1A1E28" Offset="0" />
+            <GradientStop Color="#13161D" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="HeroBorderBrush" po:Freeze="True" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#3B4358" Offset="0" />
+            <GradientStop Color="#212633" Offset="1" />
+        </LinearGradientBrush>
+
+        <Style x:Key="SurfaceCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderHairlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="18" />
         </Style>
+
+        <!-- Custom Dark ScrollBar (6px rounded thumb) -->
+        <Style x:Key="DarkScrollThumb" TargetType="Thumb">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="ThumbBd" Background="#2D3343" CornerRadius="3" Margin="2,0" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ThumbBd" Property="Background" Value="#464F66" />
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="ThumbBd" Property="Background" Value="#5C6785" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="{x:Type ScrollBar}">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource DarkScrollThumb}" />
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Height" Value="10" />
+                    <Setter Property="Width" Value="Auto" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Titlebar Caption Buttons -->
+        <Style x:Key="CaptionBtn" TargetType="Button">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource InkSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#202531" />
+                                <Setter Property="Foreground" Value="{StaticResource InkPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2B3141" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CloseCaptionBtn" TargetType="Button" BasedOn="{StaticResource CaptionBtn}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#C42B1C" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#A32316" />
+                                <Setter Property="Foreground" Value="#FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Primary Platinum CTA (scale 0.972 press feedback) -->
         <Style x:Key="PrimaryBtn" TargetType="Button">
-            <Setter Property="Background" Value="#3B82F6" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Background" Value="{StaticResource InkPrimaryBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource CanvasBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Padding" Value="16,9" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="Sc" ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#2563EB" /></Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.5" /></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="60">
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleX" To="0.972" Duration="0:0:0.09">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleY" To="0.972" Duration="0:0:0.09">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="60">
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.14">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.14">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="#20242E" />
+                                <Setter Property="Foreground" Value="#636B7E" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Secondary Button -->
         <Style x:Key="SecondaryBtn" TargetType="Button">
-            <Setter Property="Background" Value="#1B2030" />
-            <Setter Property="Foreground" Value="#E2E8F0" />
-            <Setter Property="BorderBrush" Value="#2E354A" />
+            <Setter Property="Background" Value="{StaticResource ElevatedBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource InkPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
             <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Padding" Value="14,8" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="Sc" ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#252C40" /></Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.5" /></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#252A37" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#454E66" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1A1E27" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="60">
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleX" To="0.972" Duration="0:0:0.09" />
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleY" To="0.972" Duration="0:0:0.09" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="60">
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.14" />
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.14" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Ghost Button -->
+        <Style x:Key="GhostBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource InkSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource ElevatedBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource InkPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.38" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Sidebar Navigation RadioButton -->
         <Style x:Key="NavBtn" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="#94A3B8" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Foreground" Value="{StaticResource InkSecondaryBrush}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Padding" Value="12,0" />
             <Setter Property="Margin" Value="0,0,0,4" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" />
+                            <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#171B26" />
-                                <Setter Property="Foreground" Value="#E2E8F0" />
+                                <Setter TargetName="Bd" Property="Background" Value="#171B24" />
+                                <Setter Property="Foreground" Value="{StaticResource InkPrimaryBrush}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1E2942" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="#1B2130" />
+                                <Setter Property="Foreground" Value="{StaticResource InkPrimaryBrush}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -91,219 +326,763 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Animated Pill Toggle Switch -->
         <Style x:Key="Toggle" TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
-                        <Border x:Name="Track" Width="40" Height="22" CornerRadius="11" Background="#252C40">
-                            <Ellipse x:Name="Thumb" Width="16" Height="16" Fill="#94A3B8" HorizontalAlignment="Left" Margin="3,0,0,0" />
+                        <Border x:Name="Track" Width="40" Height="22" CornerRadius="11" Background="#282E3C" BorderBrush="#353D4F" BorderThickness="1" Padding="2">
+                            <Ellipse x:Name="Thumb" Width="16" Height="16" HorizontalAlignment="Left" Fill="#F3F5F8">
+                                <Ellipse.RenderTransform>
+                                    <TranslateTransform x:Name="ThumbX" X="0" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="#3B82F6" />
-                                <Setter TargetName="Thumb" Property="Fill" Value="#FFFFFF" />
-                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
-                                <Setter TargetName="Thumb" Property="Margin" Value="0,0,3,0" />
+                                <Setter TargetName="Track" Property="Background" Value="{StaticResource SapphireBrush}" />
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource SapphireBrush}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="60">
+                                            <DoubleAnimation Storyboard.TargetName="ThumbX" Storyboard.TargetProperty="X" To="18" Duration="0:0:0.15">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="60">
+                                            <DoubleAnimation Storyboard.TargetName="ThumbX" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.15">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Track" Property="Opacity" Value="0.35" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Segmented Filter Pill -->
+        <Style x:Key="SegmentPill" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource InkSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="11,6" />
+            <Setter Property="Margin" Value="0,0,3,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1B1F28" />
+                                <Setter Property="Foreground" Value="{StaticResource InkPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#252B3B" />
+                                <Setter Property="Foreground" Value="{StaticResource InkPrimaryBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark Placeholder Search TextBox -->
+        <Style x:Key="SearchBox" TargetType="TextBox">
+            <Setter Property="Background" Value="{StaticResource InputBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource InkPrimaryBrush}" />
+            <Setter Property="CaretBrush" Value="{StaticResource InkPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderHairlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="11,7" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                            <Grid Margin="{TemplateBinding Padding}">
+                                <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}" Foreground="{StaticResource InkMutedBrush}" IsHitTestVisible="False" VerticalAlignment="Center" Visibility="Collapsed" />
+                                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource SapphireBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Anodized Circular Icon Tint Swatch -->
+        <Style x:Key="TintSwatch" TargetType="RadioButton">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid>
+                            <Grid.RenderTransform>
+                                <ScaleTransform x:Name="Sc" ScaleX="1" ScaleY="1" />
+                            </Grid.RenderTransform>
+                            <Ellipse x:Name="Ring" Stroke="Transparent" StrokeThickness="2" />
+                            <Ellipse Fill="{TemplateBinding Background}" Margin="4" Stroke="#3A4256" StrokeThickness="1" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Ring" Property="Stroke" Value="#5D6577" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Ring" Property="Stroke" Value="#F3F5F8" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="60">
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleX" To="0.92" Duration="0:0:0.08" />
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.08" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="60">
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12" />
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Recovery Action Card Button -->
+        <Style x:Key="ActionCardBtn" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderHairlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="Sc" ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1B1F29" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="60">
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleX" To="0.982" Duration="0:0:0.085" />
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleY" To="0.982" Duration="0:0:0.085" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard Timeline.DesiredFrameRate="60">
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.13" />
+                                            <DoubleAnimation Storyboard.TargetName="Sc" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.13" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark ToolTip -->
+        <Style TargetType="{x:Type ToolTip}">
+            <Setter Property="Background" Value="#1B1F29" />
+            <Setter Property="Foreground" Value="{StaticResource InkPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HasDropShadow" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="210" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-
-        <!-- Sidebar -->
-        <Border Grid.Column="0" Background="#0F121A" BorderBrush="#1F2433" BorderThickness="0,0,1,0" Padding="14,20">
-            <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Top">
-                    <StackPanel Orientation="Horizontal" Margin="6,0,0,22">
-                        <Grid Width="20" Height="20" Margin="0,0,9,0">
-                            <Rectangle Width="14" Height="18" RadiusX="6.5" RadiusY="6.5" Stroke="#F1F5F9" StrokeThickness="2" />
-                            <Line X1="4" Y1="15" X2="15" Y2="4" Stroke="#0F121A" StrokeThickness="3.5" />
-                            <Line X1="5" Y1="14" X2="14" Y2="5" Stroke="#8B5CF6" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                        </Grid>
-                        <StackPanel>
-                            <TextBlock Text="Project Zero" FontWeight="SemiBold" FontSize="13.5" />
-                            <TextBlock Text="Control &amp; Updater" FontSize="11" Foreground="#64748B" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <RadioButton x:Name="NavUpdates" Style="{StaticResource NavBtn}" Content="Updates" IsChecked="True" Checked="Nav_Changed" />
-                    <RadioButton x:Name="NavIcons" Style="{StaticResource NavBtn}" Content="Icons" Checked="Nav_Changed" />
-                    <RadioButton x:Name="NavTweaks" Style="{StaticResource NavBtn}" Content="Tweaks &amp; privacy" Checked="Nav_Changed" />
-                    <RadioButton x:Name="NavRecovery" Style="{StaticResource NavBtn}" Content="Apps &amp; recovery" Checked="Nav_Changed" />
-                </StackPanel>
-
-                <StackPanel DockPanel.Dock="Bottom">
-                    <Border Background="#151925" BorderBrush="#232838" BorderThickness="1" CornerRadius="8" Padding="10,8">
-                        <StackPanel>
-                            <TextBlock Text="INSTALLED BUILD" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B" />
-                            <TextBlock x:Name="TxtSidebarVersion" Text="v1.5.0" FontSize="13" FontWeight="SemiBold" Foreground="#E2E8F0" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </DockPanel>
-        </Border>
-
-        <!-- Main Content -->
-        <Grid Grid.Column="1">
+    <Border x:Name="RootFrame" Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1">
+        <Grid>
             <Grid.RowDefinitions>
+                <RowDefinition Height="42" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="34" />
             </Grid.RowDefinitions>
 
-            <!-- Tab 1: Updates -->
-            <ScrollViewer x:Name="PanelUpdates" Grid.Row="0" Padding="30,26" VerticalScrollBarVisibility="Auto">
-                <StackPanel MaxWidth="680">
-                    <TextBlock Text="Updates" FontSize="24" FontWeight="SemiBold" />
-                    <TextBlock Text="Upgrade your installed Project Zero build in place via GitHub without losing files, apps, or drivers." Foreground="#94A3B8" Margin="0,4,0,20" TextWrapping="Wrap" />
+            <!-- Custom Obsidian Titlebar -->
+            <Border Grid.Row="0" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="0,0,0,1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock x:Name="TxtCurrentVersionHeading" Text="Installed: v1.5.0" FontSize="16" FontWeight="SemiBold" />
-                                <TextBlock x:Name="TxtCurrentVersionDetail" Text="Detected icon pack and configuration." Foreground="#94A3B8" FontSize="12.5" Margin="0,4,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <Button x:Name="BtnCheckUpdates" Grid.Column="1" Style="{StaticResource SecondaryBtn}" Content="Check GitHub" VerticalAlignment="Center" Click="BtnCheckUpdates_Click" />
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <Grid Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <Rectangle Width="13" Height="16" RadiusX="6" RadiusY="6" Stroke="{StaticResource InkPrimaryBrush}" StrokeThickness="1.8" />
+                            <Line X1="4" Y1="14" X2="14" Y2="4" Stroke="{StaticResource SidebarBrush}" StrokeThickness="3.2" />
+                            <Line X1="4.5" Y1="13.5" X2="13.5" Y2="4.5" Stroke="{StaticResource SapphireBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                         </Grid>
-                    </Border>
+                        <TextBlock Text="Project Zero" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="Control" FontSize="12.5" Foreground="{StaticResource InkMutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        <Border Background="{StaticResource SapphireTintBrush}" BorderBrush="{StaticResource SapphireBrush}" BorderThickness="1" CornerRadius="5" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtTitleVersion" Text="v1.5.0" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource SapphireBrush}" />
+                        </Border>
+                    </StackPanel>
 
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-                        <StackPanel>
-                            <TextBlock x:Name="TxtUpdateTitle" Text="Click 'Check GitHub' to look for updates." FontSize="15" FontWeight="SemiBold" />
-                            <TextBlock x:Name="TxtUpdateNotes" Text="Update packs are SHA-256 verified against SHA256SUMS.txt before applying." Foreground="#94A3B8" FontSize="12.5" Margin="0,6,0,14" TextWrapping="Wrap" />
-                            <ProgressBar x:Name="UpdateProgress" Height="6" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed" Margin="0,0,0,12" Background="#1B2030" Foreground="#3B82F6" BorderThickness="0" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <Border Background="{StaticResource EmeraldTintBrush}" BorderBrush="#1C4234" BorderThickness="1" CornerRadius="6" Padding="9,3" Margin="0,0,10,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
-                                <Button x:Name="BtnApplyUpdate" Style="{StaticResource PrimaryBtn}" Content="Update now (keep all data &amp; apps)" IsEnabled="False" Click="BtnApplyUpdate_Click" Margin="0,0,10,0" />
-                                <Button x:Name="BtnOpenRelease" Style="{StaticResource SecondaryBtn}" Content="Open GitHub releases" Click="BtnOpenRelease_Click" />
+                                <Ellipse Width="6" Height="6" Fill="{StaticResource EmeraldBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Administrator" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource EmeraldBrush}" />
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
+                        </Border>
 
-            <!-- Tab 2: Icons -->
-            <ScrollViewer x:Name="PanelIcons" Grid.Row="0" Padding="30,26" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel MaxWidth="680">
-                    <TextBlock Text="Icons" FontSize="24" FontWeight="SemiBold" />
-                    <TextBlock Text="Keep all 46 Project Zero Titanium-Slate icons consistent across File Explorer, folders, drives, and Edge after Windows Updates." Foreground="#94A3B8" Margin="0,4,0,20" TextWrapping="Wrap" />
-
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,14">
-                                <StackPanel>
-                                    <TextBlock Text="Update-resilient icon sync task" FontWeight="SemiBold" />
-                                    <TextBlock Text="Runs silently at sign-in and after Windows Update installs to re-apply any reverted folder/ProgID icons." Foreground="#94A3B8" FontSize="12.5" Margin="0,2,0,0" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <CheckBox x:Name="ChkIconSyncTask" Style="{StaticResource Toggle}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="ChkIconSyncTask_Click" />
+                        <Button shell:WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource CaptionBtn}" Click="Minimize_Click" ToolTip="Minimize">
+                            <Path Data="M 0,5 L 10,5" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.1" />
+                        </Button>
+                        <Button shell:WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource CaptionBtn}" Click="Maximize_Click" ToolTip="Maximize / Restore (F11)">
+                            <Grid Width="10" Height="10">
+                                <Rectangle x:Name="MaxGlyph" Width="10" Height="10" RadiusX="1.2" RadiusY="1.2" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.1" />
+                                <Path x:Name="RestoreGlyph" Data="M 2,2.5 L 2,0.5 L 9.5,0.5 L 9.5,8 L 7.5,8 M 0.5,2.5 L 7.5,2.5 L 7.5,9.5 L 0.5,9.5 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.1" Visibility="Collapsed" />
                             </Grid>
-                            <StackPanel Orientation="Horizontal">
-                                <Button Style="{StaticResource PrimaryBtn}" Content="Sync &amp; rebuild icon cache now" Click="BtnSyncIcons_Click" Margin="0,0,10,0" />
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Restore stock Windows icons" Click="BtnRestoreIcons_Click" />
-                            </StackPanel>
+                        </Button>
+                        <Button shell:WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource CloseCaptionBtn}" Click="Close_Click" ToolTip="Close">
+                            <Path Data="M 0.5,0.5 L 9.5,9.5 M 9.5,0.5 L 0.5,9.5" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.15" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Body -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="224" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Sidebar with Animated Indicator Rail -->
+                <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="0,0,1,0" Padding="12,20">
+                    <DockPanel LastChildFill="False">
+                        <StackPanel DockPanel.Dock="Top">
+                            <TextBlock Text="Control center" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" Margin="12,0,0,10" />
+                            <Grid>
+                                <Border x:Name="NavIndicator"
+                                        Width="3"
+                                        Height="20"
+                                        CornerRadius="1.5"
+                                        Background="{StaticResource SapphireBrush}"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Top"
+                                        Margin="0,9,0,0"
+                                        Panel.ZIndex="2">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="NavIndicatorTransform" Y="0" />
+                                    </Border.RenderTransform>
+                                </Border>
+                                <StackPanel>
+                                    <RadioButton x:Name="NavUpdates" Style="{StaticResource NavBtn}" IsChecked="True" Checked="Nav_Changed">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="M 2,7 A 5,5 0 1 1 12,7 M 12,3 L 12,7 L 8,7" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="4,0,11,0" />
+                                            <TextBlock Text="Updates" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="NavIcons" Style="{StaticResource NavBtn}" Checked="Nav_Changed">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="M 1,1 L 6,1 L 6,6 L 1,6 Z M 8,1 L 13,1 L 13,6 L 8,6 Z M 1,8 L 6,8 L 6,13 L 1,13 Z M 8,8 L 13,8 L 13,13 L 8,13 Z" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.4" StrokeLineJoin="Round" Margin="4,0,11,0" />
+                                            <TextBlock Text="Icons" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="NavTweaks" Style="{StaticResource NavBtn}" Checked="Nav_Changed">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="M 1,4 L 13,4 M 5,2 L 5,6 M 1,10 L 13,10 M 9,8 L 9,12" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" StrokeStartLineCap="Round" Margin="4,0,11,0" />
+                                            <TextBlock Text="Tweaks &amp; privacy" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="NavRecovery" Style="{StaticResource NavBtn}" Checked="Nav_Changed">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="M 7,1 L 12,3 L 12,7 C 12,10.2 9.8,12.2 7,13 C 4.2,12.2 2,10.2 2,7 L 2,3 Z" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.45" StrokeLineJoin="Round" Margin="4,0,11,0" />
+                                            <TextBlock Text="Apps &amp; recovery" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
-                    </Border>
 
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="Icon finish / tint" FontWeight="SemiBold" Margin="0,0,0,10" />
-                            <WrapPanel>
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Original" Tag="Default" Click="BtnTintPreset_Click" Margin="0,0,8,8" />
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Graphite" Tag="#737373" Click="BtnTintPreset_Click" Margin="0,0,8,8" />
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Violet" Tag="#8B5CF6" Click="BtnTintPreset_Click" Margin="0,0,8,8" />
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Crimson" Tag="#EF4444" Click="BtnTintPreset_Click" Margin="0,0,8,8" />
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Emerald" Tag="#10B981" Click="BtnTintPreset_Click" Margin="0,0,8,8" />
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Amber" Tag="#F59E0B" Click="BtnTintPreset_Click" Margin="0,0,8,8" />
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Cyan" Tag="#06B6D4" Click="BtnTintPreset_Click" Margin="0,0,8,8" />
-                            </WrapPanel>
+                        <StackPanel DockPanel.Dock="Bottom">
+                            <Border Background="#141821" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse x:Name="SidebarDot" Width="7" Height="7" Fill="{StaticResource EmeraldBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="INSTALLED BUILD" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource InkMutedBrush}" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="TxtSidebarVersion" Text="v1.5.0" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,2" />
+                                    <TextBlock x:Name="TxtSidebarSub" Text="46 icons synced" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
+                    </DockPanel>
+                </Border>
 
-            <!-- Tab 3: Tweaks & Privacy -->
-            <ScrollViewer x:Name="PanelTweaks" Grid.Row="0" Padding="30,26" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel MaxWidth="680">
-                    <TextBlock Text="Tweaks &amp; privacy" FontSize="24" FontWeight="SemiBold" />
-                    <TextBlock Text="Every toggle reads live system state and applies or reverts immediately with one click." Foreground="#94A3B8" Margin="0,4,0,20" TextWrapping="Wrap" />
+                <!-- Main Workspace -->
+                <Grid Grid.Column="1">
 
-                    <ItemsControl x:Name="ListTweaks">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,8">
+                    <!-- VIEW 0: UPDATES -->
+                    <ScrollViewer x:Name="PanelUpdates" VerticalScrollBarVisibility="Auto" Padding="36,30">
+                        <StackPanel MaxWidth="740">
+                            <TextBlock Text="Updates" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                            <TextBlock Text="Upgrade your installed Project Zero build in place via GitHub without losing files, apps, or drivers." FontSize="13.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,4,0,22" TextWrapping="Wrap" />
+
+                            <!-- Hero Update Card -->
+                            <Border Background="{StaticResource HeroSurfaceBrush}" BorderBrush="{StaticResource HeroBorderBrush}" BorderThickness="1.2" CornerRadius="14" Padding="24" Margin="0,0,0,16">
+                                <StackPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Margin="0,0,16,0">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding Category}" FontSize="11" Foreground="#64748B" Margin="10,2,0,0" VerticalAlignment="Center" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                <Border x:Name="BadgeUpdateState" Background="{StaticResource SapphireTintBrush}" BorderBrush="{StaticResource SapphireBrush}" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0">
+                                                    <TextBlock x:Name="TxtUpdateBadge" Text="READY TO CHECK" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource SapphireBrush}" />
+                                                </Border>
+                                                <Border Background="{StaticResource EmeraldTintBrush}" BorderBrush="#1C4234" BorderThickness="1" CornerRadius="6" Padding="8,2">
+                                                    <TextBlock Text="SHA-256 VERIFIED" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource EmeraldBrush}" />
+                                                </Border>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding Description}" FontSize="12" Foreground="#94A3B8" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="TxtUpdateTitle" Text="Check GitHub for the latest Project Zero update." FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="TxtCurrentVersionDetail" Text="Personal files, installed apps, and drivers are never wiped during an in-place update." FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,5,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <CheckBox Grid.Column="1" Style="{StaticResource Toggle}" IsChecked="{Binding IsEnabled, Mode=TwoWay}" Tag="{Binding Id}" Click="TweakToggle_Click" VerticalAlignment="Center" />
+                                        <Button x:Name="BtnCheckUpdates" Grid.Column="1" Style="{StaticResource SecondaryBtn}" Content="Check GitHub" VerticalAlignment="Top" Click="BtnCheckUpdates_Click" />
                                     </Grid>
+
+                                    <!-- GPU-Composited Progress Bar -->
+                                    <Grid x:Name="UpdateProgressRow" Visibility="Collapsed" Margin="0,18,0,0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid Grid.Row="0" Margin="0,0,0,6">
+                                            <TextBlock x:Name="TxtUpdateProgressLabel" Text="Downloading..." FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" />
+                                            <TextBlock x:Name="TxtUpdateProgressPct" Text="0%" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SapphireBrush}" HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <Border Grid.Row="1" Height="6" CornerRadius="3" Background="#202532" ClipToBounds="True">
+                                            <Border Background="{StaticResource SapphireBrush}" CornerRadius="3" RenderTransformOrigin="0,0.5">
+                                                <Border.RenderTransform>
+                                                    <ScaleTransform x:Name="UpdateProgressScale" ScaleX="0" ScaleY="1" />
+                                                </Border.RenderTransform>
+                                            </Border>
+                                        </Border>
+                                    </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                                        <Button x:Name="BtnApplyUpdate" Style="{StaticResource PrimaryBtn}" Content="Update now (keep all data &amp; apps)" IsEnabled="False" Click="BtnApplyUpdate_Click" Margin="0,0,10,0" />
+                                        <Button Style="{StaticResource GhostBtn}" Content="Open GitHub releases" Click="BtnOpenRelease_Click" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 3-Column Metric Strip -->
+                            <Grid Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource SurfaceCard}" Padding="16,14">
+                                    <StackPanel>
+                                        <TextBlock Text="Installed build" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" />
+                                        <TextBlock x:Name="TxtMetricVersion" Text="v1.5.0" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,0" />
+                                        <TextBlock x:Name="TxtMetricMode" Text="Current schema" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,2,0,0" />
+                                    </StackPanel>
                                 </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </ScrollViewer>
+                                <Border Grid.Column="2" Style="{StaticResource SurfaceCard}" Padding="16,14">
+                                    <StackPanel>
+                                        <TextBlock Text="System icons" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" />
+                                        <TextBlock x:Name="TxtMetricIcons" Text="46 icons" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,4,0,0" />
+                                        <TextBlock x:Name="TxtMetricTint" Text="Original Titanium-Slate" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="4" Style="{StaticResource SurfaceCard}" Padding="16,14">
+                                    <StackPanel>
+                                        <TextBlock Text="Update-safe icon sync" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" />
+                                        <TextBlock x:Name="TxtMetricSync" Text="Active" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource EmeraldBrush}" Margin="0,4,0,0" />
+                                        <TextBlock Text="Logon + WU Event 19" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
 
-            <!-- Tab 4: Apps & Recovery -->
-            <ScrollViewer x:Name="PanelRecovery" Grid.Row="0" Padding="30,26" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel MaxWidth="680">
-                    <TextBlock Text="Apps &amp; recovery" FontSize="24" FontWeight="SemiBold" />
-                    <TextBlock Text="Install starter apps via Winget anytime, repair the Settings app, or restore stock Windows defaults." Foreground="#94A3B8" Margin="0,4,0,20" TextWrapping="Wrap" />
+                            <!-- Release Notes Box -->
+                            <Border Style="{StaticResource SurfaceCard}">
+                                <StackPanel>
+                                    <TextBlock Text="Release notes" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="0,0,0,8" />
+                                    <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12">
+                                        <TextBlock x:Name="TxtUpdateNotes" Text="Update packs are verified against SHA256SUMS.txt before extracting. Click 'Check GitHub' above to inspect the latest release notes." FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" LineHeight="19" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
 
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-                        <StackPanel>
-                            <TextBlock Text="Starter apps (Winget)" FontWeight="SemiBold" Margin="0,0,0,10" />
-                            <ItemsControl x:Name="ListStarterApps">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
+                    <!-- VIEW 1: ICONS -->
+                    <ScrollViewer x:Name="PanelIcons" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="36,30">
+                        <StackPanel MaxWidth="740">
+                            <TextBlock Text="Icons" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                            <TextBlock Text="Keep all 46 Titanium-Slate icons consistent across folders, drives, File Explorer, and Microsoft Edge after restarts and Windows Updates." FontSize="13.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,4,0,22" TextWrapping="Wrap" />
+
+                            <!-- Live Icon Preview Tray -->
+                            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,12">
+                                        <TextBlock Text="Installed icon preview" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtIconPreviewCount" Text="C:\Windows\Web\ProjectZero\Icons" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                                        <Grid>
+                                            <ItemsControl x:Name="ListIconPreviews">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <UniformGrid Columns="8" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel HorizontalAlignment="Center" Margin="2">
+                                                            <Image Source="{Binding Image}" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="{Binding Label}" />
+                                                            <TextBlock Text="{Binding Label}" FontSize="10" Foreground="{StaticResource InkMutedBrush}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" Margin="0,5,0,0" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock x:Name="TxtNoIconsHint" Visibility="Collapsed" Text="No custom icons found in C:\Windows\Web\ProjectZero\Icons yet. Run an in-place update from the Updates tab to install them." FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8,6" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Sync Task Card -->
+                            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="Update-resilient icon sync task" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                            <TextBlock Text="Checks silently at sign-in and after Windows Update (Event ID 19) to repair any reverted folder, drive, or Edge ProgID icons." FontSize="12.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="ChkIconSyncTask" Grid.Column="1" Style="{StaticResource Toggle}" Click="ChkIconSyncTask_Click" />
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,0,0,16" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource PrimaryBtn}" Content="Sync &amp; rebuild icon cache now" Click="BtnSyncIcons_Click" Margin="0,0,10,0" />
+                                        <Button Style="{StaticResource SecondaryBtn}" Content="Restore stock Windows icons" Click="BtnRestoreIcons_Click" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Anodized Finish Swatches -->
+                            <Border Style="{StaticResource SurfaceCard}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,12">
+                                        <TextBlock Text="Anodized icon finish" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                        <TextBlock x:Name="TxtSelectedFinish" Text="Original Titanium-Slate" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                        <RadioButton Style="{StaticResource TintSwatch}" Background="#5C6A8C" Tag="Default" ToolTip="Original Titanium-Slate" Checked="TintSwatch_Checked" />
+                                        <RadioButton Style="{StaticResource TintSwatch}" Background="#737373" Tag="#737373" ToolTip="Monochrome Graphite" Checked="TintSwatch_Checked" />
+                                        <RadioButton Style="{StaticResource TintSwatch}" Background="#8B5CF6" Tag="#8B5CF6" ToolTip="Anodized Violet" Checked="TintSwatch_Checked" />
+                                        <RadioButton Style="{StaticResource TintSwatch}" Background="#EF4444" Tag="#EF4444" ToolTip="Crimson Slate" Checked="TintSwatch_Checked" />
+                                        <RadioButton Style="{StaticResource TintSwatch}" Background="#10B981" Tag="#10B981" ToolTip="Emerald" Checked="TintSwatch_Checked" />
+                                        <RadioButton Style="{StaticResource TintSwatch}" Background="#F59E0B" Tag="#F59E0B" ToolTip="Warm Amber" Checked="TintSwatch_Checked" />
+                                        <RadioButton Style="{StaticResource TintSwatch}" Background="#EC4899" Tag="#EC4899" ToolTip="Rose" Checked="TintSwatch_Checked" />
+                                        <RadioButton Style="{StaticResource TintSwatch}" Background="#06B6D4" Tag="#06B6D4" ToolTip="Glacier Cyan" Margin="0" Checked="TintSwatch_Checked" />
+                                    </StackPanel>
+                                    <TextBlock Text="Recolors all 46 multi-resolution .ico frames cleanly in place without modifying Windows system DLLs." FontSize="12" Foreground="{StaticResource InkMutedBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- VIEW 2: TWEAKS & PRIVACY -->
+                    <Grid x:Name="PanelTweaks" Visibility="Collapsed" Margin="36,30,36,14">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="Tweaks &amp; privacy" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                <TextBlock Text="Every toggle reads live system state and applies or reverts immediately with one click." FontSize="13.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="11,5" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtTweaksActiveCount" Text="0 / 20 active" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SapphireBrush}" />
+                            </Border>
+                        </Grid>
+
+                        <!-- Category Filter + Instant Search (Zero typing animation) -->
+                        <Grid Grid.Row="1" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="9" Padding="3">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="FilterAll" Style="{StaticResource SegmentPill}" Content="All" IsChecked="True" Checked="TweakFilter_Changed" />
+                                    <RadioButton x:Name="FilterAppearance" Style="{StaticResource SegmentPill}" Content="Appearance" Checked="TweakFilter_Changed" />
+                                    <RadioButton x:Name="FilterPrivacy" Style="{StaticResource SegmentPill}" Content="Privacy &amp; Edge" Checked="TweakFilter_Changed" />
+                                    <RadioButton x:Name="FilterPower" Style="{StaticResource SegmentPill}" Content="Power" Margin="0" Checked="TweakFilter_Changed" />
+                                </StackPanel>
+                            </Border>
+                            <TextBox x:Name="TxtTweakSearch" Grid.Column="2" Style="{StaticResource SearchBox}" Tag="Search tweaks..." TextChanged="TxtTweakSearch_TextChanged" />
+                        </Grid>
+
+                        <!-- Slide-In Explorer Restart Hint -->
+                        <Border x:Name="BannerRestartExplorer" Grid.Row="2" Visibility="Collapsed" Background="{StaticResource SapphireTintBrush}" BorderBrush="#2A426E" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,12">
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="7" Height="7" Fill="{StaticResource SapphireBrush}" Margin="0,0,9,0" />
+                                    <TextBlock Text="Restart File Explorer to apply shell, taskbar, or context menu changes." FontSize="12.5" Foreground="{StaticResource InkPrimaryBrush}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource SecondaryBtn}" Content="Restart Explorer" Padding="11,5" FontSize="12" Click="BtnRestartExplorer_Click" Margin="0,0,6,0" />
+                                    <Button Style="{StaticResource GhostBtn}" Content="Dismiss" Padding="8,5" FontSize="12" Click="BtnDismissBanner_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                            <ItemsControl x:Name="ListTweaks">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Foreground="#E2E8F0" Margin="0,0,8,8" />
+                                        <Border x:Name="RowBd" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,12" Margin="0,0,0,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,16,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                                                        <Border Background="#1D2230" CornerRadius="5" Padding="7,2" Margin="9,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Category}" FontSize="10.5" Foreground="{StaticResource InkSecondaryBrush}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" Style="{StaticResource Toggle}" IsChecked="{Binding IsEnabled, Mode=TwoWay}" Tag="{Binding Id}" Click="TweakToggle_Click" />
+                                            </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="RowBd" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+                                                <Setter TargetName="RowBd" Property="Background" Value="#191D26" />
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <Button Style="{StaticResource PrimaryBtn}" Content="Install selected via Winget" HorizontalAlignment="Left" Margin="0,8,0,0" Click="BtnInstallApps_Click" />
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- VIEW 3: APPS & RECOVERY -->
+                    <ScrollViewer x:Name="PanelRecovery" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="36,30">
+                        <StackPanel MaxWidth="740">
+                            <TextBlock Text="Apps &amp; recovery" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                            <TextBlock Text="Install starter apps via Microsoft Winget anytime, repair Windows Settings, or restore stock Windows defaults." FontSize="13.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,4,0,22" TextWrapping="Wrap" />
+
+                            <!-- Winget Starter Apps Card -->
+                            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <TextBlock Text="Starter apps via Winget" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                            <TextBlock x:Name="TxtAppsSummary" Text="0 selected — installs silently via Microsoft Winget." FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <Button x:Name="BtnClearApps" Style="{StaticResource GhostBtn}" Content="Clear" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Click="BtnClearApps_Click" />
+                                    </Grid>
+
+                                    <ItemsControl x:Name="ListStarterApps">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Margin="0,0,8,8" Cursor="Hand" FocusVisualStyle="{x:Null}" Click="StarterApp_Click">
+                                                    <CheckBox.Template>
+                                                        <ControlTemplate TargetType="CheckBox">
+                                                            <Border x:Name="Bd" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="9" Padding="12,9">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <StackPanel Margin="0,0,8,0">
+                                                                        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{StaticResource InkMutedBrush}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                                                                    </StackPanel>
+                                                                    <Grid Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center">
+                                                                        <Ellipse x:Name="Circle" Width="16" Height="16" Stroke="{StaticResource BorderStrongBrush}" StrokeThickness="1.4" Fill="Transparent" />
+                                                                        <Path x:Name="Check" Data="M 4,8.2 L 7,11 L 12,5.5" Stroke="#FFFFFF" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                                                                    </Grid>
+                                                                </Grid>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource ElevatedBrush}" />
+                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsChecked" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource SapphireTintBrush}" />
+                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource SapphireBrush}" />
+                                                                    <Setter TargetName="Circle" Property="Fill" Value="{StaticResource SapphireBrush}" />
+                                                                    <Setter TargetName="Circle" Property="Stroke" Value="{StaticResource SapphireBrush}" />
+                                                                    <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </CheckBox.Template>
+                                                </CheckBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <Grid x:Name="AppsProgressRow" Visibility="Collapsed" Margin="0,8,0,10">
+                                        <Border Height="6" CornerRadius="3" Background="#202532" ClipToBounds="True">
+                                            <Border Background="{StaticResource SapphireBrush}" CornerRadius="3" RenderTransformOrigin="0,0.5">
+                                                <Border.RenderTransform>
+                                                    <ScaleTransform x:Name="AppsProgressScale" ScaleX="0" ScaleY="1" />
+                                                </Border.RenderTransform>
+                                            </Border>
+                                        </Border>
+                                    </Grid>
+
+                                    <Button x:Name="BtnInstallApps" Style="{StaticResource PrimaryBtn}" Content="Install selected via Winget" HorizontalAlignment="Left" Margin="0,6,0,0" Click="BtnInstallApps_Click" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 2x2 Recovery Action Cards -->
+                            <TextBlock Text="Repair &amp; recovery" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" Margin="2,0,0,10" />
+                            <UniformGrid Columns="2" Margin="0,0,-10,0">
+                                <Button Style="{StaticResource ActionCardBtn}" Margin="0,0,10,10" Click="BtnRepairSettings_Click">
+                                    <StackPanel>
+                                        <TextBlock Text="Repair Settings app" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                        <TextBlock Text="Clears legacy AppPrivacy background policy locks and resets Windows Settings." FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource ActionCardBtn}" Margin="0,0,10,10" Click="BtnRestoreAll_Click">
+                                    <StackPanel>
+                                        <TextBlock Text="Restore all stock defaults" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource RoseBrush}" />
+                                        <TextBlock Text="Reverts all Project Zero icons and optional policies back to stock Windows 11." FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource ActionCardBtn}" Margin="0,0,10,10" Click="BtnOpenFolder_Click">
+                                    <StackPanel>
+                                        <TextBlock Text="Open Project Zero folder" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                        <TextBlock Text="Opens C:\Program Files\Project Zero containing recovery scripts and version info." FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource ActionCardBtn}" Margin="0,0,10,10" Click="BtnOpenLogs_Click">
+                                    <StackPanel>
+                                        <TextBlock Text="Open setup logs" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
+                                        <TextBlock Text="Opens C:\Windows\Setup\Scripts to inspect apply, update, and Winget logs." FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Button>
+                            </UniformGrid>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Non-Blocking Floating Toast Banner -->
+                    <Border x:Name="ToastBanner"
+                            Visibility="Collapsed"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom"
+                            Margin="0,0,22,16"
+                            MaxWidth="420"
+                            Background="#1B1F29"
+                            BorderBrush="{StaticResource BorderStrongBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="14,10"
+                            Panel.ZIndex="50">
+                        <Border.RenderTransform>
+                            <TranslateTransform Y="0" />
+                        </Border.RenderTransform>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="ToastDot" Width="7" Height="7" Fill="{StaticResource EmeraldBrush}" Margin="0,0,9,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TxtToastMessage" Text="" FontSize="12.5" Foreground="{StaticResource InkPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
+                </Grid>
+            </Grid>
 
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="Repair &amp; reset" FontWeight="SemiBold" Margin="0,0,0,10" />
-                            <WrapPanel>
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Repair Settings app" Click="BtnRepairSettings_Click" Margin="0,0,8,8" />
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Restore all stock defaults" Click="BtnRestoreAll_Click" Margin="0,0,8,8" />
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Open Project Zero folder" Click="BtnOpenFolder_Click" Margin="0,0,8,8" />
-                                <Button Style="{StaticResource SecondaryBtn}" Content="Open setup logs" Click="BtnOpenLogs_Click" Margin="0,0,8,8" />
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
-
-            <!-- Status bar -->
-            <Border Grid.Row="1" Background="#0F121A" BorderBrush="#1F2433" BorderThickness="0,1,0,0" Padding="18,0">
-                <TextBlock x:Name="TxtStatus" Text="Ready." FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <!-- Quiet Footer Bar -->
+            <Border Grid.Row="2" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="0,1,0,0" Padding="16,0">
+                <Grid>
+                    <TextBlock x:Name="TxtStatus" Text="Ready." FontSize="12" Foreground="{StaticResource InkSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="SoimulAuriu · GPL-3.0" FontSize="11.5" Foreground="{StaticResource InkMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
             </Border>
         </Grid>
-    </Grid>
+    </Border>
 </Window>

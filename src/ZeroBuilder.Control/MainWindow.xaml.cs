@@ -5,93 +5,338 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace ZeroBuilder.Control
 {
+    public sealed class IconPreviewEntry
+    {
+        public IconPreviewEntry(ImageSource image, string label) { Image = image; Label = label; }
+        public ImageSource Image { get; }
+        public string Label { get; }
+    }
+
     public partial class MainWindow : Window
     {
+        private static readonly HashSet<string> ShellRestartTweaks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "file-ext", "hidden-files", "launch-this-pc", "classic-menu", "end-task", "hide-widgets", "taskbar-left", "dark-mode"
+        };
+
+        private static readonly (string File, string Label)[] PreviewIcons =
+        {
+            ("this-pc.ico", "This PC"),
+            ("explorer.ico", "Explorer"),
+            ("folder.ico", "Folder"),
+            ("drive-os.ico", "OS Drive"),
+            ("drive-usb.ico", "USB"),
+            ("control-panel.ico", "Control"),
+            ("settings.ico", "Settings"),
+            ("edge.ico", "Edge")
+        };
+
+        private static readonly Brush EmeraldBrush = FreezeBrush(0x34, 0xD3, 0x99);
+        private static readonly Brush AmberBrush = FreezeBrush(0xFB, 0xBF, 0x24);
+        private static readonly Brush RoseBrush = FreezeBrush(0xFB, 0x71, 0x85);
+        private static readonly Brush SapphireBrush = FreezeBrush(0x3B, 0x82, 0xF6);
+
         private ReleaseCheckResult? _latestRelease;
-        private List<TweakItem> _tweaks = new List<TweakItem>();
+        private List<TweakItem> _allTweaks = new List<TweakItem>();
         private List<StarterAppChoice> _apps = new List<StarterAppChoice>();
+        private readonly DispatcherTimer _toastTimer;
+        private int _currentNavIndex;
+        private bool _suppressTintEvent;
+        private bool _isFullscreen;
+        private WindowState _prevWindowState = WindowState.Normal;
+        private Rect _prevBounds;
 
         public MainWindow()
         {
             InitializeComponent();
+            _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.2) };
+            _toastTimer.Tick += (_, _) =>
+            {
+                _toastTimer.Stop();
+                MotionHelper.AnimateToastOut(ToastBanner, () => { });
+            };
+
+            StateChanged += (_, _) => UpdateMaximizeGlyph();
+
             RefreshInstalledState();
-            _tweaks = ControlEngine.LoadLiveTweaks();
-            ListTweaks.ItemsSource = _tweaks;
+            LoadIconPreviews();
+
+            _allTweaks = ControlEngine.LoadLiveTweaks();
+            ApplyTweakFilter();
+
             _apps = ControlEngine.GetStarterApps();
             ListStarterApps.ItemsSource = _apps;
+            UpdateAppsSummary();
+
             ChkIconSyncTask.IsChecked = ControlEngine.IsIconSyncTaskInstalled();
+            UpdateSyncMetric();
         }
 
-        private void RefreshInstalledState()
+        private static SolidColorBrush FreezeBrush(byte r, byte g, byte b)
         {
-            var st = ControlEngine.DetectInstalledState();
-            TxtSidebarVersion.Text = st.Version == "Not installed" ? "Not detected" : "v" + st.Version;
-            TxtCurrentVersionHeading.Text = st.IsLegacyDetected
-                ? $"Installed: v{st.Version} (legacy build — ready for in-place upgrade)"
-                : $"Installed: {TxtSidebarVersion.Text}";
-            TxtCurrentVersionDetail.Text =
-                $"Icon pack: {st.IconPack} ({st.IconFileCount} .ico files) · Finish: {st.IconTintHex}";
+            var br = new SolidColorBrush(Color.FromRgb(r, g, b));
+            br.Freeze();
+            return br;
         }
 
+        // ---- Window Chrome & F11 Fullscreen ----
+        private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+        private void Maximize_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isFullscreen) ToggleFullscreen();
+            else WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        }
+
+        private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.F11)
+            {
+                e.Handled = true;
+                ToggleFullscreen();
+            }
+        }
+
+        private void ToggleFullscreen()
+        {
+            if (!_isFullscreen)
+            {
+                _prevWindowState = WindowState;
+                _prevBounds = new Rect(Left, Top, Width, Height);
+                WindowState = WindowState.Maximized;
+                _isFullscreen = true;
+            }
+            else
+            {
+                WindowState = WindowState.Normal;
+                var area = SystemParameters.WorkArea;
+                double targetW = Math.Min(_prevBounds.Width > 0 ? _prevBounds.Width : 1040, area.Width - 24);
+                double targetH = Math.Min(_prevBounds.Height > 0 ? _prevBounds.Height : 680, area.Height - 24);
+                Width = targetW;
+                Height = targetH;
+                Left = area.Left + (area.Width - targetW) / 2.0;
+                Top = area.Top + (area.Height - targetH) / 2.0;
+                _isFullscreen = false;
+                if (_prevWindowState == WindowState.Normal) UpdateMaximizeGlyph();
+            }
+            UpdateMaximizeGlyph();
+        }
+
+        private void UpdateMaximizeGlyph()
+        {
+            if (MaxGlyph == null || RestoreGlyph == null) return;
+            bool maximized = WindowState == WindowState.Maximized;
+            MaxGlyph.Visibility = maximized ? Visibility.Collapsed : Visibility.Visible;
+            RestoreGlyph.Visibility = maximized ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // ---- Navigation with Gliding Indicator & Directional View Enter ----
         private void Nav_Changed(object sender, RoutedEventArgs e)
         {
             if (PanelUpdates == null) return;
-            PanelUpdates.Visibility = NavUpdates.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            PanelIcons.Visibility = NavIcons.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            PanelTweaks.Visibility = NavTweaks.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            PanelRecovery.Visibility = NavRecovery.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
+            int nextIdx = NavUpdates.IsChecked == true ? 0
+                : NavIcons.IsChecked == true ? 1
+                : NavTweaks.IsChecked == true ? 2
+                : 3;
+
+            int direction = nextIdx >= _currentNavIndex ? 1 : -1;
+            _currentNavIndex = nextIdx;
+
+            MotionHelper.AnimateIndicatorSlide(NavIndicatorTransform, nextIdx * 42.0);
+
+            FrameworkElement target = nextIdx switch
+            {
+                0 => PanelUpdates,
+                1 => PanelIcons,
+                2 => PanelTweaks,
+                _ => PanelRecovery
+            };
+
+            PanelUpdates.Visibility = nextIdx == 0 ? Visibility.Visible : Visibility.Collapsed;
+            PanelIcons.Visibility = nextIdx == 1 ? Visibility.Visible : Visibility.Collapsed;
+            PanelTweaks.Visibility = nextIdx == 2 ? Visibility.Visible : Visibility.Collapsed;
+            PanelRecovery.Visibility = nextIdx == 3 ? Visibility.Visible : Visibility.Collapsed;
+
+            MotionHelper.AnimateViewEnter(target, direction);
         }
 
+        // ---- State & Metrics ----
+        private void RefreshInstalledState()
+        {
+            var st = ControlEngine.DetectInstalledState();
+            string verText = st.Version == "Not installed" ? "Not detected" : "v" + st.Version;
+
+            TxtTitleVersion.Text = "v" + ControlEngine.CurrentAppVersion;
+            TxtSidebarVersion.Text = verText;
+            TxtMetricVersion.Text = verText;
+            TxtMetricMode.Text = st.IsLegacyDetected ? "Legacy build (upgrade ready)" : (st.Version == "Not installed" ? "Standalone mode" : "Current schema");
+            TxtSidebarSub.Text = st.IconFileCount > 0 ? $"{st.IconFileCount} icons · {st.IconTintHex}" : "No custom icons yet";
+            TxtMetricIcons.Text = $"{st.IconFileCount} icons";
+            TxtMetricTint.Text = string.IsNullOrWhiteSpace(st.IconTintHex) || st.IconTintHex.Equals("Default", StringComparison.OrdinalIgnoreCase)
+                ? "Original Titanium-Slate"
+                : $"Finish {st.IconTintHex}";
+            TxtSelectedFinish.Text = TxtMetricTint.Text;
+            SidebarDot.Fill = st.IsLegacyDetected ? AmberBrush : (st.Version == "Not installed" ? SapphireBrush : EmeraldBrush);
+
+            TxtCurrentVersionDetail.Text = st.IsLegacyDetected
+                ? $"Detected legacy Project Zero v{st.Version}. Click Check GitHub and Update now to upgrade cleanly without losing files or apps."
+                : $"Icon pack: {st.IconPack} ({st.IconFileCount} .ico files). Personal files and installed apps stay untouched during updates.";
+
+            SyncTintSwatchSelection(st.IconTintHex);
+        }
+
+        private void SyncTintSwatchSelection(string? hex)
+        {
+            _suppressTintEvent = true;
+            try
+            {
+                string target = string.IsNullOrWhiteSpace(hex) ? "Default" : hex!.Trim();
+                // RadioButtons live in the Icons tab swatch row
+                foreach (var rb in FindVisualChildren<RadioButton>(PanelIcons))
+                {
+                    if (rb.Tag is string t)
+                    {
+                        rb.IsChecked = string.Equals(t, target, StringComparison.OrdinalIgnoreCase);
+                    }
+                }
+            }
+            finally
+            {
+                _suppressTintEvent = false;
+            }
+        }
+
+        private void UpdateSyncMetric()
+        {
+            bool active = ChkIconSyncTask.IsChecked == true;
+            TxtMetricSync.Text = active ? "Active" : "Off";
+            TxtMetricSync.Foreground = active ? EmeraldBrush : AmberBrush;
+        }
+
+        private void LoadIconPreviews()
+        {
+            var items = new List<IconPreviewEntry>();
+            if (Directory.Exists(ControlEngine.IconsDir))
+            {
+                foreach (var (file, label) in PreviewIcons)
+                {
+                    string path = Path.Combine(ControlEngine.IconsDir, file);
+                    if (!File.Exists(path)) continue;
+                    try
+                    {
+                        byte[] bytes = File.ReadAllBytes(path);
+                        using (var ms = new MemoryStream(bytes))
+                        {
+                            var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                            BitmapSource best = dec.Frames.OrderByDescending(f => f.PixelWidth).First();
+                            best.Freeze();
+                            items.Add(new IconPreviewEntry(best, label));
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            ListIconPreviews.ItemsSource = items;
+            TxtNoIconsHint.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            int total = Directory.Exists(ControlEngine.IconsDir) ? Directory.GetFiles(ControlEngine.IconsDir, "*.ico").Length : 0;
+            TxtIconPreviewCount.Text = total > 0 ? $"{total} .ico files installed" : "Not installed yet";
+        }
+
+        // ---- Toast Helper ----
+        private void ShowToast(string message, Brush? dotColor = null)
+        {
+            TxtStatus.Text = message;
+            TxtToastMessage.Text = message;
+            ToastDot.Fill = dotColor ?? EmeraldBrush;
+            _toastTimer.Stop();
+            MotionHelper.AnimateToastIn(ToastBanner);
+            _toastTimer.Start();
+        }
+
+        // ---- Updates Tab ----
         private async void BtnCheckUpdates_Click(object sender, RoutedEventArgs e)
         {
             BtnCheckUpdates.IsEnabled = false;
+            TxtUpdateBadge.Text = "CHECKING...";
             TxtStatus.Text = "Checking GitHub releases...";
+
             var res = await ControlEngine.CheckLatestReleaseAsync();
             BtnCheckUpdates.IsEnabled = true;
 
             if (!res.Succeeded)
             {
-                TxtUpdateTitle.Text = "Could not check for updates.";
+                TxtUpdateBadge.Text = "OFFLINE";
+                TxtUpdateBadge.Foreground = RoseBrush;
+                BadgeUpdateState.Background = FreezeBrush(0x2D, 0x17, 0x1F);
+                BadgeUpdateState.BorderBrush = RoseBrush;
+                TxtUpdateTitle.Text = "Could not reach GitHub releases.";
                 TxtUpdateNotes.Text = res.ErrorMessage;
-                TxtStatus.Text = "Update check failed.";
+                ShowToast("Update check failed — check internet connection.", RoseBrush);
                 return;
             }
 
             _latestRelease = res;
-            TxtUpdateTitle.Text = res.IsUpdateAvailable
-                ? $"Update available: v{res.LatestVersion}"
-                : $"You are up to date (v{res.LatestVersion})";
+            if (res.IsUpdateAvailable)
+            {
+                TxtUpdateBadge.Text = "UPDATE AVAILABLE";
+                TxtUpdateBadge.Foreground = AmberBrush;
+                BadgeUpdateState.Background = FreezeBrush(0x2E, 0x24, 0x11);
+                BadgeUpdateState.BorderBrush = AmberBrush;
+                TxtUpdateTitle.Text = $"Project Zero v{res.LatestVersion} is ready to install.";
+            }
+            else
+            {
+                TxtUpdateBadge.Text = "UP TO DATE";
+                TxtUpdateBadge.Foreground = EmeraldBrush;
+                BadgeUpdateState.Background = FreezeBrush(0x12, 0x2B, 0x23);
+                BadgeUpdateState.BorderBrush = EmeraldBrush;
+                TxtUpdateTitle.Text = $"You are on the latest release (v{res.LatestVersion}).";
+            }
+
             TxtUpdateNotes.Text = string.IsNullOrWhiteSpace(res.ReleaseNotes)
                 ? "Verified via SHA256SUMS.txt. Personal files and installed apps stay untouched."
                 : res.ReleaseNotes;
             BtnApplyUpdate.IsEnabled = !string.IsNullOrWhiteSpace(res.UpdatePackUrl);
-            TxtStatus.Text = res.IsUpdateAvailable ? $"v{res.LatestVersion} ready to install." : "Already on latest release.";
+            ShowToast(res.IsUpdateAvailable ? $"Update v{res.LatestVersion} available." : "Already up to date.", res.IsUpdateAvailable ? AmberBrush : EmeraldBrush);
         }
 
         private async void BtnApplyUpdate_Click(object sender, RoutedEventArgs e)
         {
             if (_latestRelease == null) return;
             BtnApplyUpdate.IsEnabled = false;
-            UpdateProgress.Visibility = Visibility.Visible;
-            UpdateProgress.Value = 5;
+            BtnCheckUpdates.IsEnabled = false;
+            UpdateProgressRow.Visibility = Visibility.Visible;
+            MotionHelper.AnimateScaleProgress(UpdateProgressScale, 0.05);
 
             var (ok, msg) = await ControlEngine.ApplyGitHubUpdateAsync(_latestRelease, (pct, status) =>
             {
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    UpdateProgress.Value = pct;
+                    TxtUpdateProgressLabel.Text = status;
+                    TxtUpdateProgressPct.Text = $"{pct}%";
+                    MotionHelper.AnimateScaleProgress(UpdateProgressScale, pct / 100.0);
                     TxtStatus.Text = status;
                 }));
             });
 
-            TxtStatus.Text = msg;
             RefreshInstalledState();
+            LoadIconPreviews();
             ChkIconSyncTask.IsChecked = ControlEngine.IsIconSyncTaskInstalled();
-            MessageBox.Show(msg, "Project Zero Control", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            UpdateSyncMetric();
+            BtnCheckUpdates.IsEnabled = true;
             BtnApplyUpdate.IsEnabled = !ok;
+            ShowToast(msg, ok ? EmeraldBrush : RoseBrush);
         }
 
         private void BtnOpenRelease_Click(object sender, RoutedEventArgs e)
@@ -106,40 +351,68 @@ namespace ZeroBuilder.Control
             catch { }
         }
 
+        // ---- Icons Tab ----
         private void ChkIconSyncTask_Click(object sender, RoutedEventArgs e)
         {
             bool enable = ChkIconSyncTask.IsChecked == true;
             ControlEngine.InstallIconSyncTask(enable);
-            TxtStatus.Text = enable
-                ? "Update-resilient icon sync task enabled."
-                : "Update-resilient icon sync task removed.";
+            UpdateSyncMetric();
+            ShowToast(enable ? "Update-resilient icon sync task enabled." : "Icon sync task removed.", enable ? EmeraldBrush : AmberBrush);
         }
 
         private void BtnSyncIcons_Click(object sender, RoutedEventArgs e)
         {
-            TxtStatus.Text = "Syncing icons and rebuilding cache...";
             ControlEngine.SyncIcons(rebuildCache: true, restartExplorer: true);
-            TxtStatus.Text = "All 46 Project Zero icons synced and icon cache rebuilt.";
+            LoadIconPreviews();
+            ShowToast("All 46 icons synced and icon cache rebuilt.");
         }
 
         private void BtnRestoreIcons_Click(object sender, RoutedEventArgs e)
         {
             ControlEngine.RestoreStockIcons();
             ChkIconSyncTask.IsChecked = false;
+            UpdateSyncMetric();
             RefreshInstalledState();
-            TxtStatus.Text = "Restored stock Windows 11 icons.";
+            ShowToast("Restored stock Windows 11 icons.", AmberBrush);
         }
 
-        private void BtnTintPreset_Click(object sender, RoutedEventArgs e)
+        private void TintSwatch_Checked(object sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && btn.Tag is string hex)
+            if (_suppressTintEvent) return;
+            if (sender is RadioButton rb && rb.Tag is string hex)
             {
-                TxtStatus.Text = $"Applying icon finish {hex}...";
                 ControlEngine.ApplyIconTintAndSync(hex);
                 RefreshInstalledState();
-                TxtStatus.Text = $"Applied icon finish {hex} across system icons.";
+                LoadIconPreviews();
+                ShowToast(hex == "Default" ? "Restored original Titanium-Slate finish." : $"Applied anodized finish {hex}.");
             }
         }
+
+        // ---- Tweaks & Privacy Tab ----
+        private void ApplyTweakFilter()
+        {
+            string query = (TxtTweakSearch?.Text ?? string.Empty).Trim();
+            string cat = FilterAppearance?.IsChecked == true ? "Appearance & Explorer"
+                : FilterPrivacy?.IsChecked == true ? "Privacy & Edge"
+                : FilterPower?.IsChecked == true ? "Power & Performance"
+                : string.Empty;
+
+            var filtered = _allTweaks.Where(t =>
+                (string.IsNullOrEmpty(cat) || string.Equals(t.Category, cat, StringComparison.OrdinalIgnoreCase)) &&
+                (string.IsNullOrEmpty(query) ||
+                 t.Title.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 t.Description.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+
+            if (ListTweaks != null) ListTweaks.ItemsSource = filtered;
+            if (TxtTweaksActiveCount != null)
+            {
+                int active = _allTweaks.Count(t => t.IsEnabled);
+                TxtTweaksActiveCount.Text = $"{active} / {_allTweaks.Count} active";
+            }
+        }
+
+        private void TweakFilter_Changed(object sender, RoutedEventArgs e) => ApplyTweakFilter();
+        private void TxtTweakSearch_TextChanged(object sender, TextChangedEventArgs e) => ApplyTweakFilter();
 
         private void TweakToggle_Click(object sender, RoutedEventArgs e)
         {
@@ -147,8 +420,53 @@ namespace ZeroBuilder.Control
             {
                 bool enable = cb.IsChecked == true;
                 ControlEngine.ApplyTweak(id, enable);
-                TxtStatus.Text = $"{id} set to {(enable ? "ON" : "OFF")}.";
+                var item = _allTweaks.FirstOrDefault(t => t.Id == id);
+                int active = _allTweaks.Count(t => t.IsEnabled);
+                TxtTweaksActiveCount.Text = $"{active} / {_allTweaks.Count} active";
+
+                if (ShellRestartTweaks.Contains(id) && BannerRestartExplorer.Visibility != Visibility.Visible)
+                {
+                    MotionHelper.AnimateBannerIn(BannerRestartExplorer);
+                }
+
+                ShowToast($"{item?.Title ?? id} turned {(enable ? "ON" : "OFF")}.", enable ? SapphireBrush : AmberBrush);
             }
+        }
+
+        private void BtnRestartExplorer_Click(object sender, RoutedEventArgs e)
+        {
+            BannerRestartExplorer.Visibility = Visibility.Collapsed;
+            try
+            {
+                foreach (var p in Process.GetProcessesByName("explorer"))
+                {
+                    try { p.Kill(); p.WaitForExit(3000); } catch { }
+                }
+                Process.Start("explorer.exe");
+                ShowToast("File Explorer restarted.");
+            }
+            catch { }
+        }
+
+        private void BtnDismissBanner_Click(object sender, RoutedEventArgs e) =>
+            BannerRestartExplorer.Visibility = Visibility.Collapsed;
+
+        // ---- Apps & Recovery Tab ----
+        private void StarterApp_Click(object sender, RoutedEventArgs e) => UpdateAppsSummary();
+
+        private void BtnClearApps_Click(object sender, RoutedEventArgs e)
+        {
+            foreach (var a in _apps) a.IsSelected = false;
+            UpdateAppsSummary();
+        }
+
+        private void UpdateAppsSummary()
+        {
+            int count = _apps.Count(a => a.IsSelected);
+            TxtAppsSummary.Text = count == 0
+                ? "0 selected — installs silently via Microsoft Winget."
+                : $"{count} selected — ready to install via Microsoft Winget.";
+            BtnClearApps.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async void BtnInstallApps_Click(object sender, RoutedEventArgs e)
@@ -156,32 +474,56 @@ namespace ZeroBuilder.Control
             var selected = _apps.Where(a => a.IsSelected).Select(a => a.Id).ToList();
             if (selected.Count == 0)
             {
-                TxtStatus.Text = "Select at least one app first.";
+                ShowToast("Select at least one app first.", AmberBrush);
                 return;
             }
-            string res = await ControlEngine.InstallWingetAppsAsync(selected, m => Dispatcher.BeginInvoke(new Action(() => TxtStatus.Text = m)));
-            TxtStatus.Text = res;
-            MessageBox.Show(res, "Project Zero Control", MessageBoxButton.OK, MessageBoxImage.Information);
+
+            BtnInstallApps.IsEnabled = false;
+            AppsProgressRow.Visibility = Visibility.Visible;
+            MotionHelper.AnimateScaleProgress(AppsProgressScale, 0.12);
+
+            int done = 0;
+            string res = await ControlEngine.InstallWingetAppsAsync(selected, m =>
+            {
+                done++;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    TxtStatus.Text = m;
+                    double frac = Math.Min(0.95, (double)done / Math.Max(1, selected.Count));
+                    MotionHelper.AnimateScaleProgress(AppsProgressScale, frac);
+                }));
+            });
+
+            MotionHelper.AnimateScaleProgress(AppsProgressScale, 1.0);
+            BtnInstallApps.IsEnabled = true;
+            ShowToast(res);
         }
 
         private async void BtnRepairSettings_Click(object sender, RoutedEventArgs e)
         {
             TxtStatus.Text = "Repairing Settings app...";
             string msg = await ControlEngine.RepairSettingsAppAsync();
-            TxtStatus.Text = msg;
-            MessageBox.Show(msg, "Project Zero Control", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowToast(msg);
         }
 
         private void BtnRestoreAll_Click(object sender, RoutedEventArgs e)
         {
-            if (MessageBox.Show("Restore all Project Zero icons and optional policies back to stock Windows defaults?", "Confirm Restore", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (MessageBox.Show(
+                "Restore all Project Zero icons and optional policies back to stock Windows 11 defaults?\n\nYour personal files, installed apps, Defender, Store, and Windows Update will remain untouched.",
+                "Restore Stock Defaults",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes)
+            {
                 return;
+            }
+
             ControlEngine.RestoreAllDefaults();
-            _tweaks = ControlEngine.LoadLiveTweaks();
-            ListTweaks.ItemsSource = _tweaks;
+            _allTweaks = ControlEngine.LoadLiveTweaks();
+            ApplyTweakFilter();
             ChkIconSyncTask.IsChecked = false;
+            UpdateSyncMetric();
             RefreshInstalledState();
-            TxtStatus.Text = "Restored stock Windows 11 icons and policies.";
+            ShowToast("Restored stock Windows 11 icons and policies.", AmberBrush);
         }
 
         private void BtnOpenFolder_Click(object sender, RoutedEventArgs e)
@@ -198,11 +540,22 @@ namespace ZeroBuilder.Control
         {
             try
             {
-                string logDir = @"C:\Windows\Setup\Scripts";
+                const string logDir = @"C:\Windows\Setup\Scripts";
                 Directory.CreateDirectory(logDir);
                 Process.Start(new ProcessStartInfo("explorer.exe", $"\"{logDir}\"") { UseShellExecute = true });
             }
             catch { }
+        }
+
+        private static IEnumerable<T> FindVisualChildren<T>(DependencyObject parent) where T : DependencyObject
+        {
+            if (parent == null) yield break;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T typed) yield return typed;
+                foreach (var desc in FindVisualChildren<T>(child)) yield return desc;
+            }
         }
     }
 }
