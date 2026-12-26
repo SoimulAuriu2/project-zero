@@ -1307,6 +1307,7 @@
     .control-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 
     .pzc-window {
+      position: relative;
       border-radius: 14px;
       background-color: #0C0D10;
       border: 1px solid #2A3040;
@@ -1326,6 +1327,7 @@
       border-bottom: 1px solid #232733;
     }
     .pzc-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .pzc-brand img { width: 15px; height: 15px; display: block; flex-shrink: 0; }
     .pzc-brand-name { font-size: 0.82rem; font-weight: 640; color: #F3F5F8; white-space: nowrap; }
     .pzc-brand-sub { font-size: 0.78rem; color: #5D6577; white-space: nowrap; }
     .pzc-ver-pill {
@@ -1421,13 +1423,26 @@
       font-variant-numeric: tabular-nums;
     }
     .pzc-badge[hidden] { display: none; }
+    .pzc-nav-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: #FBBF24;
+      flex-shrink: 0;
+    }
+    .pzc-nav-dot[hidden] { display: none; }
 
     .pzc-build-card {
+      width: 100%;
       padding: 9px 10px;
       border-radius: 8px;
       background-color: #141821;
       border: 1px solid #232733;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 140ms ease, background-color 140ms ease;
     }
+    .pzc-build-card:hover { background-color: #181D29; border-color: #323849; }
     .pzc-build-eyebrow {
       display: flex;
       align-items: center;
@@ -1438,7 +1453,200 @@
       color: #5D6577;
     }
     .pzc-build-ver { font-size: 0.88rem; font-weight: 660; color: #F3F5F8; margin-top: 2px; }
-    .pzc-build-sub { font-size: 0.68rem; color: #8E96A8; }
+    .pzc-build-status { font-size: 0.67rem; font-weight: 620; color: #34D399; margin-top: 1px; }
+    .pzc-build-status.is-amber { color: #FBBF24; }
+    .pzc-build-sub { font-size: 0.64rem; color: #8E96A8; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .pzc-head-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .pzc-head-row .pzc-sub { margin-bottom: 0; }
+    .pzc-count-pill {
+      padding: 3px 8px;
+      border-radius: 6px;
+      background-color: #161920;
+      border: 1px solid #232733;
+      font-size: 0.66rem;
+      font-weight: 600;
+      color: #9AA3B5;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .pzc-notes-box {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background-color: #101218;
+      border: 1px solid #232733;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      line-height: 1.5;
+      color: #8E96A8;
+    }
+    .pzc-finish-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 9px;
+    }
+    .pzc-finish-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background-color: #111319;
+      border: 1px solid #232733;
+      font-size: 0.65rem;
+      color: #8E96A8;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+    .pzc-finish-pill strong { color: #E2E8F0; font-weight: 600; }
+    .pzc-finish-pill.is-staged {
+      background-color: #142036;
+      border-color: #3B82F6;
+    }
+    .pzc-finish-pill.is-staged strong { color: #60A5FA; }
+    .pzc-finish-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.18); }
+    .pzc-icon-tray {
+      padding: 9px 8px;
+      border-radius: 8px;
+      background-color: #101218;
+      border: 1px solid #232733;
+    }
+    .pzc-icon-tray-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .pzc-icon-mini {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .pzc-icon-mini canvas { width: 28px; height: 28px; display: block; }
+    .pzc-icon-mini span {
+      font-size: 0.59rem;
+      color: #7E879A;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pzc-tweak-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .pzc-chip-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .pzc-chip {
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 0.65rem;
+      font-weight: 560;
+      color: #8E96A8;
+      background-color: #141821;
+      border: 1px solid #232733;
+      transition: background-color 130ms ease, color 130ms ease, border-color 130ms ease;
+    }
+    .pzc-chip:hover { color: #F3F5F8; border-color: #323849; }
+    .pzc-chip[aria-pressed="true"] {
+      color: #F3F5F8;
+      background-color: #1B253A;
+      border-color: #3B82F6;
+    }
+    .pzc-search {
+      width: 128px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background-color: #101218;
+      border: 1px solid #232733;
+      color: #F3F5F8;
+      font-size: 0.68rem;
+      outline: none;
+    }
+    .pzc-search:focus { border-color: #3B82F6; }
+    .pzc-scroll-list {
+      max-height: 204px;
+      overflow-y: auto;
+      padding-right: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: #2B3140 transparent;
+    }
+    .pzc-app-btn.is-installed {
+      background-color: #10201B;
+      border-color: #1C4234;
+      cursor: default;
+    }
+    .pzc-app-btn.is-installed:hover { background-color: #10201B; border-color: #1C4234; }
+    .pzc-app-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .pzc-installed-pill {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background-color: #122B23;
+      border: 1px solid #1C4234;
+      color: #34D399;
+      font-size: 0.56rem;
+      font-weight: 660;
+      flex-shrink: 0;
+    }
+    .pzc-review-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .pzc-corner {
+      position: absolute;
+      right: 12px;
+      bottom: 38px;
+      width: 256px;
+      max-width: calc(100% - 24px);
+      background-color: #141821;
+      border: 1px solid #323849;
+      border-radius: 10px;
+      padding: 10px 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      z-index: 5;
+      animation: pzc-fade 175ms var(--ease-out) both;
+    }
+    .pzc-corner[hidden] { display: none; }
+    .pzc-corner-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.65rem;
+      font-weight: 650;
+      color: #9AA3B5;
+      margin-bottom: 4px;
+    }
+    .pzc-corner-pct { color: #60A5FA; font-variant-numeric: tabular-nums; }
+    .pzc-corner-head { font-size: 0.77rem; font-weight: 620; color: #F3F5F8; margin-bottom: 2px; }
+    .pzc-corner-detail { font-size: 0.66rem; color: #8E96A8; margin-bottom: 8px; }
+    .pzc-corner-bar { height: 5px; border-radius: 3px; background-color: #202532; overflow: hidden; }
+    .pzc-corner-fill {
+      height: 100%;
+      width: 100%;
+      background-color: #3B82F6;
+      transform-origin: left center;
+      transform: scaleX(0);
+      transition: transform 220ms var(--ease-out), background-color 180ms ease;
+    }
+    .pzc-corner-fill.is-done { background-color: #34D399; }
 
     .pzc-main { padding: 18px 20px; min-width: 0; overflow: hidden; }
     .pzc-pane { display: none; }
@@ -1620,11 +1828,12 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      height: 30px;
-      padding: 0 14px;
+      min-height: 30px;
+      padding: 6px 14px;
       background-color: #111318;
       border-top: 1px solid #232733;
       font-size: 0.69rem;
+      line-height: 1.35;
       color: #8E96A8;
     }
     .pzc-footer-right { color: #5D6577; white-space: nowrap; }
@@ -1840,6 +2049,9 @@
       .pzc-nav-list::-webkit-scrollbar { display: none; }
       .pzc-nav-btn { width: auto; flex-shrink: 0; }
       .pzc-apps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pzc-icon-tray-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 8px; }
+      .pzc-search { width: 100%; }
+      .pzc-metrics-3 { grid-template-columns: 1fr; }
       .lightbox { padding: 12px; }
       .lightbox-bar { flex-wrap: wrap; }
     }
@@ -2170,19 +2382,19 @@
             <div class="control-features">
               <div class="control-feat">
                 <h3>In-place SHA-256 GitHub updates</h3>
-                <p>Detects your installed Project Zero build (including legacy v1.4.7 PCs), verifies <code>SHA256SUMS.txt</code> before extraction, and updates icons and hotfixes without touching personal files or apps.</p>
+                <p>Checks GitHub automatically on launch, upgrades legacy v1.4.0&ndash;v1.4.7 installs in place, verifies <code>SHA256SUMS.txt</code> before extraction, and offers one-click restart when finished.</p>
               </div>
               <div class="control-feat">
-                <h3>Update-resilient 46-icon sync</h3>
-                <p>Registers a silent scheduled task for sign-in and Windows Update Event ID 19, and re-tints all 46 icons from a preserved <code>Originals</code> backup so you can switch back to Titanium-Slate anytime.</p>
+                <h3>Live-preview 46-icon sync</h3>
+                <p>Compare <code>Current</code> and <code>Preview</code> finishes live across 8 system icons before applying, keep icons synced via <code>ProjectZeroIconSync</code> (logon + Event ID 19), or restore stock Windows icons cleanly.</p>
               </div>
               <div class="control-feat">
-                <h3>Staged Review &amp; apply</h3>
-                <p>Toggle tweaks, icon finishes, sync tasks, and starter apps across tabs. Inspect every <code>From &rarr; To</code> change in one place, discard individual items, and apply the batch together.</p>
+                <h3>30 live tweaks &amp; Review &amp; apply</h3>
+                <p>Reads real registry state across 30 Appearance, Explorer, Privacy, Edge, Power, and Storage toggles with category filters, search, and staged <code>From &rarr; To</code> review before applying.</p>
               </div>
               <div class="control-feat">
                 <h3>Winget apps &amp; recovery</h3>
-                <p>Install curated starter apps via Microsoft Winget anytime, repair the Windows Settings app, or restore stock Windows 11 icons and policies in one click.</p>
+                <p>Detects already-installed apps among 15 curated Winget starters, installs queued picks via a floating bottom-right corner card, repairs Settings, and restores stock defaults in one click.</p>
               </div>
             </div>
 
@@ -2195,6 +2407,7 @@
           <div class="pzc-window" id="pzcPreview" aria-label="Interactive preview of Project Zero Control">
             <div class="pzc-titlebar">
               <div class="pzc-brand">
+                <img src="docs/assets/logo.svg" alt="" width="15" height="15">
                 <span class="pzc-brand-name">Project Zero</span>
                 <span class="pzc-brand-sub">Control</span>
                 <span class="pzc-ver-pill">v1.5.5</span>
@@ -2216,6 +2429,7 @@
                         </svg>
                         <span>Updates</span>
                       </span>
+                      <span class="pzc-nav-dot" id="pzcUpdatesDot" hidden aria-label="Update available"></span>
                     </button>
                     <button class="pzc-nav-btn" type="button" role="tab" data-pzc-tab="icons" aria-selected="false">
                       <span class="pzc-nav-btn-left">
@@ -2253,24 +2467,33 @@
                   </div>
                 </div>
 
-                <div class="pzc-build-card">
-                  <div class="pzc-build-eyebrow"><span class="pzc-admin-dot"></span>INSTALLED BUILD</div>
+                <button type="button" class="pzc-build-card" id="pzcBuildCard" title="Open Updates">
+                  <div class="pzc-build-eyebrow"><span class="pzc-admin-dot" id="pzcSidebarDot"></span>INSTALLED BUILD</div>
                   <div class="pzc-build-ver">v1.5.5</div>
-                  <div class="pzc-build-sub">46 icons synced</div>
-                </div>
+                  <div class="pzc-build-status" id="pzcBuildStatus">Up to date</div>
+                  <div class="pzc-build-sub" id="pzcBuildSub">46 icons &middot; Titanium-Slate</div>
+                </button>
               </aside>
 
               <div class="pzc-main">
                 <div class="pzc-pane is-active" data-pzc-pane="updates">
-                  <h3 class="pzc-h">Updates</h3>
-                  <p class="pzc-sub">Upgrade in place via GitHub without losing files, apps, or drivers.</p>
+                  <div class="pzc-head-row">
+                    <div>
+                      <h3 class="pzc-h">Updates</h3>
+                      <p class="pzc-sub">Upgrade in place via GitHub without losing files, apps, or drivers.</p>
+                    </div>
+                    <button class="pzc-btn-sec" type="button" id="pzcCheckBtn">Check GitHub</button>
+                  </div>
                   <div class="pzc-card pzc-hero-card">
                     <div class="pzc-pill-row">
-                      <span class="pzc-tag pzc-tag-blue">UP TO DATE</span>
-                      <span class="pzc-tag pzc-tag-green">SHA-256 VERIFIED</span>
+                      <span class="pzc-tag pzc-tag-green" id="pzcHeroBadge">UP TO DATE</span>
+                      <span class="pzc-tag pzc-tag-blue">SHA-256 VERIFIED</span>
                     </div>
-                    <div style="font-size:0.9rem;font-weight:620;color:#F3F5F8;margin-bottom:4px;">Interactive preview &mdash; try toggling tweaks or apps.</div>
-                    <div style="font-size:0.73rem;color:#8E96A8;">Changes stay staged until you confirm them in Review &amp; apply.</div>
+                    <div style="font-size:0.9rem;font-weight:620;color:#F3F5F8;margin-bottom:4px;" id="pzcHeroTitle">You are on the latest release (v1.5.5).</div>
+                    <div style="font-size:0.72rem;color:#8E96A8;margin-bottom:10px;">Personal files, apps, and drivers stay untouched during updates. Try the Icons, Tweaks, or Apps tabs.</div>
+                    <div class="pzc-btn-row" style="margin-bottom:0;">
+                      <button class="pzc-btn-pri" type="button" id="pzcUpdateBtn" disabled>Already up to date</button>
+                    </div>
                   </div>
                   <div class="pzc-metrics-3">
                     <div class="pzc-metric-box">
@@ -2280,17 +2503,40 @@
                     <div class="pzc-metric-box">
                       <div class="pzc-metric-k">System icons</div>
                       <div class="pzc-metric-v">46 icons</div>
+                      <div style="font-size:0.62rem;color:#8E96A8;margin-top:1px;" id="pzcMetricTint">Titanium-Slate</div>
                     </div>
                     <div class="pzc-metric-box">
                       <div class="pzc-metric-k">Icon sync</div>
                       <div class="pzc-metric-v is-green" id="pzcMetricSync">Active</div>
                     </div>
                   </div>
+                  <div class="pzc-notes-box">
+                    ProjectZero-UpdatePack-win-x64.zip verified against SHA256SUMS.txt. Legacy v1.4.0&ndash;v1.4.7 builds upgrade cleanly without reinstalling Windows.
+                  </div>
                 </div>
 
                 <div class="pzc-pane" data-pzc-pane="icons">
                   <h3 class="pzc-h">Icons</h3>
-                  <p class="pzc-sub">Keep all 46 icons consistent after restarts and Windows Updates.</p>
+                  <p class="pzc-sub">Live preview before applying &mdash; originals stay backed up under Icons\Originals.</p>
+
+                  <div class="pzc-card">
+                    <div class="pzc-finish-strip">
+                      <span class="pzc-finish-pill">
+                        <span>Current:</span>
+                        <span class="pzc-finish-dot" id="pzcDotCurrent" style="background:#5C6A8C;"></span>
+                        <strong id="pzcTxtCurrent">Titanium-Slate</strong>
+                      </span>
+                      <span class="pzc-finish-pill" id="pzcBadgePreview">
+                        <span>Preview:</span>
+                        <span class="pzc-finish-dot" id="pzcDotPreview" style="background:#5C6A8C;"></span>
+                        <strong id="pzcTxtPreview">Titanium-Slate</strong>
+                      </span>
+                    </div>
+                    <div class="pzc-icon-tray">
+                      <div class="pzc-icon-tray-grid" id="pzcIconTray"></div>
+                    </div>
+                  </div>
+
                   <div class="pzc-row">
                     <div>
                       <div class="pzc-row-title">Update-resilient icon sync task</div>
@@ -2298,47 +2544,93 @@
                     </div>
                     <button class="pzc-switch" type="button" role="switch" id="pzcSyncToggle" aria-checked="true" aria-label="Toggle icon sync task"></button>
                   </div>
+
                   <div class="pzc-card" style="margin-bottom:0;">
-                    <div class="pzc-row-title">Anodized icon finish <span style="color:#8E96A8;font-weight:500;" id="pzcTintLabel">&middot; Titanium-Slate</span></div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                      <div class="pzc-row-title">Anodized icon finish</div>
+                      <div style="display:flex;gap:6px;">
+                        <button class="pzc-btn-sec" type="button" id="pzcSyncNowBtn" style="padding:4px 8px;font-size:0.66rem;">Sync cache</button>
+                        <button class="pzc-btn-sec" type="button" id="pzcRestoreIconsBtn" style="padding:4px 8px;font-size:0.66rem;">Restore stock</button>
+                      </div>
+                    </div>
                     <div class="pzc-swatches" role="group" aria-label="Demo icon finish swatches">
-                      <button class="pzc-swatch" type="button" data-pzc-tint="Default" data-pzc-name="Titanium-Slate" aria-pressed="true" aria-label="Original Titanium-Slate"><span style="background:#5C6A8C;"></span></button>
-                      <button class="pzc-swatch" type="button" data-pzc-tint="#737373" data-pzc-name="#737373" aria-pressed="false" aria-label="Monochrome Graphite"><span style="background:#737373;"></span></button>
-                      <button class="pzc-swatch" type="button" data-pzc-tint="#8B5CF6" data-pzc-name="#8B5CF6" aria-pressed="false" aria-label="Anodized Violet"><span style="background:#8B5CF6;"></span></button>
-                      <button class="pzc-swatch" type="button" data-pzc-tint="#EF4444" data-pzc-name="#EF4444" aria-pressed="false" aria-label="Crimson Slate"><span style="background:#EF4444;"></span></button>
-                      <button class="pzc-swatch" type="button" data-pzc-tint="#10B981" data-pzc-name="#10B981" aria-pressed="false" aria-label="Emerald"><span style="background:#10B981;"></span></button>
-                      <button class="pzc-swatch" type="button" data-pzc-tint="#F59E0B" data-pzc-name="#F59E0B" aria-pressed="false" aria-label="Warm Amber"><span style="background:#F59E0B;"></span></button>
-                      <button class="pzc-swatch" type="button" data-pzc-tint="#06B6D4" data-pzc-name="#06B6D4" aria-pressed="false" aria-label="Glacier Cyan"><span style="background:#06B6D4;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="Default" data-pzc-name="Titanium-Slate" data-pzc-color="#5C6A8C" aria-pressed="true" aria-label="Original Titanium-Slate"><span style="background:#5C6A8C;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#737373" data-pzc-name="Graphite" data-pzc-color="#737373" aria-pressed="false" aria-label="Monochrome Graphite"><span style="background:#737373;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#8B5CF6" data-pzc-name="Violet" data-pzc-color="#8B5CF6" aria-pressed="false" aria-label="Anodized Violet"><span style="background:#8B5CF6;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#EF4444" data-pzc-name="Crimson" data-pzc-color="#EF4444" aria-pressed="false" aria-label="Crimson Slate"><span style="background:#EF4444;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#10B981" data-pzc-name="Emerald" data-pzc-color="#10B981" aria-pressed="false" aria-label="Emerald"><span style="background:#10B981;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#F59E0B" data-pzc-name="Amber" data-pzc-color="#F59E0B" aria-pressed="false" aria-label="Warm Amber"><span style="background:#F59E0B;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#EC4899" data-pzc-name="Rose" data-pzc-color="#EC4899" aria-pressed="false" aria-label="Rose"><span style="background:#EC4899;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#06B6D4" data-pzc-name="Cyan" data-pzc-color="#06B6D4" aria-pressed="false" aria-label="Glacier Cyan"><span style="background:#06B6D4;"></span></button>
                     </div>
                   </div>
                 </div>
 
                 <div class="pzc-pane" data-pzc-pane="tweaks">
-                  <h3 class="pzc-h">Tweaks &amp; privacy</h3>
-                  <p class="pzc-sub">Toggle items to stage changes into Review &amp; apply.</p>
-                  <div id="pzcTweakList"></div>
+                  <div class="pzc-head-row">
+                    <div>
+                      <h3 class="pzc-h">Tweaks &amp; privacy</h3>
+                      <p class="pzc-sub">Interactive sample (12 shown &mdash; 30 live toggles in app).</p>
+                    </div>
+                    <span class="pzc-count-pill" id="pzcTweakCount">7 / 12 active</span>
+                  </div>
+                  <div class="pzc-tweak-toolbar">
+                    <div class="pzc-chip-row" role="group" aria-label="Filter tweaks by category">
+                      <button class="pzc-chip" type="button" data-pzc-cat="all" aria-pressed="true">All</button>
+                      <button class="pzc-chip" type="button" data-pzc-cat="Appearance" aria-pressed="false">Appearance</button>
+                      <button class="pzc-chip" type="button" data-pzc-cat="Privacy" aria-pressed="false">Privacy</button>
+                      <button class="pzc-chip" type="button" data-pzc-cat="Power" aria-pressed="false">Power</button>
+                    </div>
+                    <input class="pzc-search" type="search" id="pzcTweakSearch" placeholder="Search tweaks..." aria-label="Search tweaks">
+                  </div>
+                  <div class="pzc-scroll-list" id="pzcTweakList"></div>
                 </div>
 
                 <div class="pzc-pane" data-pzc-pane="apps">
-                  <h3 class="pzc-h">Apps &amp; recovery</h3>
-                  <p class="pzc-sub">Pick starter apps to queue for Microsoft Winget installation.</p>
+                  <div class="pzc-head-row">
+                    <div>
+                      <h3 class="pzc-h">Apps &amp; recovery</h3>
+                      <p class="pzc-sub">Detected apps are locked; queued picks install via the corner card.</p>
+                    </div>
+                  </div>
                   <div class="pzc-apps-grid" id="pzcAppsGrid"></div>
+                  <div class="pzc-btn-row" style="margin-top:10px;margin-bottom:0;">
+                    <button class="pzc-btn-pri" type="button" id="pzcInstallAppsBtn" disabled>Install selected</button>
+                    <button class="pzc-btn-sec" type="button" id="pzcRepairSettingsBtn">Repair Settings</button>
+                    <button class="pzc-btn-sec" type="button" id="pzcRestoreAllBtn">Restore defaults</button>
+                  </div>
                 </div>
 
                 <div class="pzc-pane" data-pzc-pane="review">
                   <h3 class="pzc-h">Review &amp; apply</h3>
                   <p class="pzc-sub">Inspect staged changes before applying them in one batch.</p>
+                  <div class="pzc-review-metrics">
+                    <span class="pzc-count-pill">Tweaks: <strong id="pzcRevTweaks" style="color:#F3F5F8;">0</strong></span>
+                    <span class="pzc-count-pill">Icons: <strong id="pzcRevIcons" style="color:#F3F5F8;">0</strong></span>
+                    <span class="pzc-count-pill">Apps: <strong id="pzcRevApps" style="color:#F3F5F8;">0</strong></span>
+                  </div>
                   <div class="pzc-btn-row">
                     <button class="pzc-btn-pri" type="button" id="pzcApplyBtn" disabled>Apply all changes</button>
                     <button class="pzc-btn-sec" type="button" id="pzcDiscardBtn" disabled>Discard</button>
                   </div>
                   <div class="pzc-prog-track" id="pzcProgTrack" hidden><div class="pzc-prog-fill" id="pzcProgFill"></div></div>
-                  <div id="pzcReviewList"></div>
+                  <div class="pzc-scroll-list" id="pzcReviewList"></div>
                 </div>
               </div>
             </div>
 
+            <div class="pzc-corner" id="pzcCorner" hidden role="status" aria-live="polite">
+              <div class="pzc-corner-top">
+                <span>Project Zero &middot; Winget</span>
+                <span class="pzc-corner-pct" id="pzcCornerPct">0%</span>
+              </div>
+              <div class="pzc-corner-head" id="pzcCornerHead">Preparing Winget...</div>
+              <div class="pzc-corner-detail" id="pzcCornerDetail">Running silently in the background.</div>
+              <div class="pzc-corner-bar"><div class="pzc-corner-fill" id="pzcCornerFill"></div></div>
+            </div>
+
             <div class="pzc-footer">
-              <span id="pzcStatus">Ready.</span>
+              <span id="pzcStatus">Ready &middot; Up to date (v1.5.5)</span>
               <span class="pzc-footer-right">SoimulAuriu &middot; GPL-3.0</span>
             </div>
           </div>
@@ -3554,6 +3846,8 @@
         });
       });
 
+      var onSpriteReadyCallbacks = [];
+
       function loadIconSprite() {
         var img = new Image();
         img.onload = function () {
@@ -3565,6 +3859,9 @@
           tintIndex = IconTintEngine.buildIndex(srcImageData.data);
           spriteReady = true;
           renderTintedSprite();
+          for (var i = 0; i < onSpriteReadyCallbacks.length; i++) {
+            try { onSpriteReadyCallbacks[i](); } catch (e) {}
+          }
         };
         img.src = window.PZ_ICON_SPRITE_URI || 'docs/assets/icons-46-sprite.png';
       }
@@ -3631,35 +3928,132 @@
         var rail = document.getElementById('pzcRail');
         var navBadge = document.getElementById('pzcNavBadge');
         var statusEl = document.getElementById('pzcStatus');
+        var buildCard = document.getElementById('pzcBuildCard');
+        var buildStatus = document.getElementById('pzcBuildStatus');
+        var buildSub = document.getElementById('pzcBuildSub');
+        var updatesDot = document.getElementById('pzcUpdatesDot');
+        var checkBtn = document.getElementById('pzcCheckBtn');
+        var metricTint = document.getElementById('pzcMetricTint');
         var metricSync = document.getElementById('pzcMetricSync');
         var syncToggle = document.getElementById('pzcSyncToggle');
-        var tintLabel = document.getElementById('pzcTintLabel');
+        var syncNowBtn = document.getElementById('pzcSyncNowBtn');
+        var restoreIconsBtn = document.getElementById('pzcRestoreIconsBtn');
+        var dotCurrent = document.getElementById('pzcDotCurrent');
+        var txtCurrent = document.getElementById('pzcTxtCurrent');
+        var badgePreview = document.getElementById('pzcBadgePreview');
+        var dotPreview = document.getElementById('pzcDotPreview');
+        var txtPreview = document.getElementById('pzcTxtPreview');
+        var iconTray = document.getElementById('pzcIconTray');
         var swatchBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pzc-tint]'));
         var tweakList = document.getElementById('pzcTweakList');
+        var tweakCount = document.getElementById('pzcTweakCount');
+        var tweakSearch = document.getElementById('pzcTweakSearch');
+        var catChips = Array.prototype.slice.call(root.querySelectorAll('[data-pzc-cat]'));
         var appsGrid = document.getElementById('pzcAppsGrid');
+        var installAppsBtn = document.getElementById('pzcInstallAppsBtn');
+        var repairSettingsBtn = document.getElementById('pzcRepairSettingsBtn');
+        var restoreAllBtn = document.getElementById('pzcRestoreAllBtn');
         var reviewList = document.getElementById('pzcReviewList');
+        var revTweaks = document.getElementById('pzcRevTweaks');
+        var revIcons = document.getElementById('pzcRevIcons');
+        var revApps = document.getElementById('pzcRevApps');
         var applyBtn = document.getElementById('pzcApplyBtn');
         var discardBtn = document.getElementById('pzcDiscardBtn');
         var progTrack = document.getElementById('pzcProgTrack');
         var progFill = document.getElementById('pzcProgFill');
+        var corner = document.getElementById('pzcCorner');
+        var cornerPct = document.getElementById('pzcCornerPct');
+        var cornerHead = document.getElementById('pzcCornerHead');
+        var cornerDetail = document.getElementById('pzcCornerDetail');
+        var cornerFill = document.getElementById('pzcCornerFill');
+
+        var previewDefs = [
+          { file: 'this-pc.ico', label: 'This PC' },
+          { file: 'explorer.ico', label: 'Explorer' },
+          { file: 'folder.ico', label: 'Folder' },
+          { file: 'drive-os.ico', label: 'OS Drive' },
+          { file: 'drive-usb.ico', label: 'USB' },
+          { file: 'control-panel.ico', label: 'Control' },
+          { file: 'settings.ico', label: 'Settings' },
+          { file: 'edge.ico', label: 'Edge' }
+        ];
+        var trayCtxs = [];
+        previewDefs.forEach(function (def) {
+          var idx = iconCatalog.findIndex(function (c) { return c.file === def.file; });
+          var wrap = document.createElement('div');
+          wrap.className = 'pzc-icon-mini';
+          var cv = document.createElement('canvas');
+          cv.width = 48;
+          cv.height = 48;
+          cv.setAttribute('aria-hidden', 'true');
+          var lbl = document.createElement('span');
+          lbl.textContent = def.label;
+          wrap.appendChild(cv);
+          wrap.appendChild(lbl);
+          iconTray.appendChild(wrap);
+          trayCtxs.push({ idx: idx >= 0 ? idx : 0, ctx: cv.getContext('2d') });
+        });
+
+        var pzcOff = document.createElement('canvas');
+        pzcOff.width = SW;
+        pzcOff.height = SH;
+        var pzcOffCtx = pzcOff.getContext('2d');
+        var pzcImgData = null;
+
+        function renderTrayIcons() {
+          if (!spriteReady || !srcImageData || !tintIndex) return;
+          if (!pzcImgData) pzcImgData = pzcOffCtx.createImageData(SW, SH);
+          var parsed = IconTintEngine.tryParseTintHex(stagedTint);
+          if (!parsed) {
+            pzcImgData.data.set(srcImageData.data);
+          } else {
+            IconTintEngine.applyIndexed(tintIndex, pzcImgData.data, parsed.h, parsed.s);
+          }
+          pzcOffCtx.putImageData(pzcImgData, 0, 0);
+          for (var i = 0; i < trayCtxs.length; i++) {
+            var slot = trayCtxs[i];
+            var sx = (slot.idx % COLS) * CELL;
+            var sy = Math.floor(slot.idx / COLS) * CELL;
+            slot.ctx.clearRect(0, 0, 48, 48);
+            slot.ctx.imageSmoothingEnabled = true;
+            slot.ctx.imageSmoothingQuality = 'high';
+            slot.ctx.drawImage(pzcOff, sx, sy, CELL, CELL, 0, 0, 48, 48);
+          }
+        }
+        onSpriteReadyCallbacks.push(renderTrayIcons);
+        if (spriteReady) renderTrayIcons();
 
         var tweaks = [
-          { id: 'dark', title: 'Dark Mode', desc: 'Windows shell and apps', orig: true, val: true },
-          { id: 'ext', title: 'Show File Extensions', desc: '.txt, .exe, .zip visible', orig: true, val: true },
-          { id: 'thispc', title: 'Open Explorer to This PC', desc: 'Skip Home view on launch', orig: false, val: false },
-          { id: 'edge', title: 'Edge Quiet Policies', desc: 'Disable startup boost & promo tabs', orig: true, val: true }
+          { id: 'dark', cat: 'Appearance', title: 'Dark Mode', desc: 'Dark theme for shell and apps', orig: true, val: true },
+          { id: 'ext', cat: 'Appearance', title: 'Show File Extensions', desc: 'Show .txt, .exe, .zip extensions', orig: true, val: true },
+          { id: 'thispc', cat: 'Appearance', title: 'Open Explorer to This PC', desc: 'Skip Home view on launch', orig: false, val: false },
+          { id: 'compact', cat: 'Appearance', title: 'Compact Explorer View', desc: 'Tighter row padding in folders', orig: false, val: false },
+          { id: 'telemetry', cat: 'Privacy', title: 'Diagnostic Data = Required', desc: 'AllowTelemetry=1 (Update intact)', orig: true, val: true },
+          { id: 'ads', cat: 'Privacy', title: 'Disable Advertising ID', desc: 'Turns off cross-app ad ID', orig: true, val: true },
+          { id: 'lockads', cat: 'Privacy', title: 'Disable Lock Screen Ads', desc: 'Stops Spotlight suggestions', orig: false, val: false },
+          { id: 'edge', cat: 'Privacy', title: 'Edge Quiet Policies', desc: 'Disable startup boost & promo tabs', orig: true, val: true },
+          { id: 'gamedvr', cat: 'Power', title: 'Disable Game DVR Capture', desc: 'Stops background clip recording', orig: true, val: true },
+          { id: 'defcpu', cat: 'Power', title: 'Cap Defender Scan CPU (25%)', desc: 'Defender stays 100% active', orig: false, val: false },
+          { id: 'clip', cat: 'Power', title: 'Clipboard History (Win + V)', desc: 'Enable clipboard history', orig: true, val: true },
+          { id: 'sense', cat: 'Power', title: 'Storage Sense (1-Day)', desc: 'Auto-clean temp files', orig: false, val: false }
         ];
         var apps = [
-          { id: '7zip', name: '7-Zip', sub: 'Archive tool', sel: false },
-          { id: 'brave', name: 'Brave', sub: 'Privacy browser', sel: false },
-          { id: 'vlc', name: 'VLC', sub: 'Media player', sel: false },
-          { id: 'vscode', name: 'VS Code', sub: 'Code editor', sel: false },
-          { id: 'pt', name: 'PowerToys', sub: 'Utilities', sel: false },
-          { id: 'ev', name: 'Everything', sub: 'Instant search', sel: false }
+          { id: 'brave', name: 'Brave', sub: 'Privacy browser', installed: true, sel: false },
+          { id: '7zip', name: '7-Zip', sub: 'Archive tool', installed: true, sel: false },
+          { id: 'vlc', name: 'VLC', sub: 'Media player', installed: false, sel: false },
+          { id: 'vscode', name: 'VS Code', sub: 'Code editor', installed: false, sel: false },
+          { id: 'pt', name: 'PowerToys', sub: 'Utilities', installed: false, sel: false },
+          { id: 'ev', name: 'Everything', sub: 'Instant search', installed: false, sel: false },
+          { id: 'obs', name: 'OBS Studio', sub: 'Recording & stream', installed: false, sel: false },
+          { id: 'winrar', name: 'WinRAR', sub: 'RAR & ZIP archiver', installed: false, sel: false },
+          { id: 'chrome', name: 'Google Chrome', sub: 'Web browser', installed: false, sel: false }
         ];
+        var activeCat = 'all';
         var origSync = true, stagedSync = true;
         var origTint = 'Default', stagedTint = 'Default';
         var origTintName = 'Titanium-Slate', stagedTintName = 'Titanium-Slate';
+        var origTintColor = '#5C6A8C', stagedTintColor = '#5C6A8C';
+        var cornerRunning = false;
 
         function switchTab(name, idx) {
           tabBtns.forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-pzc-tab') === name ? 'true' : 'false'); });
@@ -3670,10 +4064,34 @@
         tabBtns.forEach(function (btn, idx) {
           btn.addEventListener('click', function () { switchTab(btn.getAttribute('data-pzc-tab'), idx); });
         });
+        if (buildCard) {
+          buildCard.addEventListener('click', function () { switchTab('updates', 0); });
+        }
+        if (checkBtn) {
+          checkBtn.addEventListener('click', function () {
+            checkBtn.disabled = true;
+            buildStatus.textContent = 'Checking...';
+            buildStatus.classList.remove('is-amber');
+            statusEl.textContent = 'Checking GitHub releases...';
+            setTimeout(function () {
+              checkBtn.disabled = false;
+              buildStatus.textContent = 'Up to date';
+              updatesDot.hidden = true;
+              statusEl.textContent = 'Already up to date (v1.5.5).';
+            }, 380);
+          });
+        }
 
         function renderTweaks() {
+          var q = (tweakSearch ? tweakSearch.value : '').trim().toLowerCase();
+          var activeTotal = tweaks.filter(function (tw) { return tw.val; }).length;
+          if (tweakCount) tweakCount.textContent = activeTotal + ' / ' + tweaks.length + ' active';
           tweakList.innerHTML = '';
+          var shown = 0;
           tweaks.forEach(function (tw) {
+            if (activeCat !== 'all' && tw.cat !== activeCat) return;
+            if (q && (tw.title + ' ' + tw.desc).toLowerCase().indexOf(q) < 0) return;
+            shown++;
             var row = document.createElement('div');
             row.className = 'pzc-row';
             var left = document.createElement('div');
@@ -3689,31 +4107,130 @@
             sw.addEventListener('click', function () {
               tw.val = !tw.val;
               sw.setAttribute('aria-checked', tw.val ? 'true' : 'false');
+              var cnt = tweaks.filter(function (x) { return x.val; }).length;
+              if (tweakCount) tweakCount.textContent = cnt + ' / ' + tweaks.length + ' active';
               statusEl.textContent = tw.title + ' staged (' + (tw.val ? 'ON' : 'OFF') + ').';
               renderReview();
             });
             row.appendChild(left); row.appendChild(sw);
             tweakList.appendChild(row);
           });
+          if (shown === 0) {
+            var empty = document.createElement('div');
+            empty.className = 'pzc-empty';
+            empty.textContent = 'No tweaks match that filter.';
+            tweakList.appendChild(empty);
+          }
+        }
+
+        catChips.forEach(function (chip) {
+          chip.addEventListener('click', function () {
+            activeCat = chip.getAttribute('data-pzc-cat');
+            catChips.forEach(function (c) { c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'); });
+            renderTweaks();
+          });
+        });
+        if (tweakSearch) {
+          tweakSearch.addEventListener('input', renderTweaks);
         }
 
         function renderApps() {
           appsGrid.innerHTML = '';
+          var selCount = 0;
           apps.forEach(function (app) {
+            if (app.sel && !app.installed) selCount++;
             var btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'pzc-app-btn';
-            btn.setAttribute('aria-pressed', app.sel ? 'true' : 'false');
+            btn.className = 'pzc-app-btn' + (app.installed ? ' is-installed' : '');
+            btn.disabled = app.installed;
+            btn.setAttribute('aria-pressed', !app.installed && app.sel ? 'true' : 'false');
+            var top = document.createElement('span');
+            top.className = 'pzc-app-top';
             var n = document.createElement('span'); n.className = 'pzc-app-name'; n.textContent = app.name;
+            top.appendChild(n);
+            if (app.installed) {
+              var badge = document.createElement('span');
+              badge.className = 'pzc-installed-pill';
+              badge.textContent = 'Installed';
+              top.appendChild(badge);
+            }
             var s = document.createElement('span'); s.className = 'pzc-app-sub'; s.textContent = app.sub;
-            btn.appendChild(n); btn.appendChild(s);
-            btn.addEventListener('click', function () {
-              app.sel = !app.sel;
-              btn.setAttribute('aria-pressed', app.sel ? 'true' : 'false');
-              statusEl.textContent = app.sel ? app.name + ' queued for Winget.' : app.name + ' removed from queue.';
-              renderReview();
-            });
+            btn.appendChild(top); btn.appendChild(s);
+            if (!app.installed) {
+              btn.addEventListener('click', function () {
+                app.sel = !app.sel;
+                renderApps();
+                statusEl.textContent = app.sel ? app.name + ' queued for Winget.' : app.name + ' removed from queue.';
+                renderReview();
+              });
+            }
             appsGrid.appendChild(btn);
+          });
+          if (installAppsBtn) {
+            installAppsBtn.disabled = selCount === 0 || cornerRunning;
+            installAppsBtn.textContent = selCount > 0 ? 'Install ' + selCount + ' selected' : 'Install selected';
+          }
+        }
+
+        function runCornerInstaller(queue, doneCb) {
+          if (!queue.length || cornerRunning) { if (doneCb) doneCb(); return; }
+          cornerRunning = true;
+          corner.hidden = false;
+          cornerFill.classList.remove('is-done');
+          cornerFill.style.transform = 'scaleX(0.08)';
+          cornerPct.textContent = '8%';
+          var step = 0;
+          function next() {
+            if (step >= queue.length) {
+              cornerFill.style.transform = 'scaleX(1)';
+              cornerFill.classList.add('is-done');
+              cornerPct.textContent = '100%';
+              cornerHead.textContent = 'Installed ' + queue.length + ' of ' + queue.length + ' app(s)';
+              cornerDetail.textContent = 'Detected as installed in Project Zero Control.';
+              statusEl.textContent = 'Installed ' + queue.length + ' starter app(s) (preview).';
+              queue.forEach(function (app) { app.installed = true; app.sel = false; });
+              cornerRunning = false;
+              renderApps();
+              renderReview();
+              setTimeout(function () { corner.hidden = true; }, 1100);
+              if (doneCb) doneCb();
+              return;
+            }
+            var app = queue[step];
+            var pct = Math.round(((step + 0.5) / queue.length) * 90);
+            cornerHead.textContent = 'Installing ' + app.name + ' (' + (step + 1) + '/' + queue.length + ')';
+            cornerDetail.textContent = 'Running winget install silently...';
+            cornerPct.textContent = pct + '%';
+            cornerFill.style.transform = 'scaleX(' + (pct / 100) + ')';
+            step++;
+            setTimeout(next, 520);
+          }
+          next();
+        }
+
+        if (installAppsBtn) {
+          installAppsBtn.addEventListener('click', function () {
+            var queue = apps.filter(function (a) { return a.sel && !a.installed; });
+            if (queue.length > 0) {
+              installAppsBtn.disabled = true;
+              runCornerInstaller(queue);
+            }
+          });
+        }
+        if (repairSettingsBtn) {
+          repairSettingsBtn.addEventListener('click', function () {
+            statusEl.textContent = 'Preview: cleared AppPrivacy policy and reset Settings app.';
+          });
+        }
+        if (restoreAllBtn) {
+          restoreAllBtn.addEventListener('click', function () {
+            origTint = 'Default'; stagedTint = 'Default';
+            origTintName = 'Titanium-Slate'; stagedTintName = 'Titanium-Slate';
+            origTintColor = '#5C6A8C'; stagedTintColor = '#5C6A8C';
+            origSync = false; stagedSync = false;
+            tweaks.forEach(function (tw) { tw.orig = false; tw.val = false; });
+            syncIconControls(); renderTrayIcons(); renderTweaks(); renderReview();
+            statusEl.textContent = 'Preview: restored stock Windows 11 defaults.';
           });
         }
 
@@ -3721,17 +4238,17 @@
           var out = [];
           tweaks.forEach(function (tw) {
             if (tw.val !== tw.orig) {
-              out.push({ key: 'tw:' + tw.id, title: tw.title, from: tw.orig ? 'On' : 'Off', to: tw.val ? 'On' : 'Off' });
+              out.push({ key: 'tw:' + tw.id, kind: 'tweak', title: tw.title, from: tw.orig ? 'On' : 'Off', to: tw.val ? 'On' : 'Off' });
             }
           });
           if (stagedTint !== origTint) {
-            out.push({ key: 'tint', title: 'Anodized icon finish', from: origTintName, to: stagedTintName });
+            out.push({ key: 'tint', kind: 'icon', title: 'Anodized icon finish', from: origTintName, to: stagedTintName });
           }
           if (stagedSync !== origSync) {
-            out.push({ key: 'sync', title: 'Icon sync task', from: origSync ? 'Enabled' : 'Off', to: stagedSync ? 'Enabled' : 'Off' });
+            out.push({ key: 'sync', kind: 'icon', title: 'Icon sync task', from: origSync ? 'Enabled' : 'Off', to: stagedSync ? 'Enabled' : 'Off' });
           }
           apps.forEach(function (app) {
-            if (app.sel) out.push({ key: 'app:' + app.id, title: app.name, from: 'Queued', to: 'Winget' });
+            if (app.sel && !app.installed) out.push({ key: 'app:' + app.id, kind: 'app', title: app.name, from: 'Not queued', to: 'Winget' });
           });
           return out;
         }
@@ -3740,14 +4257,29 @@
           syncToggle.setAttribute('aria-checked', stagedSync ? 'true' : 'false');
           metricSync.textContent = stagedSync ? 'Active' : 'Off';
           metricSync.style.color = stagedSync ? '#34D399' : '#FBBF24';
+          metricTint.textContent = origTintName;
+          buildSub.textContent = '46 icons \u00B7 ' + origTintName;
+
           swatchBtns.forEach(function (sw) {
             sw.setAttribute('aria-pressed', sw.getAttribute('data-pzc-tint') === stagedTint ? 'true' : 'false');
           });
-          tintLabel.textContent = '· ' + stagedTintName + (stagedTint !== origTint ? ' (staged)' : '');
+          var isStaged = stagedTint !== origTint;
+          dotCurrent.style.backgroundColor = origTintColor;
+          txtCurrent.textContent = origTintName;
+          dotPreview.style.backgroundColor = stagedTintColor;
+          txtPreview.textContent = stagedTintName + (isStaged ? ' (staged)' : '');
+          badgePreview.classList.toggle('is-staged', isStaged);
         }
 
         function renderReview() {
           var pending = buildPending();
+          var twN = pending.filter(function (p) { return p.kind === 'tweak'; }).length;
+          var icN = pending.filter(function (p) { return p.kind === 'icon'; }).length;
+          var apN = pending.filter(function (p) { return p.kind === 'app'; }).length;
+          if (revTweaks) revTweaks.textContent = String(twN);
+          if (revIcons) revIcons.textContent = String(icN);
+          if (revApps) revApps.textContent = String(apN);
+
           navBadge.textContent = String(pending.length);
           navBadge.hidden = pending.length === 0;
           applyBtn.disabled = pending.length === 0;
@@ -3789,7 +4321,8 @@
                 tweaks.forEach(function (tw) { if (tw.id === tid) tw.val = tw.orig; });
                 renderTweaks();
               } else if (item.key === 'tint') {
-                stagedTint = origTint; stagedTintName = origTintName; syncIconControls();
+                stagedTint = origTint; stagedTintName = origTintName; stagedTintColor = origTintColor;
+                syncIconControls(); renderTrayIcons();
               } else if (item.key === 'sync') {
                 stagedSync = origSync; syncIconControls();
               } else if (item.key.indexOf('app:') === 0) {
@@ -3812,12 +4345,30 @@
           renderReview();
         });
 
+        if (syncNowBtn) {
+          syncNowBtn.addEventListener('click', function () {
+            statusEl.textContent = 'Preview: all 46 icons synced and cache rebuilt.';
+          });
+        }
+        if (restoreIconsBtn) {
+          restoreIconsBtn.addEventListener('click', function () {
+            origTint = 'Default'; stagedTint = 'Default';
+            origTintName = 'Titanium-Slate'; stagedTintName = 'Titanium-Slate';
+            origTintColor = '#5C6A8C'; stagedTintColor = '#5C6A8C';
+            origSync = false; stagedSync = false;
+            syncIconControls(); renderTrayIcons(); renderReview();
+            statusEl.textContent = 'Preview: restored stock Windows 11 icons.';
+          });
+        }
+
         swatchBtns.forEach(function (sw) {
           sw.addEventListener('click', function () {
             stagedTint = sw.getAttribute('data-pzc-tint');
             stagedTintName = sw.getAttribute('data-pzc-name');
+            stagedTintColor = sw.getAttribute('data-pzc-color') || '#5C6A8C';
             syncIconControls();
-            statusEl.textContent = 'Staged icon finish ' + stagedTintName + '.';
+            renderTrayIcons();
+            statusEl.textContent = 'Previewing ' + stagedTintName + '. Open Review & apply to save.';
             renderReview();
           });
         });
@@ -3826,14 +4377,16 @@
           tweaks.forEach(function (tw) { tw.val = tw.orig; });
           apps.forEach(function (a) { a.sel = false; });
           stagedSync = origSync;
-          stagedTint = origTint; stagedTintName = origTintName;
-          renderTweaks(); renderApps(); syncIconControls(); renderReview();
+          stagedTint = origTint; stagedTintName = origTintName; stagedTintColor = origTintColor;
+          renderTweaks(); renderApps(); syncIconControls(); renderTrayIcons(); renderReview();
           statusEl.textContent = 'Discarded all staged changes.';
         });
 
         applyBtn.addEventListener('click', function () {
-          var count = buildPending().length;
+          var pending = buildPending();
+          var count = pending.length;
           if (count === 0) return;
+          var appQueue = apps.filter(function (a) { return a.sel && !a.installed; });
           applyBtn.disabled = true;
           discardBtn.disabled = true;
           progTrack.hidden = false;
@@ -3842,11 +4395,15 @@
           setTimeout(function () {
             progFill.style.transform = 'scaleX(1)';
             tweaks.forEach(function (tw) { tw.orig = tw.val; });
-            apps.forEach(function (a) { a.sel = false; });
             origSync = stagedSync;
-            origTint = stagedTint; origTintName = stagedTintName;
-            renderTweaks(); renderApps(); syncIconControls(); renderReview();
-            statusEl.textContent = 'Preview applied ' + count + ' change(s). Download Control for live Windows use.';
+            origTint = stagedTint; origTintName = stagedTintName; origTintColor = stagedTintColor;
+            renderTweaks(); syncIconControls(); renderTrayIcons();
+            if (appQueue.length > 0) {
+              runCornerInstaller(appQueue);
+            } else {
+              renderApps(); renderReview();
+              statusEl.textContent = 'Preview applied ' + count + ' change(s). Download Control for live Windows use.';
+            }
             setTimeout(function () {
               progTrack.hidden = true;
               progFill.style.transform = 'scaleX(0)';
