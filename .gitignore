@@ -3,6 +3,7 @@ bin/
 obj/
 .vs/
 ZeroBuilder/
+ZeroControl/
 Assets/Setup/*.pdb
 *.user
 *.suo

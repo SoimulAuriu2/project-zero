@@ -98,11 +98,54 @@ namespace ZeroBuilder.Control
     public static class ControlEngine
     {
         public const string CurrentAppVersion = "1.5.0";
-        public const string InstallDir = @"C:\Program Files\Project Zero";
-        public const string SetupDir = @"C:\Windows\Setup\ProjectZero";
-        public const string IconsDir = @"C:\Windows\Web\ProjectZero\Icons";
-        public const string VersionJsonPath = @"C:\Program Files\Project Zero\version.json";
+        public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
+        public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
+        public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");
+        public static readonly string SetupDir = Path.Combine(WindowsDir, "Setup", "ProjectZero");
+        public static readonly string IconsDir = Path.Combine(WindowsDir, "Web", "ProjectZero", "Icons");
+        public static readonly string IconsOriginalDir = Path.Combine(IconsDir, "Originals");
+        public static readonly string LogsDir = Path.Combine(WindowsDir, "Setup", "Scripts");
+        public static readonly string VersionJsonPath = Path.Combine(InstallDir, "version.json");
         public const string RepoLatestApi = "https://api.github.com/repos/SoimulAuriu2/project-zero/releases/latest";
+
+        private static readonly HashSet<string> TrustedDownloadHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "github.com",
+            "api.github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com"
+        };
+
+        private static readonly HttpClient SharedHttpClient = CreateSharedHttpClient();
+
+        private static string GetFolderOrFallback(Environment.SpecialFolder folder, string fallback)
+        {
+            try
+            {
+                string path = Environment.GetFolderPath(folder);
+                return string.IsNullOrWhiteSpace(path) ? fallback : path;
+            }
+            catch
+            {
+                return fallback;
+            }
+        }
+
+        private static HttpClient CreateSharedHttpClient()
+        {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
+            var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd($"ProjectZeroControl/{CurrentAppVersion}");
+            return client;
+        }
+
+        private static bool IsTrustedGitHubUrl(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
+            return TrustedDownloadHosts.Contains(uri.Host);
+        }
 
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -114,6 +157,19 @@ namespace ZeroBuilder.Control
 
         [DllImport("shell32.dll")]
         private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr SendMessageTimeoutW(
+            IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+
+        private static void BroadcastSettingChange(string area)
+        {
+            try
+            {
+                SendMessageTimeoutW(new IntPtr(0xFFFF), 0x001A, UIntPtr.Zero, area, 0x0002, 1500, out _);
+            }
+            catch { }
+        }
 
         private static readonly (string Clsid, string ValueName, string IcoFile)[] ClsidMap =
         {
@@ -289,7 +345,7 @@ namespace ZeroBuilder.Control
         {
             var state = DetectInstalledState();
             if (!state.IconPack.Equals("ProjectZeroMinimal", StringComparison.OrdinalIgnoreCase)) return;
-            if (!Directory.Exists(IconsDir)) return;
+            if (!Directory.Exists(IconsDir) || Directory.GetFiles(IconsDir, "*.ico").Length == 0) return;
 
             bool needsRepair = false;
             var shell3 = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons", "3", null) as string;
@@ -313,12 +369,14 @@ namespace ZeroBuilder.Control
             }
         }
 
-        public static void SyncIcons(bool rebuildCache, bool restartExplorer)
+        public static bool SyncIcons(bool rebuildCache, bool restartExplorer)
         {
-            if (!Directory.Exists(IconsDir)) return;
+            if (!Directory.Exists(IconsDir)) return false;
+            var iconFiles = Directory.GetFiles(IconsDir, "*.ico");
+            if (iconFiles.Length == 0) return false;
 
             // Strip Zone.Identifier ADS so Windows 11 always trusts the local .ico files
-            foreach (var f in Directory.GetFiles(IconsDir, "*.ico"))
+            foreach (var f in iconFiles)
             {
                 try { DeleteFileW(f + ":Zone.Identifier"); } catch { }
             }
@@ -394,6 +452,7 @@ namespace ZeroBuilder.Control
                 SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
                 RunProcess("ie4uinit.exe", "-show", 8000);
             }
+            return true;
         }
 
         private static void ApplyShortcutIcons()
@@ -437,6 +496,30 @@ namespace ZeroBuilder.Control
             }
         }
 
+        public static void RestartExplorerSafely()
+        {
+            try
+            {
+                foreach (var p in Process.GetProcessesByName("explorer"))
+                {
+                    try { p.Kill(); p.WaitForExit(3000); } catch { }
+                }
+
+                // Give Windows AutoRestartShell a moment to respawn Explorer unelevated
+                for (int i = 0; i < 10; i++)
+                {
+                    if (Process.GetProcessesByName("explorer").Length > 0) return;
+                    Thread.Sleep(150);
+                }
+
+                if (Process.GetProcessesByName("explorer").Length == 0)
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+                }
+            }
+            catch { }
+        }
+
         public static void ClearAndRefreshIconCache(bool restartExplorer)
         {
             try
@@ -467,7 +550,15 @@ namespace ZeroBuilder.Control
 
                 if (restartExplorer)
                 {
-                    Process.Start("explorer.exe");
+                    for (int i = 0; i < 10; i++)
+                    {
+                        if (Process.GetProcessesByName("explorer").Length > 0) return;
+                        Thread.Sleep(150);
+                    }
+                    if (Process.GetProcessesByName("explorer").Length == 0)
+                    {
+                        Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+                    }
                 }
             }
             catch { }
@@ -560,37 +651,84 @@ namespace ZeroBuilder.Control
             ClearAndRefreshIconCache(restartExplorer: true);
         }
 
-        public static void ApplyIconTintAndSync(string tintHex, string? sourceIconsDir = null)
+        public static (bool Ok, string Message) ApplyIconTintAndSync(string tintHex, string? sourceIconsDir = null)
         {
-            string srcDir = !string.IsNullOrWhiteSpace(sourceIconsDir) && Directory.Exists(sourceIconsDir)
-                ? sourceIconsDir!
-                : IconsDir;
-
-            if (!Directory.Exists(srcDir)) return;
+            bool hasExternalSource = !string.IsNullOrWhiteSpace(sourceIconsDir) && Directory.Exists(sourceIconsDir);
             Directory.CreateDirectory(IconsDir);
 
+            if (hasExternalSource)
+            {
+                var srcFiles = Directory.GetFiles(sourceIconsDir!, "*.ico");
+                if (srcFiles.Length > 0)
+                {
+                    Directory.CreateDirectory(IconsOriginalDir);
+                    foreach (var f in srcFiles)
+                    {
+                        string dest = Path.Combine(IconsOriginalDir, Path.GetFileName(f));
+                        File.Copy(f, dest, overwrite: true);
+                        try { DeleteFileW(dest + ":Zone.Identifier"); } catch { }
+                    }
+                }
+            }
+            else if (!Directory.Exists(IconsOriginalDir) || Directory.GetFiles(IconsOriginalDir, "*.ico").Length == 0)
+            {
+                var existing = Directory.Exists(IconsDir) ? Directory.GetFiles(IconsDir, "*.ico") : Array.Empty<string>();
+                if (existing.Length > 0)
+                {
+                    Directory.CreateDirectory(IconsOriginalDir);
+                    foreach (var f in existing)
+                    {
+                        string dest = Path.Combine(IconsOriginalDir, Path.GetFileName(f));
+                        File.Copy(f, dest, overwrite: true);
+                        try { DeleteFileW(dest + ":Zone.Identifier"); } catch { }
+                    }
+                }
+            }
+
+            string readDir = Directory.Exists(IconsOriginalDir) && Directory.GetFiles(IconsOriginalDir, "*.ico").Length > 0
+                ? IconsOriginalDir
+                : IconsDir;
+
+            if (!Directory.Exists(readDir))
+            {
+                return (false, "No custom icons installed yet. Run an update from the Updates tab first.");
+            }
+
+            var files = Directory.GetFiles(readDir, "*.ico");
+            if (files.Length == 0)
+            {
+                return (false, "No custom icons installed yet. Run an update from the Updates tab first.");
+            }
+
             bool hasTint = TryParseHexRgb(tintHex, out double targetHue, out double targetSat);
-            var files = Directory.GetFiles(srcDir, "*.ico");
             if (hasTint)
             {
                 foreach (var f in files)
                 {
                     byte[] raw = File.ReadAllBytes(f);
                     byte[] tinted = TintIcoBytes(raw, targetHue, targetSat);
-                    File.WriteAllBytes(Path.Combine(IconsDir, Path.GetFileName(f)), tinted);
+                    string dest = Path.Combine(IconsDir, Path.GetFileName(f));
+                    File.WriteAllBytes(dest, tinted);
+                    try { DeleteFileW(dest + ":Zone.Identifier"); } catch { }
                 }
             }
-            else if (!string.Equals(Path.GetFullPath(srcDir), Path.GetFullPath(IconsDir), StringComparison.OrdinalIgnoreCase))
+            else
             {
                 foreach (var f in files)
                 {
-                    File.Copy(f, Path.Combine(IconsDir, Path.GetFileName(f)), overwrite: true);
+                    string dest = Path.Combine(IconsDir, Path.GetFileName(f));
+                    if (!string.Equals(Path.GetFullPath(f), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+                    {
+                        File.Copy(f, dest, overwrite: true);
+                    }
+                    try { DeleteFileW(dest + ":Zone.Identifier"); } catch { }
                 }
             }
 
             var state = DetectInstalledState();
             SaveInstalledVersion(state.Version == "Not installed" ? CurrentAppVersion : state.Version, "ProjectZeroMinimal", hasTint ? tintHex : "Default");
             SyncIcons(rebuildCache: true, restartExplorer: true);
+            return (true, hasTint ? $"Applied anodized finish {tintHex}." : "Restored original Titanium-Slate finish.");
         }
 
         public static async Task<ReleaseCheckResult> CheckLatestReleaseAsync()
@@ -598,11 +736,11 @@ namespace ZeroBuilder.Control
             var res = new ReleaseCheckResult();
             try
             {
-                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
-                using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) })
+                using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+                using (var resp = await SharedHttpClient.GetAsync(RepoLatestApi, cts.Token).ConfigureAwait(false))
                 {
-                    client.DefaultRequestHeaders.UserAgent.ParseAdd("ProjectZeroControl/1.5.0");
-                    string json = await client.GetStringAsync(RepoLatestApi).ConfigureAwait(false);
+                    resp.EnsureSuccessStatusCode();
+                    string json = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
 
                     res.TagName = MatchJsonString(json, "tag_name");
                     res.LatestVersion = res.TagName.TrimStart('v', 'V');
@@ -612,9 +750,9 @@ namespace ZeroBuilder.Control
                     foreach (Match m in Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\""))
                     {
                         string url = m.Groups[1].Value;
-                        if (url.EndsWith("/ProjectZero-UpdatePack-win-x64.zip", StringComparison.OrdinalIgnoreCase))
+                        if (url.EndsWith("/ProjectZero-UpdatePack-win-x64.zip", StringComparison.OrdinalIgnoreCase) && IsTrustedGitHubUrl(url))
                             res.UpdatePackUrl = url;
-                        else if (url.EndsWith("/SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
+                        else if (url.EndsWith("/SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) && IsTrustedGitHubUrl(url))
                             res.Sha256SumsUrl = url;
                     }
 
@@ -630,13 +768,50 @@ namespace ZeroBuilder.Control
             return res;
         }
 
+        private static void ExtractZipSafely(string zipPath, string extractDir)
+        {
+            Directory.CreateDirectory(extractDir);
+            string baseDir = Path.GetFullPath(extractDir);
+            if (!baseDir.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+            {
+                baseDir += Path.DirectorySeparatorChar;
+            }
+
+            using (var archive = ZipFile.OpenRead(zipPath))
+            {
+                foreach (var entry in archive.Entries)
+                {
+                    string targetPath = Path.GetFullPath(Path.Combine(baseDir, entry.FullName));
+                    if (!targetPath.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException($"Blocked unsafe archive path: {entry.FullName}");
+                    }
+
+                    if (string.IsNullOrEmpty(entry.Name))
+                    {
+                        Directory.CreateDirectory(targetPath);
+                        continue;
+                    }
+
+                    string? parent = Path.GetDirectoryName(targetPath);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    entry.ExtractToFile(targetPath, overwrite: true);
+                }
+            }
+        }
+
         public static async Task<(bool Ok, string Message)> ApplyGitHubUpdateAsync(
             ReleaseCheckResult release,
             Action<int, string> reportProgress)
         {
-            if (string.IsNullOrWhiteSpace(release.UpdatePackUrl))
+            if (string.IsNullOrWhiteSpace(release.UpdatePackUrl) || !IsTrustedGitHubUrl(release.UpdatePackUrl))
             {
-                return (false, "Release does not include ProjectZero-UpdatePack-win-x64.zip yet.");
+                return (false, "Release does not include a trusted ProjectZero-UpdatePack-win-x64.zip download URL.");
+            }
+
+            if (string.IsNullOrWhiteSpace(release.Sha256SumsUrl) || !IsTrustedGitHubUrl(release.Sha256SumsUrl))
+            {
+                return (false, "Release is missing SHA256SUMS.txt. Update aborted because checksum verification is required.");
             }
 
             string tempDir = Path.Combine(Path.GetTempPath(), "ProjectZeroUpdate_" + Guid.NewGuid().ToString("N"));
@@ -644,48 +819,55 @@ namespace ZeroBuilder.Control
 
             try
             {
-                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
-                using (var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) })
+                using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
                 {
-                    client.DefaultRequestHeaders.UserAgent.ParseAdd("ProjectZeroControl/1.5.0");
-
                     string zipPath = Path.Combine(tempDir, "ProjectZero-UpdatePack-win-x64.zip");
                     reportProgress(15, $"Downloading update pack v{release.LatestVersion}...");
-                    byte[] zipBytes = await client.GetByteArrayAsync(release.UpdatePackUrl).ConfigureAwait(false);
+                    byte[] zipBytes;
+                    using (var resp = await SharedHttpClient.GetAsync(release.UpdatePackUrl, cts.Token).ConfigureAwait(false))
+                    {
+                        resp.EnsureSuccessStatusCode();
+                        zipBytes = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                    }
                     File.WriteAllBytes(zipPath, zipBytes);
 
-                    if (!string.IsNullOrWhiteSpace(release.Sha256SumsUrl))
+                    reportProgress(35, "Verifying SHA-256 checksum...");
+                    string sums;
+                    using (var resp = await SharedHttpClient.GetAsync(release.Sha256SumsUrl, cts.Token).ConfigureAwait(false))
                     {
-                        reportProgress(35, "Verifying SHA-256 checksum...");
-                        string sums = await client.GetStringAsync(release.Sha256SumsUrl).ConfigureAwait(false);
-                        string? expectedHash = null;
-                        foreach (var line in sums.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-                        {
-                            if (line.IndexOf("ProjectZero-UpdatePack-win-x64.zip", StringComparison.OrdinalIgnoreCase) >= 0)
-                            {
-                                expectedHash = line.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-                                break;
-                            }
-                        }
+                        resp.EnsureSuccessStatusCode();
+                        sums = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    }
 
-                        if (!string.IsNullOrWhiteSpace(expectedHash))
+                    string? expectedHash = null;
+                    foreach (var line in sums.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (line.IndexOf("ProjectZero-UpdatePack-win-x64.zip", StringComparison.OrdinalIgnoreCase) >= 0)
                         {
-                            string actualHash;
-                            using (var sha = SHA256.Create())
-                            {
-                                actualHash = BitConverter.ToString(sha.ComputeHash(zipBytes)).Replace("-", "").ToLowerInvariant();
-                            }
-
-                            if (!string.Equals(actualHash, expectedHash!.Trim().ToLowerInvariant(), StringComparison.Ordinal))
-                            {
-                                return (false, $"SHA-256 verification failed! Expected {expectedHash}, got {actualHash}. Update aborted.");
-                            }
+                            expectedHash = line.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                            break;
                         }
                     }
 
-                    reportProgress(50, "Extracting update pack...");
+                    if (string.IsNullOrWhiteSpace(expectedHash))
+                    {
+                        return (false, "SHA256SUMS.txt does not contain an entry for ProjectZero-UpdatePack-win-x64.zip. Update aborted.");
+                    }
+
+                    string actualHash;
+                    using (var sha = SHA256.Create())
+                    {
+                        actualHash = BitConverter.ToString(sha.ComputeHash(zipBytes)).Replace("-", "").ToLowerInvariant();
+                    }
+
+                    if (!string.Equals(actualHash, expectedHash!.Trim().ToLowerInvariant(), StringComparison.Ordinal))
+                    {
+                        return (false, $"SHA-256 verification failed! Expected {expectedHash}, got {actualHash}. Update aborted.");
+                    }
+
+                    reportProgress(50, "Extracting verified update pack...");
                     string extractDir = Path.Combine(tempDir, "extracted");
-                    ZipFile.ExtractToDirectory(zipPath, extractDir);
+                    ExtractZipSafely(zipPath, extractDir);
 
                     var currentState = DetectInstalledState();
 
@@ -784,7 +966,7 @@ namespace ZeroBuilder.Control
                 new TweakItem("file-ext", "Appearance & Explorer", "Show File Extensions", "Displays .txt, .exe, .zip extensions in File Explorer.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt", 1) == 0),
                 new TweakItem("hidden-files", "Appearance & Explorer", "Show Hidden Files", "Shows hidden files and folders in Explorer.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Hidden", 2) == 1),
                 new TweakItem("launch-this-pc", "Appearance & Explorer", "Open Explorer to This PC", "Opens File Explorer directly to This PC instead of Home.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "LaunchTo", 2) == 1),
-                new TweakItem("classic-menu", "Appearance & Explorer", "Classic Right-Click Menu", "Uses the full Windows 10 style context menu.", Registry.CurrentUser.OpenSubKey(@"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32") != null),
+                new TweakItem("classic-menu", "Appearance & Explorer", "Classic Right-Click Menu", "Uses the full Windows 10 style context menu.", SubKeyExists(Registry.CurrentUser, @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32")),
                 new TweakItem("end-task", "Appearance & Explorer", "End Task on Taskbar Right-Click", "Adds quick End Task to taskbar app menus.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask", 0) == 1),
                 new TweakItem("hide-widgets", "Appearance & Explorer", "Hide Widgets Button", "Hides taskbar Widgets button and disables feed policy.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 1) == 0),
                 new TweakItem("taskbar-left", "Appearance & Explorer", "Left-Aligned Taskbar", "Moves taskbar icons to the left side.", ReadDword(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAl", 1) == 0),
@@ -803,14 +985,17 @@ namespace ZeroBuilder.Control
             };
         }
 
-        public static void ApplyTweak(string id, bool enable)
+        public static (bool Ok, string? Error) ApplyTweak(string id, bool enable)
         {
-            switch (id)
+            try
             {
-                case "dark-mode":
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", enable ? 0 : 1, RegistryValueKind.DWord);
-                    Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", enable ? 0 : 1, RegistryValueKind.DWord);
-                    break;
+                switch (id)
+                {
+                    case "dark-mode":
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", enable ? 0 : 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", enable ? 0 : 1, RegistryValueKind.DWord);
+                        BroadcastSettingChange("ImmersiveColorSet");
+                        break;
                 case "file-ext":
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt", enable ? 0 : 1, RegistryValueKind.DWord);
                     break;
@@ -919,7 +1104,53 @@ namespace ZeroBuilder.Control
                 case "storage-sense":
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy", "01", enable ? 1 : 0, RegistryValueKind.DWord);
                     break;
+                }
+                return (true, null);
             }
+            catch (Exception ex)
+            {
+                return (false, ex.Message);
+            }
+        }
+
+        private static bool SubKeyExists(RegistryKey root, string subKey)
+        {
+            try
+            {
+                using (var key = root.OpenSubKey(subKey))
+                {
+                    return key != null;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string? ResolveWingetPath()
+        {
+            try
+            {
+                string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+                foreach (var dir in pathEnv.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string trimmed = dir.Trim().Trim('"');
+                    if (string.IsNullOrEmpty(trimmed)) continue;
+                    string candidate = Path.Combine(trimmed, "winget.exe");
+                    if (File.Exists(candidate)) return candidate;
+                }
+            }
+            catch { }
+
+            try
+            {
+                string localApps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "winget.exe");
+                if (File.Exists(localApps)) return localApps;
+            }
+            catch { }
+
+            return null;
         }
 
         public static Task<string> RepairSettingsAppAsync() => Task.Run(() =>
@@ -938,12 +1169,18 @@ namespace ZeroBuilder.Control
 
         public static Task<string> InstallWingetAppsAsync(IReadOnlyList<string> ids, Action<string> log) => Task.Run(() =>
         {
+            string? wingetPath = ResolveWingetPath();
+            if (string.IsNullOrEmpty(wingetPath))
+            {
+                return "Microsoft Winget (App Installer) was not found on this PC. Install App Installer from Microsoft Store first.";
+            }
+
             int ok = 0;
-            RunProcess("winget.exe", "source update --name winget --accept-source-agreements --disable-interactivity", 60000);
+            RunProcess(wingetPath!, "source update --name winget --accept-source-agreements --disable-interactivity", 60000);
             foreach (var id in ids)
             {
                 log($"Installing {id}...");
-                int code = RunProcess("winget.exe", $"install --id \"{id}\" --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 300000);
+                int code = RunProcess(wingetPath!, $"install --id \"{id}\" --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 300000);
                 if (code == 0 || code == unchecked((int)0x8A15002B)) ok++;
             }
             return $"Completed {ok} of {ids.Count} starter app(s).";
@@ -1045,15 +1282,55 @@ namespace ZeroBuilder.Control
                     {
                         byte a = px[i + 3];
                         if (a == 0) continue;
-                        double r = px[i + 2] / 255.0;
-                        double g = px[i + 1] / 255.0;
-                        double b = px[i] / 255.0;
-                        double max = Math.Max(r, Math.Max(g, b));
-                        double min = Math.Min(r, Math.Min(g, b));
-                        double l = (max + min) / 2.0;
-                        double s = max == min ? 0 : (l > 0.5 ? (max - min) / (2.0 - max - min) : (max - min) / (max + min));
-                        double outS = Math.Min(1.0, s * 0.25 + targetSat * 0.75);
-                        HslToRgb(targetHue, outS, l, out byte tr, out byte tg, out byte tb);
+                        double rf = px[i + 2] / 255.0;
+                        double gf = px[i + 1] / 255.0;
+                        double bf = px[i] / 255.0;
+                        double max = Math.Max(rf, Math.Max(gf, bf));
+                        double min = Math.Min(rf, Math.Min(gf, bf));
+                        double srcL = (max + min) * 0.5;
+
+                        // Protect pure white chalk glyphs (L >= 0.90) and deep shadows (L <= 0.08)
+                        double weight;
+                        if (srcL >= 0.90 || srcL <= 0.08) continue;
+                        if (srcL > 0.80) weight = (0.90 - srcL) / 0.10;
+                        else if (srcL < 0.14) weight = (srcL - 0.08) / 0.06;
+                        else weight = 1.0;
+
+                        double delta = max - min;
+                        double srcS = delta < 1e-6 ? 0.0 : (srcL > 0.5 ? delta / (2.0 - max - min) : delta / (max + min));
+
+                        if (targetSat < 0.06)
+                        {
+                            double srcH = 0.0;
+                            if (delta >= 1e-6)
+                            {
+                                if (Math.Abs(max - rf) < 1e-9) srcH = (gf - bf) / delta + (gf < bf ? 6.0 : 0.0);
+                                else if (Math.Abs(max - gf) < 1e-9) srcH = (bf - rf) / delta + 2.0;
+                                else srcH = (rf - gf) / delta + 4.0;
+                                srcH = (srcH * 60.0) % 360.0;
+                                if (srcH < 0) srcH += 360.0;
+                            }
+                            double monoS = srcS * (1.0 - 0.95 * weight);
+                            HslToRgb(srcH, Clamp(monoS, 0.0, 1.0), srcL, out byte mr, out byte mg, out byte mb);
+                            px[i] = mb;
+                            px[i + 1] = mg;
+                            px[i + 2] = mr;
+                            continue;
+                        }
+
+                        double newSat;
+                        if (srcS <= 0.45)
+                        {
+                            double metalSat = Clamp(0.16 + targetSat * 0.42, 0.14, 0.56);
+                            newSat = srcS + (metalSat - srcS) * weight;
+                        }
+                        else
+                        {
+                            double accentSat = Clamp(0.55 + targetSat * 0.35, 0.50, 0.92);
+                            newSat = srcS + (accentSat - srcS) * weight;
+                        }
+
+                        HslToRgb(targetHue, Clamp(newSat, 0.0, 1.0), srcL, out byte tr, out byte tg, out byte tb);
                         px[i] = tb;
                         px[i + 1] = tg;
                         px[i + 2] = tr;
@@ -1071,6 +1348,9 @@ namespace ZeroBuilder.Control
             }
             catch { return null; }
         }
+
+        private static double Clamp(double v, double min, double max) =>
+            v < min ? min : (v > max ? max : v);
 
         private static bool TryParseHexRgb(string hex, out double h, out double s)
         {

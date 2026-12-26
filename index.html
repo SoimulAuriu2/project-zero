@@ -1290,6 +1290,345 @@
     .inspector-meta { display: flex; flex-direction: column; gap: 7px; font-size: 0.81rem; color: var(--ink-secondary); }
     .inspector-meta strong { color: var(--ink-primary); font-weight: 600; }
 
+    /* Project Zero Control Section & Interactive Obsidian Preview */
+    .control-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 4.7fr) minmax(0, 7.3fr);
+      gap: 40px;
+      align-items: center;
+    }
+    .control-grid > * { min-width: 0; }
+
+    .control-features { display: flex; flex-direction: column; margin-bottom: 24px; }
+    .control-feat { padding: 14px 0; border-top: 1px solid var(--border-hairline); }
+    .control-feat:last-child { border-bottom: 1px solid var(--border-hairline); }
+    .control-feat h3 { margin: 0 0 4px; font-size: 0.98rem; font-weight: 640; color: var(--ink-primary); }
+    .control-feat p { margin: 0; font-size: 0.89rem; line-height: 1.54; color: var(--ink-secondary); }
+    .control-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+    .pzc-window {
+      border-radius: 14px;
+      background-color: #0C0D10;
+      border: 1px solid #2A3040;
+      box-shadow: var(--shadow-frame);
+      overflow: hidden;
+      color: #F3F5F8;
+      font-size: 0.84rem;
+    }
+    .pzc-titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      height: 38px;
+      padding: 0 14px;
+      background-color: #111318;
+      border-bottom: 1px solid #232733;
+    }
+    .pzc-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .pzc-brand-name { font-size: 0.82rem; font-weight: 640; color: #F3F5F8; white-space: nowrap; }
+    .pzc-brand-sub { font-size: 0.78rem; color: #5D6577; white-space: nowrap; }
+    .pzc-ver-pill {
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 0.66rem;
+      font-weight: 650;
+      color: #3B82F6;
+      background-color: #172540;
+      border: 1px solid #3B82F6;
+      font-family: var(--font-mono);
+    }
+    .pzc-admin-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: #34D399;
+      background-color: #122B23;
+      border: 1px solid #1C4234;
+      white-space: nowrap;
+    }
+    .pzc-admin-dot { width: 5px; height: 5px; border-radius: 50%; background-color: #34D399; }
+
+    .pzc-body {
+      display: grid;
+      grid-template-columns: 168px minmax(0, 1fr);
+      min-height: 344px;
+    }
+    .pzc-sidebar {
+      padding: 12px 9px;
+      background-color: #111318;
+      border-right: 1px solid #232733;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+    }
+    .pzc-sidebar > div { min-width: 0; }
+    .pzc-nav-label {
+      margin: 0 0 6px 8px;
+      font-size: 0.67rem;
+      color: #5D6577;
+      font-weight: 560;
+    }
+    .pzc-nav-list { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: 100%; }
+    .pzc-rail {
+      position: absolute;
+      left: 0;
+      top: 7px;
+      width: 3px;
+      height: 18px;
+      border-radius: 2px;
+      background-color: #3B82F6;
+      pointer-events: none;
+      transition: transform 180ms var(--ease-out);
+    }
+    .pzc-nav-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      height: 32px;
+      padding: 0 9px;
+      border-radius: 7px;
+      font-size: 0.78rem;
+      font-weight: 520;
+      color: #8E96A8;
+      text-align: left;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .pzc-nav-btn-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .pzc-nav-btn-left span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pzc-nav-btn:hover { background-color: #171B24; color: #F3F5F8; }
+    .pzc-nav-btn[aria-selected="true"] { background-color: #1B2130; color: #F3F5F8; font-weight: 620; }
+    .pzc-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 8px;
+      background-color: #3B82F6;
+      color: #FFFFFF;
+      font-size: 0.65rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .pzc-badge[hidden] { display: none; }
+
+    .pzc-build-card {
+      padding: 9px 10px;
+      border-radius: 8px;
+      background-color: #141821;
+      border: 1px solid #232733;
+    }
+    .pzc-build-eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.59rem;
+      font-weight: 650;
+      letter-spacing: 0.04em;
+      color: #5D6577;
+    }
+    .pzc-build-ver { font-size: 0.88rem; font-weight: 660; color: #F3F5F8; margin-top: 2px; }
+    .pzc-build-sub { font-size: 0.68rem; color: #8E96A8; }
+
+    .pzc-main { padding: 18px 20px; min-width: 0; overflow: hidden; }
+    .pzc-pane { display: none; }
+    .pzc-pane.is-active {
+      display: block;
+      animation: pzc-fade 175ms var(--ease-out) both;
+    }
+    @keyframes pzc-fade {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .pzc-h { margin: 0; font-size: 1.05rem; font-weight: 650; color: #F3F5F8; }
+    .pzc-sub { margin: 3px 0 14px; font-size: 0.77rem; color: #8E96A8; }
+
+    .pzc-card {
+      padding: 13px 14px;
+      border-radius: 10px;
+      background-color: #161920;
+      border: 1px solid #232733;
+      margin-bottom: 10px;
+    }
+    .pzc-hero-card {
+      background: linear-gradient(180deg, #1A1E28 0%, #13161D 100%);
+      border-color: #323849;
+    }
+    .pzc-pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .pzc-tag {
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 0.62rem;
+      font-weight: 660;
+      letter-spacing: 0.03em;
+    }
+    .pzc-tag-blue { color: #60A5FA; background-color: #172540; border: 1px solid #2B4B80; }
+    .pzc-tag-green { color: #34D399; background-color: #122B23; border: 1px solid #1C4234; }
+    .pzc-metrics-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .pzc-metric-box {
+      padding: 10px 11px;
+      border-radius: 9px;
+      background-color: #161920;
+      border: 1px solid #232733;
+    }
+    .pzc-metric-k { font-size: 0.66rem; color: #5D6577; }
+    .pzc-metric-v { font-size: 0.96rem; font-weight: 660; color: #F3F5F8; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .pzc-metric-v.is-green { color: #34D399; }
+
+    .pzc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background-color: #161920;
+      border: 1px solid #232733;
+      margin-bottom: 7px;
+    }
+    .pzc-row-title { font-size: 0.78rem; font-weight: 600; color: #F3F5F8; }
+    .pzc-row-desc { font-size: 0.69rem; color: #8E96A8; }
+    .pzc-switch {
+      position: relative;
+      flex-shrink: 0;
+      width: 34px;
+      height: 19px;
+      border-radius: 10px;
+      background-color: #282E3C;
+      border: 1px solid #353D4F;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+    .pzc-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background-color: #F3F5F8;
+      transition: transform 150ms var(--ease-out);
+    }
+    .pzc-switch[aria-checked="true"] { background-color: #3B82F6; border-color: #3B82F6; }
+    .pzc-switch[aria-checked="true"]::after { transform: translateX(15px); }
+
+    .pzc-swatches { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+    .pzc-swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      padding: 2px;
+      transition: border-color 130ms ease, transform 110ms var(--ease-out);
+    }
+    .pzc-swatch span { display: block; width: 100%; height: 100%; border-radius: 50%; border: 1px solid #3A4256; }
+    .pzc-swatch[aria-pressed="true"] { border-color: #F3F5F8; }
+    .pzc-swatch:active { transform: scale(0.92); }
+
+    .pzc-apps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+    .pzc-app-btn {
+      padding: 8px 9px;
+      border-radius: 8px;
+      background-color: #12141A;
+      border: 1px solid #232733;
+      text-align: left;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+    .pzc-app-btn:hover { background-color: #1D212B; border-color: #323849; }
+    .pzc-app-btn[aria-pressed="true"] { background-color: #172540; border-color: #3B82F6; }
+    .pzc-app-name { display: block; font-size: 0.75rem; font-weight: 620; color: #F3F5F8; }
+    .pzc-app-sub { display: block; font-size: 0.65rem; color: #5D6577; }
+
+    .pzc-btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .pzc-btn-pri {
+      padding: 6px 12px;
+      border-radius: 7px;
+      background-color: #F3F5F8;
+      color: #0C0D10;
+      font-size: 0.75rem;
+      font-weight: 640;
+      transition: opacity 140ms ease, transform 110ms var(--ease-out);
+    }
+    .pzc-btn-pri:disabled { opacity: 0.35; cursor: default; }
+    .pzc-btn-sec {
+      padding: 6px 11px;
+      border-radius: 7px;
+      background-color: #1D212B;
+      border: 1px solid #323849;
+      color: #F3F5F8;
+      font-size: 0.75rem;
+      font-weight: 560;
+    }
+    .pzc-btn-sec:disabled { opacity: 0.35; cursor: default; }
+    .pzc-diff-pill {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background-color: #12141A;
+      border: 1px solid #232733;
+      font-size: 0.67rem;
+      color: #8E96A8;
+      white-space: nowrap;
+    }
+    .pzc-diff-pill strong { color: #60A5FA; font-weight: 620; }
+    .pzc-rm-btn {
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: #8E96A8;
+      font-size: 0.85rem;
+      line-height: 1;
+    }
+    .pzc-rm-btn:hover { background-color: #1D212B; color: #F3F5F8; }
+    .pzc-empty {
+      padding: 22px 14px;
+      border-radius: 10px;
+      background-color: #161920;
+      border: 1px solid #232733;
+      text-align: center;
+      color: #8E96A8;
+      font-size: 0.77rem;
+    }
+    .pzc-empty strong { display: block; color: #F3F5F8; font-size: 0.84rem; margin-bottom: 3px; }
+    .pzc-prog-track {
+      height: 5px;
+      border-radius: 3px;
+      background-color: #202532;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .pzc-prog-track[hidden] { display: none; }
+    .pzc-prog-fill {
+      height: 100%;
+      width: 100%;
+      background-color: #3B82F6;
+      transform-origin: left center;
+      transform: scaleX(0);
+      transition: transform 200ms var(--ease-out);
+    }
+
+    .pzc-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      height: 30px;
+      padding: 0 14px;
+      background-color: #111318;
+      border-top: 1px solid #232733;
+      font-size: 0.69rem;
+      color: #8E96A8;
+    }
+    .pzc-footer-right { color: #5D6577; white-space: nowrap; }
+
     /* Workflow & Recovery */
     .split-two {
       display: grid;
@@ -1466,7 +1805,7 @@
       .pipe-step { padding: 18px 16px; border-left: 0; border-bottom: 1px solid var(--border-hairline); }
       .pipe-step + .pipe-step { padding-left: 16px; border-left: 0; }
       .pipe-step:nth-child(even) { border-left: 1px solid var(--border-hairline); }
-      .walkthrough-theater, .explorer-grid, .split-two, .icon-studio-layout { grid-template-columns: 1fr; gap: 24px; }
+      .walkthrough-theater, .explorer-grid, .split-two, .icon-studio-layout, .control-grid { grid-template-columns: 1fr; gap: 24px; }
       .phase-rail { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; scrollbar-width: none; }
       .phase-rail::-webkit-scrollbar { display: none; }
       .phase-group { display: contents; }
@@ -1493,6 +1832,14 @@
       .tint-sliders-row { grid-template-columns: 1fr; gap: 10px; }
       .icon-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
       .icon-tile canvas { width: 38px; height: 38px; }
+      .pzc-body { display: flex; flex-direction: column; width: 100%; min-height: 0; }
+      .pzc-sidebar { width: 100%; max-width: 100%; min-width: 0; border-right: 0; border-bottom: 1px solid #232733; padding: 10px; overflow: hidden; }
+      .pzc-main { width: 100%; max-width: 100%; min-width: 0; padding: 16px; }
+      .pzc-nav-label, .pzc-rail, .pzc-build-card { display: none; }
+      .pzc-nav-list { flex-direction: row; width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+      .pzc-nav-list::-webkit-scrollbar { display: none; }
+      .pzc-nav-btn { width: auto; flex-shrink: 0; }
+      .pzc-apps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .lightbox { padding: 12px; }
       .lightbox-bar { flex-wrap: wrap; }
     }
@@ -1513,6 +1860,7 @@
         <a class="nav-link" href="#walkthrough">Walkthrough</a>
         <a class="nav-link" href="#presets">Presets</a>
         <a class="nav-link" href="#icons">Icons</a>
+        <a class="nav-link" href="#control">Control</a>
         <a class="nav-link" href="#recovery">Recovery</a>
       </nav>
 
@@ -1544,6 +1892,7 @@
     <a href="#walkthrough">Walkthrough</a>
     <a href="#presets">Presets</a>
     <a href="#icons">Icons</a>
+    <a href="#control">Control</a>
     <a href="#recovery">Recovery</a>
     <a href="https://github.com/SoimulAuriu2/project-zero">Source on GitHub</a>
     <a class="btn btn-primary" data-download-cta href="https://github.com/SoimulAuriu2/project-zero/releases/latest">Download for Windows 11</a>
@@ -1808,6 +2157,195 @@
       </div>
     </section>
 
+    <!-- Project Zero Control Companion App -->
+    <section class="section reveal" id="control">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title">Manage and update after install</h2>
+          <p class="section-desc">Project Zero Control ships inside every v1.5+ ISO and also runs standalone on any Windows 11 PC. Upgrade existing installs in place, keep icons synced after Windows Updates, and stage reversible tweaks before applying.</p>
+        </div>
+
+        <div class="control-grid">
+          <div>
+            <div class="control-features">
+              <div class="control-feat">
+                <h3>In-place SHA-256 GitHub updates</h3>
+                <p>Detects your installed Project Zero build (including legacy v1.4.7 PCs), verifies <code>SHA256SUMS.txt</code> before extraction, and updates icons and hotfixes without touching personal files or apps.</p>
+              </div>
+              <div class="control-feat">
+                <h3>Update-resilient 46-icon sync</h3>
+                <p>Registers a silent scheduled task for sign-in and Windows Update Event ID 19, and re-tints all 46 icons from a preserved <code>Originals</code> backup so you can switch back to Titanium-Slate anytime.</p>
+              </div>
+              <div class="control-feat">
+                <h3>Staged Review &amp; apply</h3>
+                <p>Toggle tweaks, icon finishes, sync tasks, and starter apps across tabs. Inspect every <code>From &rarr; To</code> change in one place, discard individual items, and apply the batch together.</p>
+              </div>
+              <div class="control-feat">
+                <h3>Winget apps &amp; recovery</h3>
+                <p>Install curated starter apps via Microsoft Winget anytime, repair the Windows Settings app, or restore stock Windows 11 icons and policies in one click.</p>
+              </div>
+            </div>
+
+            <div class="control-actions">
+              <a class="btn btn-primary" data-control-download href="https://github.com/SoimulAuriu2/project-zero-control/releases/latest">Download Control</a>
+              <a class="btn btn-secondary" href="https://github.com/SoimulAuriu2/project-zero-control">Control on GitHub</a>
+            </div>
+          </div>
+
+          <div class="pzc-window" id="pzcPreview" aria-label="Interactive preview of Project Zero Control">
+            <div class="pzc-titlebar">
+              <div class="pzc-brand">
+                <span class="pzc-brand-name">Project Zero</span>
+                <span class="pzc-brand-sub">Control</span>
+                <span class="pzc-ver-pill">v1.5.0</span>
+              </div>
+              <span class="pzc-admin-pill"><span class="pzc-admin-dot"></span>Administrator</span>
+            </div>
+
+            <div class="pzc-body">
+              <aside class="pzc-sidebar">
+                <div>
+                  <div class="pzc-nav-label">Control center</div>
+                  <div class="pzc-nav-list" role="tablist" aria-label="Project Zero Control tabs">
+                    <span class="pzc-rail" id="pzcRail" aria-hidden="true"></span>
+                    <button class="pzc-nav-btn" type="button" role="tab" data-pzc-tab="updates" aria-selected="true">
+                      <span class="pzc-nav-btn-left">
+                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M 2.5,7.5 A 5.5,5.5 0 0 1 12.6,4.8 M 12.8,2 L 12.8,5 L 9.8,5"></path>
+                          <path d="M 13.5,8.5 A 5.5,5.5 0 0 1 3.4,11.2 M 3.2,14 L 3.2,11 L 6.2,11"></path>
+                        </svg>
+                        <span>Updates</span>
+                      </span>
+                    </button>
+                    <button class="pzc-nav-btn" type="button" role="tab" data-pzc-tab="icons" aria-selected="false">
+                      <span class="pzc-nav-btn-left">
+                        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M 1,1 L 6,1 L 6,6 L 1,6 Z M 8,1 L 13,1 L 13,6 L 8,6 Z M 1,8 L 6,8 L 6,13 L 1,13 Z M 8,8 L 13,8 L 13,13 L 8,13 Z"></path>
+                        </svg>
+                        <span>Icons</span>
+                      </span>
+                    </button>
+                    <button class="pzc-nav-btn" type="button" role="tab" data-pzc-tab="tweaks" aria-selected="false">
+                      <span class="pzc-nav-btn-left">
+                        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                          <path d="M 1,4 L 13,4 M 5,2 L 5,6 M 1,10 L 13,10 M 9,8 L 9,12"></path>
+                        </svg>
+                        <span>Tweaks &amp; privacy</span>
+                      </span>
+                    </button>
+                    <button class="pzc-nav-btn" type="button" role="tab" data-pzc-tab="apps" aria-selected="false">
+                      <span class="pzc-nav-btn-left">
+                        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M 7,1 L 12,3 L 12,7 C 12,10.2 9.8,12.2 7,13 C 4.2,12.2 2,10.2 2,7 L 2,3 Z"></path>
+                        </svg>
+                        <span>Apps &amp; recovery</span>
+                      </span>
+                    </button>
+                    <button class="pzc-nav-btn" type="button" role="tab" data-pzc-tab="review" aria-selected="false">
+                      <span class="pzc-nav-btn-left">
+                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M 8,1.5 A 6.5,6.5 0 1 1 7.99,1.5 Z M 5.2,8.2 L 7.2,10.2 L 11,6"></path>
+                        </svg>
+                        <span>Review &amp; apply</span>
+                      </span>
+                      <span class="pzc-badge" id="pzcNavBadge" hidden>0</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="pzc-build-card">
+                  <div class="pzc-build-eyebrow"><span class="pzc-admin-dot"></span>INSTALLED BUILD</div>
+                  <div class="pzc-build-ver">v1.5.0</div>
+                  <div class="pzc-build-sub">46 icons synced</div>
+                </div>
+              </aside>
+
+              <div class="pzc-main">
+                <div class="pzc-pane is-active" data-pzc-pane="updates">
+                  <h3 class="pzc-h">Updates</h3>
+                  <p class="pzc-sub">Upgrade in place via GitHub without losing files, apps, or drivers.</p>
+                  <div class="pzc-card pzc-hero-card">
+                    <div class="pzc-pill-row">
+                      <span class="pzc-tag pzc-tag-blue">UP TO DATE</span>
+                      <span class="pzc-tag pzc-tag-green">SHA-256 VERIFIED</span>
+                    </div>
+                    <div style="font-size:0.9rem;font-weight:620;color:#F3F5F8;margin-bottom:4px;">Interactive preview &mdash; try toggling tweaks or apps.</div>
+                    <div style="font-size:0.73rem;color:#8E96A8;">Changes stay staged until you confirm them in Review &amp; apply.</div>
+                  </div>
+                  <div class="pzc-metrics-3">
+                    <div class="pzc-metric-box">
+                      <div class="pzc-metric-k">Installed build</div>
+                      <div class="pzc-metric-v">v1.5.0</div>
+                    </div>
+                    <div class="pzc-metric-box">
+                      <div class="pzc-metric-k">System icons</div>
+                      <div class="pzc-metric-v">46 icons</div>
+                    </div>
+                    <div class="pzc-metric-box">
+                      <div class="pzc-metric-k">Icon sync</div>
+                      <div class="pzc-metric-v is-green" id="pzcMetricSync">Active</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="pzc-pane" data-pzc-pane="icons">
+                  <h3 class="pzc-h">Icons</h3>
+                  <p class="pzc-sub">Keep all 46 icons consistent after restarts and Windows Updates.</p>
+                  <div class="pzc-row">
+                    <div>
+                      <div class="pzc-row-title">Update-resilient icon sync task</div>
+                      <div class="pzc-row-desc">Runs at sign-in and after Windows Update Event ID 19.</div>
+                    </div>
+                    <button class="pzc-switch" type="button" role="switch" id="pzcSyncToggle" aria-checked="true" aria-label="Toggle icon sync task"></button>
+                  </div>
+                  <div class="pzc-card" style="margin-bottom:0;">
+                    <div class="pzc-row-title">Anodized icon finish <span style="color:#8E96A8;font-weight:500;" id="pzcTintLabel">&middot; Titanium-Slate</span></div>
+                    <div class="pzc-swatches" role="group" aria-label="Demo icon finish swatches">
+                      <button class="pzc-swatch" type="button" data-pzc-tint="Default" data-pzc-name="Titanium-Slate" aria-pressed="true" aria-label="Original Titanium-Slate"><span style="background:#5C6A8C;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#737373" data-pzc-name="#737373" aria-pressed="false" aria-label="Monochrome Graphite"><span style="background:#737373;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#8B5CF6" data-pzc-name="#8B5CF6" aria-pressed="false" aria-label="Anodized Violet"><span style="background:#8B5CF6;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#EF4444" data-pzc-name="#EF4444" aria-pressed="false" aria-label="Crimson Slate"><span style="background:#EF4444;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#10B981" data-pzc-name="#10B981" aria-pressed="false" aria-label="Emerald"><span style="background:#10B981;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#F59E0B" data-pzc-name="#F59E0B" aria-pressed="false" aria-label="Warm Amber"><span style="background:#F59E0B;"></span></button>
+                      <button class="pzc-swatch" type="button" data-pzc-tint="#06B6D4" data-pzc-name="#06B6D4" aria-pressed="false" aria-label="Glacier Cyan"><span style="background:#06B6D4;"></span></button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="pzc-pane" data-pzc-pane="tweaks">
+                  <h3 class="pzc-h">Tweaks &amp; privacy</h3>
+                  <p class="pzc-sub">Toggle items to stage changes into Review &amp; apply.</p>
+                  <div id="pzcTweakList"></div>
+                </div>
+
+                <div class="pzc-pane" data-pzc-pane="apps">
+                  <h3 class="pzc-h">Apps &amp; recovery</h3>
+                  <p class="pzc-sub">Pick starter apps to queue for Microsoft Winget installation.</p>
+                  <div class="pzc-apps-grid" id="pzcAppsGrid"></div>
+                </div>
+
+                <div class="pzc-pane" data-pzc-pane="review">
+                  <h3 class="pzc-h">Review &amp; apply</h3>
+                  <p class="pzc-sub">Inspect staged changes before applying them in one batch.</p>
+                  <div class="pzc-btn-row">
+                    <button class="pzc-btn-pri" type="button" id="pzcApplyBtn" disabled>Apply all changes</button>
+                    <button class="pzc-btn-sec" type="button" id="pzcDiscardBtn" disabled>Discard</button>
+                  </div>
+                  <div class="pzc-prog-track" id="pzcProgTrack" hidden><div class="pzc-prog-fill" id="pzcProgFill"></div></div>
+                  <div id="pzcReviewList"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pzc-footer">
+              <span id="pzcStatus">Ready.</span>
+              <span class="pzc-footer-right">SoimulAuriu &middot; GPL-3.0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- How a Build Runs & One-Click Recovery -->
     <section class="section reveal" id="recovery">
       <div class="container split-two">
@@ -1912,6 +2450,7 @@
         <span>Made by <strong>SoimulAuriu</strong> under GPL-3.0</span>
         <div class="footer-links">
           <a href="https://github.com/SoimulAuriu2/project-zero">GitHub</a>
+          <a href="https://github.com/SoimulAuriu2/project-zero-control">Control App</a>
           <a href="https://github.com/SoimulAuriu2/project-zero/releases">Releases</a>
           <a href="https://github.com/SoimulAuriu2/project-zero/issues">Issues</a>
           <a href="https://github.com/SoimulAuriu2/project-zero/discussions">Discussions</a>
@@ -3081,7 +3620,247 @@
         window.addEventListener('resize', function () { syncAllPills(true); });
       }
 
-      /* ---------- 13. Progressive GitHub Release Download ---------- */
+      /* ---------- 13. Interactive Project Zero Control Preview ---------- */
+
+      (function initControlPreview() {
+        var root = document.getElementById('pzcPreview');
+        if (!root) return;
+
+        var tabBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pzc-tab]'));
+        var panes = Array.prototype.slice.call(root.querySelectorAll('[data-pzc-pane]'));
+        var rail = document.getElementById('pzcRail');
+        var navBadge = document.getElementById('pzcNavBadge');
+        var statusEl = document.getElementById('pzcStatus');
+        var metricSync = document.getElementById('pzcMetricSync');
+        var syncToggle = document.getElementById('pzcSyncToggle');
+        var tintLabel = document.getElementById('pzcTintLabel');
+        var swatchBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pzc-tint]'));
+        var tweakList = document.getElementById('pzcTweakList');
+        var appsGrid = document.getElementById('pzcAppsGrid');
+        var reviewList = document.getElementById('pzcReviewList');
+        var applyBtn = document.getElementById('pzcApplyBtn');
+        var discardBtn = document.getElementById('pzcDiscardBtn');
+        var progTrack = document.getElementById('pzcProgTrack');
+        var progFill = document.getElementById('pzcProgFill');
+
+        var tweaks = [
+          { id: 'dark', title: 'Dark Mode', desc: 'Windows shell and apps', orig: true, val: true },
+          { id: 'ext', title: 'Show File Extensions', desc: '.txt, .exe, .zip visible', orig: true, val: true },
+          { id: 'thispc', title: 'Open Explorer to This PC', desc: 'Skip Home view on launch', orig: false, val: false },
+          { id: 'edge', title: 'Edge Quiet Policies', desc: 'Disable startup boost & promo tabs', orig: true, val: true }
+        ];
+        var apps = [
+          { id: '7zip', name: '7-Zip', sub: 'Archive tool', sel: false },
+          { id: 'brave', name: 'Brave', sub: 'Privacy browser', sel: false },
+          { id: 'vlc', name: 'VLC', sub: 'Media player', sel: false },
+          { id: 'vscode', name: 'VS Code', sub: 'Code editor', sel: false },
+          { id: 'pt', name: 'PowerToys', sub: 'Utilities', sel: false },
+          { id: 'ev', name: 'Everything', sub: 'Instant search', sel: false }
+        ];
+        var origSync = true, stagedSync = true;
+        var origTint = 'Default', stagedTint = 'Default';
+        var origTintName = 'Titanium-Slate', stagedTintName = 'Titanium-Slate';
+
+        function switchTab(name, idx) {
+          tabBtns.forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-pzc-tab') === name ? 'true' : 'false'); });
+          panes.forEach(function (p) { p.classList.toggle('is-active', p.getAttribute('data-pzc-pane') === name); });
+          if (rail) rail.style.transform = 'translate3d(0,' + (idx * 35) + 'px,0)';
+        }
+
+        tabBtns.forEach(function (btn, idx) {
+          btn.addEventListener('click', function () { switchTab(btn.getAttribute('data-pzc-tab'), idx); });
+        });
+
+        function renderTweaks() {
+          tweakList.innerHTML = '';
+          tweaks.forEach(function (tw) {
+            var row = document.createElement('div');
+            row.className = 'pzc-row';
+            var left = document.createElement('div');
+            var t = document.createElement('div'); t.className = 'pzc-row-title'; t.textContent = tw.title;
+            var d = document.createElement('div'); d.className = 'pzc-row-desc'; d.textContent = tw.desc;
+            left.appendChild(t); left.appendChild(d);
+            var sw = document.createElement('button');
+            sw.type = 'button';
+            sw.className = 'pzc-switch';
+            sw.setAttribute('role', 'switch');
+            sw.setAttribute('aria-checked', tw.val ? 'true' : 'false');
+            sw.setAttribute('aria-label', tw.title);
+            sw.addEventListener('click', function () {
+              tw.val = !tw.val;
+              sw.setAttribute('aria-checked', tw.val ? 'true' : 'false');
+              statusEl.textContent = tw.title + ' staged (' + (tw.val ? 'ON' : 'OFF') + ').';
+              renderReview();
+            });
+            row.appendChild(left); row.appendChild(sw);
+            tweakList.appendChild(row);
+          });
+        }
+
+        function renderApps() {
+          appsGrid.innerHTML = '';
+          apps.forEach(function (app) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pzc-app-btn';
+            btn.setAttribute('aria-pressed', app.sel ? 'true' : 'false');
+            var n = document.createElement('span'); n.className = 'pzc-app-name'; n.textContent = app.name;
+            var s = document.createElement('span'); s.className = 'pzc-app-sub'; s.textContent = app.sub;
+            btn.appendChild(n); btn.appendChild(s);
+            btn.addEventListener('click', function () {
+              app.sel = !app.sel;
+              btn.setAttribute('aria-pressed', app.sel ? 'true' : 'false');
+              statusEl.textContent = app.sel ? app.name + ' queued for Winget.' : app.name + ' removed from queue.';
+              renderReview();
+            });
+            appsGrid.appendChild(btn);
+          });
+        }
+
+        function buildPending() {
+          var out = [];
+          tweaks.forEach(function (tw) {
+            if (tw.val !== tw.orig) {
+              out.push({ key: 'tw:' + tw.id, title: tw.title, from: tw.orig ? 'On' : 'Off', to: tw.val ? 'On' : 'Off' });
+            }
+          });
+          if (stagedTint !== origTint) {
+            out.push({ key: 'tint', title: 'Anodized icon finish', from: origTintName, to: stagedTintName });
+          }
+          if (stagedSync !== origSync) {
+            out.push({ key: 'sync', title: 'Icon sync task', from: origSync ? 'Enabled' : 'Off', to: stagedSync ? 'Enabled' : 'Off' });
+          }
+          apps.forEach(function (app) {
+            if (app.sel) out.push({ key: 'app:' + app.id, title: app.name, from: 'Queued', to: 'Winget' });
+          });
+          return out;
+        }
+
+        function syncIconControls() {
+          syncToggle.setAttribute('aria-checked', stagedSync ? 'true' : 'false');
+          metricSync.textContent = stagedSync ? 'Active' : 'Off';
+          metricSync.style.color = stagedSync ? '#34D399' : '#FBBF24';
+          swatchBtns.forEach(function (sw) {
+            sw.setAttribute('aria-pressed', sw.getAttribute('data-pzc-tint') === stagedTint ? 'true' : 'false');
+          });
+          tintLabel.textContent = '· ' + stagedTintName + (stagedTint !== origTint ? ' (staged)' : '');
+        }
+
+        function renderReview() {
+          var pending = buildPending();
+          navBadge.textContent = String(pending.length);
+          navBadge.hidden = pending.length === 0;
+          applyBtn.disabled = pending.length === 0;
+          discardBtn.disabled = pending.length === 0;
+          reviewList.innerHTML = '';
+
+          if (pending.length === 0) {
+            var empty = document.createElement('div');
+            empty.className = 'pzc-empty';
+            var st = document.createElement('strong'); st.textContent = 'No pending changes';
+            empty.appendChild(st);
+            empty.appendChild(document.createTextNode('Toggle any tweak, icon finish, or starter app to stage it here.'));
+            reviewList.appendChild(empty);
+            return;
+          }
+
+          pending.forEach(function (item) {
+            var row = document.createElement('div');
+            row.className = 'pzc-row';
+            var title = document.createElement('span');
+            title.className = 'pzc-row-title';
+            title.textContent = item.title;
+            var right = document.createElement('div');
+            right.style.cssText = 'display:flex;align-items:center;gap:6px;';
+            var pill = document.createElement('span');
+            pill.className = 'pzc-diff-pill';
+            pill.textContent = item.from + ' \u2192 ';
+            var toStrong = document.createElement('strong');
+            toStrong.textContent = item.to;
+            pill.appendChild(toStrong);
+            var rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'pzc-rm-btn';
+            rm.setAttribute('aria-label', 'Remove ' + item.title);
+            rm.textContent = '\u00D7';
+            rm.addEventListener('click', function () {
+              if (item.key.indexOf('tw:') === 0) {
+                var tid = item.key.slice(3);
+                tweaks.forEach(function (tw) { if (tw.id === tid) tw.val = tw.orig; });
+                renderTweaks();
+              } else if (item.key === 'tint') {
+                stagedTint = origTint; stagedTintName = origTintName; syncIconControls();
+              } else if (item.key === 'sync') {
+                stagedSync = origSync; syncIconControls();
+              } else if (item.key.indexOf('app:') === 0) {
+                var aid = item.key.slice(4);
+                apps.forEach(function (a) { if (a.id === aid) a.sel = false; });
+                renderApps();
+              }
+              renderReview();
+            });
+            right.appendChild(pill); right.appendChild(rm);
+            row.appendChild(title); row.appendChild(right);
+            reviewList.appendChild(row);
+          });
+        }
+
+        syncToggle.addEventListener('click', function () {
+          stagedSync = !stagedSync;
+          syncIconControls();
+          statusEl.textContent = 'Icon sync task staged (' + (stagedSync ? 'enabled' : 'off') + ').';
+          renderReview();
+        });
+
+        swatchBtns.forEach(function (sw) {
+          sw.addEventListener('click', function () {
+            stagedTint = sw.getAttribute('data-pzc-tint');
+            stagedTintName = sw.getAttribute('data-pzc-name');
+            syncIconControls();
+            statusEl.textContent = 'Staged icon finish ' + stagedTintName + '.';
+            renderReview();
+          });
+        });
+
+        discardBtn.addEventListener('click', function () {
+          tweaks.forEach(function (tw) { tw.val = tw.orig; });
+          apps.forEach(function (a) { a.sel = false; });
+          stagedSync = origSync;
+          stagedTint = origTint; stagedTintName = origTintName;
+          renderTweaks(); renderApps(); syncIconControls(); renderReview();
+          statusEl.textContent = 'Discarded all staged changes.';
+        });
+
+        applyBtn.addEventListener('click', function () {
+          var count = buildPending().length;
+          if (count === 0) return;
+          applyBtn.disabled = true;
+          discardBtn.disabled = true;
+          progTrack.hidden = false;
+          progFill.style.transform = 'scaleX(0.35)';
+          statusEl.textContent = 'Preview: applying ' + count + ' change(s)...';
+          setTimeout(function () {
+            progFill.style.transform = 'scaleX(1)';
+            tweaks.forEach(function (tw) { tw.orig = tw.val; });
+            apps.forEach(function (a) { a.sel = false; });
+            origSync = stagedSync;
+            origTint = stagedTint; origTintName = stagedTintName;
+            renderTweaks(); renderApps(); syncIconControls(); renderReview();
+            statusEl.textContent = 'Preview applied ' + count + ' change(s). Download Control for live Windows use.';
+            setTimeout(function () {
+              progTrack.hidden = true;
+              progFill.style.transform = 'scaleX(0)';
+            }, 380);
+          }, 260);
+        });
+
+        renderTweaks();
+        renderApps();
+        syncIconControls();
+        renderReview();
+      })();
+
+      /* ---------- 14. Progressive GitHub Release Downloads ---------- */
 
       if (typeof fetch === 'function' && typeof AbortController === 'function') {
         var ctrl = new AbortController();
@@ -3099,7 +3878,9 @@
             }
             if (release && Array.isArray(release.assets)) {
               var zip = release.assets.find(function (a) {
-                return a && typeof a.name === 'string' && a.name.toLowerCase().endsWith('.zip') && a.browser_download_url;
+                return a && typeof a.name === 'string' && a.name.toLowerCase().indexOf('zerobuilder') >= 0 && a.name.toLowerCase().endsWith('.zip') && a.browser_download_url;
+              }) || release.assets.find(function (a) {
+                return a && typeof a.name === 'string' && a.name.toLowerCase() === 'zerobuilder-win-x64.zip' && a.browser_download_url;
               });
               if (zip) {
                 document.querySelectorAll('[data-download-cta]').forEach(function (a) { a.href = zip.browser_download_url; });
@@ -3107,6 +3888,26 @@
             }
           })
           .catch(function () { clearTimeout(timer); });
+
+        var ctrl2 = new AbortController();
+        var timer2 = setTimeout(function () { ctrl2.abort(); }, 3500);
+        fetch('https://api.github.com/repos/SoimulAuriu2/project-zero-control/releases/latest', {
+          signal: ctrl2.signal,
+          headers: { Accept: 'application/vnd.github+json' }
+        })
+          .then(function (res) { if (!res.ok) throw new Error('status'); return res.json(); })
+          .then(function (release) {
+            clearTimeout(timer2);
+            if (release && Array.isArray(release.assets)) {
+              var exe = release.assets.find(function (a) {
+                return a && typeof a.name === 'string' && a.name.toLowerCase() === 'projectzerocontrol.exe' && a.browser_download_url;
+              });
+              if (exe) {
+                document.querySelectorAll('[data-control-download]').forEach(function (a) { a.href = exe.browser_download_url; });
+              }
+            }
+          })
+          .catch(function () { clearTimeout(timer2); });
       }
     })();
   </script>

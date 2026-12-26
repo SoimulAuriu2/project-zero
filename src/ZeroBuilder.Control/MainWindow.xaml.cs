@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -94,7 +95,6 @@ namespace ZeroBuilder.Control
             RefreshInstalledState();
             _originalIconTintHex = NormalizeTintHex(ControlEngine.DetectInstalledState().IconTintHex);
             _stagedIconTintHex = _originalIconTintHex;
-            LoadIconPreviews();
 
             _allTweaks = ControlEngine.LoadLiveTweaks();
             _originalTweakStates = _allTweaks.ToDictionary(t => t.Id, t => t.IsEnabled, StringComparer.OrdinalIgnoreCase);
@@ -104,9 +104,19 @@ namespace ZeroBuilder.Control
             ListStarterApps.ItemsSource = _apps;
             UpdateAppsSummary();
 
-            _originalIconSyncTask = ControlEngine.IsIconSyncTaskInstalled();
-            _stagedIconSyncTask = _originalIconSyncTask;
-            ChkIconSyncTask.IsChecked = _stagedIconSyncTask;
+            UpdateSyncMetric();
+            RefreshPendingChanges();
+
+            Loaded += MainWindow_Loaded;
+        }
+
+        private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            await LoadIconPreviewsAsync();
+            bool syncInstalled = await Task.Run(() => ControlEngine.IsIconSyncTaskInstalled());
+            _originalIconSyncTask = syncInstalled;
+            _stagedIconSyncTask = syncInstalled;
+            ChkIconSyncTask.IsChecked = syncInstalled;
             UpdateSyncMetric();
             RefreshPendingChanges();
         }
@@ -271,33 +281,38 @@ namespace ZeroBuilder.Control
             TxtMetricSync.Foreground = active ? EmeraldBrush : AmberBrush;
         }
 
-        private void LoadIconPreviews()
+        private async Task LoadIconPreviewsAsync()
         {
-            var items = new List<IconPreviewEntry>();
-            if (Directory.Exists(ControlEngine.IconsDir))
+            var (items, total) = await Task.Run(() =>
             {
-                foreach (var (file, label) in PreviewIcons)
+                var list = new List<IconPreviewEntry>();
+                int count = 0;
+                if (Directory.Exists(ControlEngine.IconsDir))
                 {
-                    string path = Path.Combine(ControlEngine.IconsDir, file);
-                    if (!File.Exists(path)) continue;
-                    try
+                    count = Directory.GetFiles(ControlEngine.IconsDir, "*.ico").Length;
+                    foreach (var (file, label) in PreviewIcons)
                     {
-                        byte[] bytes = File.ReadAllBytes(path);
-                        using (var ms = new MemoryStream(bytes))
+                        string path = Path.Combine(ControlEngine.IconsDir, file);
+                        if (!File.Exists(path)) continue;
+                        try
                         {
-                            var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                            BitmapSource best = dec.Frames.OrderByDescending(f => f.PixelWidth).First();
-                            best.Freeze();
-                            items.Add(new IconPreviewEntry(best, label));
+                            byte[] bytes = File.ReadAllBytes(path);
+                            using (var ms = new MemoryStream(bytes))
+                            {
+                                var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                                BitmapSource best = dec.Frames.OrderByDescending(f => f.PixelWidth).First();
+                                best.Freeze();
+                                list.Add(new IconPreviewEntry(best, label));
+                            }
                         }
+                        catch { }
                     }
-                    catch { }
                 }
-            }
+                return (list, count);
+            });
 
             ListIconPreviews.ItemsSource = items;
             TxtNoIconsHint.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            int total = Directory.Exists(ControlEngine.IconsDir) ? Directory.GetFiles(ControlEngine.IconsDir, "*.ico").Length : 0;
             TxtIconPreviewCount.Text = total > 0 ? $"{total} .ico files installed" : "Not installed yet";
         }
 
@@ -383,10 +398,11 @@ namespace ZeroBuilder.Control
             _stagedIconTintHex = _originalIconTintHex;
             SyncTintSwatchSelection(_stagedIconTintHex);
             TxtSelectedFinish.Text = FormatTintLabel(_stagedIconTintHex);
-            LoadIconPreviews();
-            _originalIconSyncTask = ControlEngine.IsIconSyncTaskInstalled();
-            _stagedIconSyncTask = _originalIconSyncTask;
-            ChkIconSyncTask.IsChecked = _stagedIconSyncTask;
+            await LoadIconPreviewsAsync();
+            bool syncInstalled = await Task.Run(() => ControlEngine.IsIconSyncTaskInstalled());
+            _originalIconSyncTask = syncInstalled;
+            _stagedIconSyncTask = syncInstalled;
+            ChkIconSyncTask.IsChecked = syncInstalled;
             UpdateSyncMetric();
             RefreshPendingChanges();
             BtnCheckUpdates.IsEnabled = true;
@@ -419,25 +435,46 @@ namespace ZeroBuilder.Control
                 changed ? SapphireBrush : EmeraldBrush);
         }
 
-        private void BtnSyncIcons_Click(object sender, RoutedEventArgs e)
+        private async void BtnSyncIcons_Click(object sender, RoutedEventArgs e)
         {
-            ControlEngine.SyncIcons(rebuildCache: true, restartExplorer: true);
-            LoadIconPreviews();
-            ShowToast("All 46 icons synced and icon cache rebuilt.");
+            var btn = sender as Button;
+            if (btn != null) btn.IsEnabled = false;
+            try
+            {
+                bool synced = await Task.Run(() => ControlEngine.SyncIcons(rebuildCache: true, restartExplorer: true));
+                await LoadIconPreviewsAsync();
+                ShowToast(
+                    synced ? "All 46 icons synced and icon cache rebuilt." : "No custom icons found yet. Run an update from the Updates tab first.",
+                    synced ? EmeraldBrush : AmberBrush);
+            }
+            finally
+            {
+                if (btn != null) btn.IsEnabled = true;
+            }
         }
 
-        private void BtnRestoreIcons_Click(object sender, RoutedEventArgs e)
+        private async void BtnRestoreIcons_Click(object sender, RoutedEventArgs e)
         {
-            ControlEngine.RestoreStockIcons();
-            _originalIconSyncTask = false;
-            _stagedIconSyncTask = false;
-            _originalIconTintHex = "Default";
-            _stagedIconTintHex = "Default";
-            ChkIconSyncTask.IsChecked = false;
-            UpdateSyncMetric();
-            RefreshInstalledState();
-            RefreshPendingChanges();
-            ShowToast("Restored stock Windows 11 icons.", AmberBrush);
+            var btn = sender as Button;
+            if (btn != null) btn.IsEnabled = false;
+            try
+            {
+                await Task.Run(() => ControlEngine.RestoreStockIcons());
+                _originalIconSyncTask = false;
+                _stagedIconSyncTask = false;
+                _originalIconTintHex = "Default";
+                _stagedIconTintHex = "Default";
+                ChkIconSyncTask.IsChecked = false;
+                UpdateSyncMetric();
+                RefreshInstalledState();
+                await LoadIconPreviewsAsync();
+                RefreshPendingChanges();
+                ShowToast("Restored stock Windows 11 icons.", AmberBrush);
+            }
+            finally
+            {
+                if (btn != null) btn.IsEnabled = true;
+            }
         }
 
         private void TintSwatch_Checked(object sender, RoutedEventArgs e)
@@ -503,19 +540,20 @@ namespace ZeroBuilder.Control
             }
         }
 
-        private void BtnRestartExplorer_Click(object sender, RoutedEventArgs e)
+        private async void BtnRestartExplorer_Click(object sender, RoutedEventArgs e)
         {
+            var btn = sender as Button;
+            if (btn != null) btn.IsEnabled = false;
             BannerRestartExplorer.Visibility = Visibility.Collapsed;
             try
             {
-                foreach (var p in Process.GetProcessesByName("explorer"))
-                {
-                    try { p.Kill(); p.WaitForExit(3000); } catch { }
-                }
-                Process.Start("explorer.exe");
+                await Task.Run(() => ControlEngine.RestartExplorerSafely());
                 ShowToast("File Explorer restarted.");
             }
-            catch { }
+            finally
+            {
+                if (btn != null) btn.IsEnabled = true;
+            }
         }
 
         private void BtnDismissBanner_Click(object sender, RoutedEventArgs e) =>
@@ -584,7 +622,7 @@ namespace ZeroBuilder.Control
             ShowToast(msg);
         }
 
-        private void BtnRestoreAll_Click(object sender, RoutedEventArgs e)
+        private async void BtnRestoreAll_Click(object sender, RoutedEventArgs e)
         {
             if (MessageBox.Show(
                 "Restore all Project Zero icons and optional policies back to stock Windows 11 defaults?\n\nYour personal files, installed apps, Defender, Store, and Windows Update will remain untouched.",
@@ -595,19 +633,29 @@ namespace ZeroBuilder.Control
                 return;
             }
 
-            ControlEngine.RestoreAllDefaults();
-            _allTweaks = ControlEngine.LoadLiveTweaks();
-            _originalTweakStates = _allTweaks.ToDictionary(t => t.Id, t => t.IsEnabled, StringComparer.OrdinalIgnoreCase);
-            ApplyTweakFilter();
-            _originalIconSyncTask = false;
-            _stagedIconSyncTask = false;
-            _originalIconTintHex = "Default";
-            _stagedIconTintHex = "Default";
-            ChkIconSyncTask.IsChecked = false;
-            UpdateSyncMetric();
-            RefreshInstalledState();
-            RefreshPendingChanges();
-            ShowToast("Restored stock Windows 11 icons and policies.", AmberBrush);
+            var btn = sender as Button;
+            if (btn != null) btn.IsEnabled = false;
+            try
+            {
+                await Task.Run(() => ControlEngine.RestoreAllDefaults());
+                _allTweaks = ControlEngine.LoadLiveTweaks();
+                _originalTweakStates = _allTweaks.ToDictionary(t => t.Id, t => t.IsEnabled, StringComparer.OrdinalIgnoreCase);
+                ApplyTweakFilter();
+                _originalIconSyncTask = false;
+                _stagedIconSyncTask = false;
+                _originalIconTintHex = "Default";
+                _stagedIconTintHex = "Default";
+                ChkIconSyncTask.IsChecked = false;
+                UpdateSyncMetric();
+                RefreshInstalledState();
+                await LoadIconPreviewsAsync();
+                RefreshPendingChanges();
+                ShowToast("Restored stock Windows 11 icons and policies.", AmberBrush);
+            }
+            finally
+            {
+                if (btn != null) btn.IsEnabled = true;
+            }
         }
 
         // ---- Review & Apply Tab ----
@@ -786,6 +834,7 @@ namespace ZeroBuilder.Control
 
             int completed = 0;
             bool anyShellTweakChanged = false;
+            var failures = new List<string>();
             string? wingetResult = null;
 
             void ReportStep(string label)
@@ -802,23 +851,25 @@ namespace ZeroBuilder.Control
 
             try
             {
-                await System.Threading.Tasks.Task.Run(() =>
+                await Task.Run(() =>
                 {
                     foreach (var tw in tweaksToApply)
                     {
                         ReportStep($"Applying {tw.Title}...");
-                        ControlEngine.ApplyTweak(tw.Id, tw.Enable);
-                        if (ShellRestartTweaks.Contains(tw.Id)) anyShellTweakChanged = true;
+                        var (ok, err) = ControlEngine.ApplyTweak(tw.Id, tw.Enable);
+                        if (!ok) failures.Add($"{tw.Title}: {err}");
+                        else if (ShellRestartTweaks.Contains(tw.Id)) anyShellTweakChanged = true;
                         completed++;
-                        ReportStep($"Applied {tw.Title}.");
+                        ReportStep(ok ? $"Applied {tw.Title}." : $"Skipped {tw.Title} ({err}).");
                     }
 
                     if (applyIconTint)
                     {
                         ReportStep($"Applying {FormatTintLabel(targetTint)}...");
-                        ControlEngine.ApplyIconTintAndSync(targetTint);
+                        var (ok, msg) = ControlEngine.ApplyIconTintAndSync(targetTint);
+                        if (!ok) failures.Add($"Icon finish: {msg}");
                         completed++;
-                        ReportStep("Icon finish applied.");
+                        ReportStep(msg);
                     }
 
                     if (applyIconSync)
@@ -840,7 +891,7 @@ namespace ZeroBuilder.Control
                     });
                 }
 
-                TxtReviewProgressLabel.Text = "All changes applied.";
+                TxtReviewProgressLabel.Text = failures.Count == 0 ? "All changes applied." : $"Completed with {failures.Count} warning(s).";
                 TxtReviewProgressPct.Text = "100%";
                 MotionHelper.AnimateScaleProgress(ReviewProgressScale, 1.0);
 
@@ -848,9 +899,10 @@ namespace ZeroBuilder.Control
                 _originalTweakStates = _allTweaks.ToDictionary(t => t.Id, t => t.IsEnabled, StringComparer.OrdinalIgnoreCase);
                 ApplyTweakFilter();
 
-                _originalIconSyncTask = ControlEngine.IsIconSyncTaskInstalled();
-                _stagedIconSyncTask = _originalIconSyncTask;
-                ChkIconSyncTask.IsChecked = _stagedIconSyncTask;
+                bool syncInstalled = await Task.Run(() => ControlEngine.IsIconSyncTaskInstalled());
+                _originalIconSyncTask = syncInstalled;
+                _stagedIconSyncTask = syncInstalled;
+                ChkIconSyncTask.IsChecked = syncInstalled;
                 UpdateSyncMetric();
 
                 _originalIconTintHex = NormalizeTintHex(ControlEngine.DetectInstalledState().IconTintHex);
@@ -860,19 +912,29 @@ namespace ZeroBuilder.Control
                 UpdateAppsSummary();
 
                 RefreshInstalledState();
-                LoadIconPreviews();
+                await LoadIconPreviewsAsync();
 
                 if (anyShellTweakChanged)
                 {
                     MotionHelper.AnimateBannerIn(BannerRestartExplorer);
                 }
 
-                string toast = wingetResult != null
-                    ? $"Applied {totalSteps - appsToInstall.Count} change(s). {wingetResult}"
-                    : anyShellTweakChanged
-                        ? $"Applied {totalSteps} change(s). Restart Explorer if shell items haven't updated."
-                        : $"Applied {totalSteps} change(s) cleanly.";
-                ShowToast(toast, EmeraldBrush);
+                int appliedOk = Math.Max(0, totalSteps - appsToInstall.Count - failures.Count);
+                string toast;
+                if (failures.Count > 0)
+                {
+                    toast = $"Applied {appliedOk} change(s); {failures.Count} warning(s): {failures[0]}";
+                    ShowToast(toast, AmberBrush);
+                }
+                else
+                {
+                    toast = wingetResult != null
+                        ? $"Applied {appliedOk} change(s). {wingetResult}"
+                        : anyShellTweakChanged
+                            ? $"Applied {totalSteps} change(s). Restart Explorer if shell items haven't updated."
+                            : $"Applied {totalSteps} change(s) cleanly.";
+                    ShowToast(toast, EmeraldBrush);
+                }
             }
             catch (Exception ex)
             {
@@ -900,9 +962,8 @@ namespace ZeroBuilder.Control
         {
             try
             {
-                const string logDir = @"C:\Windows\Setup\Scripts";
-                Directory.CreateDirectory(logDir);
-                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{logDir}\"") { UseShellExecute = true });
+                Directory.CreateDirectory(ControlEngine.LogsDir);
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{ControlEngine.LogsDir}\"") { UseShellExecute = true });
             }
             catch { }
         }
