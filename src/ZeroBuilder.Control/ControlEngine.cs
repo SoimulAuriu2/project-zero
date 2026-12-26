@@ -1217,7 +1217,9 @@ namespace ZeroBuilder.Control
             new StarterAppChoice("voidtools.Everything", "Everything", "Instant file search"),
             new StarterAppChoice("Microsoft.VisualStudioCode", "VS Code", "Code editor"),
             new StarterAppChoice("ShareX.ShareX", "ShareX", "Screenshots & capture"),
-            new StarterAppChoice("Obsidian.Obsidian", "Obsidian", "Local markdown notes")
+            new StarterAppChoice("Obsidian.Obsidian", "Obsidian", "Local markdown notes"),
+            new StarterAppChoice("OBSProject.OBSStudio", "OBS Studio", "Recording & streaming"),
+            new StarterAppChoice("RARLab.WinRAR", "WinRAR", "RAR & ZIP archiver")
         };
 
         private static byte[] TintIcoBytes(byte[] icoBytes, double targetHue, double targetSat)

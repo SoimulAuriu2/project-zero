@@ -104,6 +104,10 @@ public partial class MainWindow : Window
         {
             MotionHelper.AnimateSubtleSettle(ModInspectorCard);
         }
+        else if (e.PropertyName == nameof(MainViewModel.IsPreBuildDiffExpanded) && vm.IsPreBuildDiffExpanded && PreBuildDiffExpandedPanel is not null)
+        {
+            MotionHelper.AnimateSubtleSettle(PreBuildDiffExpandedPanel);
+        }
         else if (e.PropertyName is nameof(MainViewModel.IsBusy)
               or nameof(MainViewModel.IsoSummary)
               or nameof(MainViewModel.HasEditions))

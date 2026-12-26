@@ -155,6 +155,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _injectDriversToWinPe = true;
     private DriverFolderAuditResult? _driverAudit;
     private CancellationTokenSource? _driverAuditCts;
+    private bool _isPreBuildDiffExpanded;
     private ServicingExecutionReport? _lastServicingReport;
     private string _lastServicingSummary = string.Empty;
     private DependencyCheckResult _dependencyCheck = new(true, []);
@@ -261,6 +262,7 @@ public sealed class MainViewModel : ObservableObject
         ExportPresetCommand = new AsyncRelayCommand(ExportPresetInternalAsync, () => !IsBusy);
         CopyPreBuildDiffCommand = new RelayCommand(CopyPreBuildDiff);
         ExportPreBuildDiffCommand = new AsyncRelayCommand(ExportPreBuildDiffInternalAsync, () => !IsBusy);
+        TogglePreBuildDiffCommand = new RelayCommand(() => IsPreBuildDiffExpanded = !IsPreBuildDiffExpanded);
         CheckOrphanedMountsCommand = new AsyncRelayCommand(CheckOrphanedMountsInternalAsync, () => !IsBusy);
         BrowseDriverFolderCommand = new RelayCommand(BrowseDriverFolder, () => !IsBusy);
         ClearDriverFolderCommand = new RelayCommand(() => DriverFolderPath = string.Empty, () => !IsBusy && HasDriverFolder);
@@ -292,6 +294,7 @@ public sealed class MainViewModel : ObservableObject
                 or nameof(StarterAppsSummaryText) or nameof(AppsRemovedCount) or nameof(PrivacyEnabledCount))
             {
                 OnPropertyChanged(nameof(PreBuildDiffText));
+                OnPropertyChanged(nameof(PreBuildDiffCompactSummary));
             }
         };
 
@@ -1253,6 +1256,7 @@ public sealed class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(DriverAuditSummaryText));
                 OnPropertyChanged(nameof(DriverAuditDetailsText));
                 OnPropertyChanged(nameof(PreBuildDiffText));
+                OnPropertyChanged(nameof(PreBuildDiffCompactSummary));
             }
         }
     }
@@ -1270,6 +1274,29 @@ public sealed class MainViewModel : ObservableObject
         CurrentStyleAndOobeSettings,
         DriverAudit,
         _isoBuildMode);
+
+    public bool IsPreBuildDiffExpanded
+    {
+        get => _isPreBuildDiffExpanded;
+        set
+        {
+            if (SetProperty(ref _isPreBuildDiffExpanded, value))
+            {
+                OnPropertyChanged(nameof(PreBuildDiffToggleLabel));
+            }
+        }
+    }
+
+    public string PreBuildDiffToggleLabel => IsPreBuildDiffExpanded ? "Collapse" : "Expand";
+
+    public string PreBuildDiffCompactSummary
+    {
+        get
+        {
+            int lines = PreBuildDiffText.Split('\n').Length;
+            return $"Collapsed · {lines} lines · Click Expand to inspect full diff";
+        }
+    }
 
     public ObservableCollection<StarterAppItemViewModel> StarterApps { get; } = [];
 
@@ -1543,6 +1570,7 @@ public sealed class MainViewModel : ObservableObject
     public AsyncRelayCommand ExportPresetCommand { get; }
     public RelayCommand CopyPreBuildDiffCommand { get; }
     public AsyncRelayCommand ExportPreBuildDiffCommand { get; }
+    public RelayCommand TogglePreBuildDiffCommand { get; }
     public AsyncRelayCommand CheckOrphanedMountsCommand { get; }
     public RelayCommand BrowseDriverFolderCommand { get; }
     public RelayCommand ClearDriverFolderCommand { get; }
@@ -1738,6 +1766,7 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSelectedStarterApps));
         OnPropertyChanged(nameof(StarterAppsSummaryText));
         OnPropertyChanged(nameof(PreBuildDiffText));
+        OnPropertyChanged(nameof(PreBuildDiffCompactSummary));
         ClearStarterAppsCommand.RaiseCanExecuteChanged();
     }
 
@@ -2276,6 +2305,7 @@ public sealed class MainViewModel : ObservableObject
             }
             NotifyApprovalCounters();
             OnPropertyChanged(nameof(PreBuildDiffText));
+            OnPropertyChanged(nameof(PreBuildDiffCompactSummary));
             var blockedNote = blockedProtected > 0 ? $" ({blockedProtected} protected item(s) blocked)" : string.Empty;
             StatusMessage = $"Imported preset '{displayName}'{blockedNote}.";
         });
@@ -3060,6 +3090,7 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(AppsRemovedCount));
         OnPropertyChanged(nameof(PrivacyEnabledCount));
         OnPropertyChanged(nameof(PreBuildDiffText));
+        OnPropertyChanged(nameof(PreBuildDiffCompactSummary));
         RefreshDependencyChecks();
     }
 

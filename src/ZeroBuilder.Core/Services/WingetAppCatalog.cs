@@ -25,7 +25,9 @@ public static class WingetAppCatalog
         new("voidtools.Everything", "Everything", "Instant file search", "Utilities"),
         new("Microsoft.VisualStudioCode", "VS Code", "Code editor", "Tools"),
         new("ShareX.ShareX", "ShareX", "Screenshots & capture", "Utilities"),
-        new("Obsidian.Obsidian", "Obsidian", "Local markdown notes", "Tools")
+        new("Obsidian.Obsidian", "Obsidian", "Local markdown notes", "Tools"),
+        new("OBSProject.OBSStudio", "OBS Studio", "Recording & streaming", "Media"),
+        new("RARLab.WinRAR", "WinRAR", "RAR & ZIP archiver", "Utilities")
     ];
 
     public static IReadOnlyList<string> SanitizeIds(IEnumerable<string>? rawIds)

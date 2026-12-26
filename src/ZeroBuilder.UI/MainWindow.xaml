@@ -1252,29 +1252,70 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Plain Pre-Build Diff Card -->
+                            <!-- Plain Pre-Build Diff Card (compact by default, expandable) -->
                             <Border Style="{StaticResource SurfaceCardStyle}" Margin="0,0,0,16">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,10">
-                                        <StackPanel Margin="0,0,220,0">
+                                        <StackPanel Margin="0,0,285,0">
                                             <TextBlock Text="Pre-build diff" Style="{StaticResource SectionTitleStyle}" />
                                             <TextBlock Text="Exact summary of every package removed, policy set, driver audited, unattend setting, and starter app before building."
                                                        Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                                             <Button Style="{StaticResource GhostButtonStyle}" Content="Copy diff" Command="{Binding CopyPreBuildDiffCommand}" Margin="0,0,6,0" />
-                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Export .txt" Command="{Binding ExportPreBuildDiffCommand}" />
+                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Export .txt" Command="{Binding ExportPreBuildDiffCommand}" Margin="0,0,6,0" />
+                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="{Binding PreBuildDiffToggleLabel}" Command="{Binding TogglePreBuildDiffCommand}" />
                                         </StackPanel>
                                     </Grid>
-                                    <TextBox Text="{Binding PreBuildDiffText, Mode=OneWay}"
-                                             IsReadOnly="True"
-                                             FontFamily="Cascadia Mono, Consolas"
-                                             FontSize="11.5"
-                                             MaxHeight="220"
-                                             VerticalScrollBarVisibility="Auto"
-                                             HorizontalScrollBarVisibility="Auto"
-                                             TextWrapping="NoWrap"
-                                             AcceptsReturn="True" />
+                                    <Button Visibility="{Binding IsPreBuildDiffExpanded, Converter={StaticResource InvertBoolToVis}}"
+                                            Command="{Binding TogglePreBuildDiffCommand}"
+                                            Cursor="Hand"
+                                            FocusVisualStyle="{x:Null}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="CollapsedBd"
+                                                        Background="{StaticResource InputBrush}"
+                                                        BorderBrush="{StaticResource BorderHairlineBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8"
+                                                        Padding="12,9">
+                                                    <Grid>
+                                                        <TextBlock Text="{Binding PreBuildDiffCompactSummary}"
+                                                                   FontFamily="Cascadia Mono, Consolas"
+                                                                   FontSize="11.5"
+                                                                   Foreground="{StaticResource InkSecondaryBrush}"
+                                                                   VerticalAlignment="Center"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Margin="0,0,64,0" />
+                                                        <TextBlock Text="Expand"
+                                                                   FontSize="11.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource SapphireBrush}"
+                                                                   HorizontalAlignment="Right"
+                                                                   VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="CollapsedBd" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+                                                        <Setter TargetName="CollapsedBd" Property="Background" Value="{StaticResource ElevatedBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                    <Border x:Name="PreBuildDiffExpandedPanel"
+                                            Visibility="{Binding IsPreBuildDiffExpanded, Converter={StaticResource BoolToVis}}">
+                                        <TextBox Text="{Binding PreBuildDiffText, Mode=OneWay}"
+                                                 IsReadOnly="True"
+                                                 FontFamily="Cascadia Mono, Consolas"
+                                                 FontSize="11.5"
+                                                 Height="420"
+                                                 VerticalScrollBarVisibility="Auto"
+                                                 HorizontalScrollBarVisibility="Disabled"
+                                                 TextWrapping="Wrap"
+                                                 AcceptsReturn="True" />
+                                    </Border>
                                 </StackPanel>
                             </Border>
 

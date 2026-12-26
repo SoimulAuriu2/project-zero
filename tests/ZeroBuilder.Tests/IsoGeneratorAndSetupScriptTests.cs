@@ -537,7 +537,7 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
     [Fact]
     public void WingetCatalogAndDriverInjection_SanitizeIdsAndWireOfflineDism()
     {
-        Assert.Equal(12, WingetAppCatalog.All.Count);
+        Assert.Equal(14, WingetAppCatalog.All.Count);
         var sanitized = WingetAppCatalog.SanitizeIds(["brave.brave", "foo & calc.exe", "7zip.7zip", "BRAVE.BRAVE", ""]);
         Assert.Equal(["Brave.Brave", "7zip.7zip"], sanitized);
 

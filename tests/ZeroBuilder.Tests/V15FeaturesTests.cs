@@ -197,4 +197,12 @@ public sealed class V15FeaturesTests
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void WingetAppCatalog_IncludesObsStudioAndWinRar()
+    {
+        Assert.Equal(14, WingetAppCatalog.All.Count);
+        var sanitized = WingetAppCatalog.SanitizeIds(["obsproject.obsstudio", "rarlab.winrar"]);
+        Assert.Equal(["OBSProject.OBSStudio", "RARLab.WinRAR"], sanitized);
+    }
 }

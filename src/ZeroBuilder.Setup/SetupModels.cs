@@ -177,7 +177,9 @@ namespace ZeroBuilder.Setup
             new StarterAppOption("voidtools.Everything", "Everything", "Instant file search", "Utilities"),
             new StarterAppOption("Microsoft.VisualStudioCode", "VS Code", "Code editor", "Tools"),
             new StarterAppOption("ShareX.ShareX", "ShareX", "Screenshots & capture", "Utilities"),
-            new StarterAppOption("Obsidian.Obsidian", "Obsidian", "Local markdown notes", "Tools")
+            new StarterAppOption("Obsidian.Obsidian", "Obsidian", "Local markdown notes", "Tools"),
+            new StarterAppOption("OBSProject.OBSStudio", "OBS Studio", "Recording & streaming", "Media"),
+            new StarterAppOption("RARLab.WinRAR", "WinRAR", "RAR & ZIP archiver", "Utilities")
         };
     }
 }
