@@ -2809,7 +2809,7 @@
             <div class="control-actions">
               <a class="btn btn-primary" data-aura-download href="https://github.com/SoimulAuriu2/project-zero-aura/releases">Download ZERO AURA</a>
               <a class="btn btn-secondary" href="https://github.com/SoimulAuriu2/project-zero-aura">View source on GitHub</a>
-              <span class="aura-ver-tag" data-aura-ver>v1.0.0</span>
+              <span class="aura-ver-tag" data-aura-ver>v1.6</span>
             </div>
           </div>
 
@@ -4797,7 +4797,9 @@
             }
             if (release && Array.isArray(release.assets)) {
               var zip = release.assets.find(function (a) {
-                return a && typeof a.name === 'string' && a.name.toLowerCase().indexOf('zeroaura') >= 0 && a.name.toLowerCase().endsWith('.zip') && a.browser_download_url;
+                return a && typeof a.name === 'string' && a.name.toLowerCase() === 'zeroaura-win-x64.zip' && a.browser_download_url;
+              }) || release.assets.find(function (a) {
+                return a && typeof a.name === 'string' && a.name.toLowerCase().startsWith('zeroaura-') && a.name.toLowerCase().endsWith('.zip') && a.browser_download_url;
               });
               if (zip) {
                 document.querySelectorAll('[data-aura-download]').forEach(function (a) { a.href = zip.browser_download_url; });
