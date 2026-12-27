@@ -113,7 +113,7 @@ namespace ZeroBuilder.Control
 
             _closing = true;
             BtnAction.IsEnabled = false;
-            TxtHeadline.Text = "Stopping after current app...";
+            TxtHeadline.Text = "Cancelling starter app install...";
             TxtDetail.Text = "Already installed apps will remain on your PC.";
             try { _cts.Cancel(); } catch { }
         }

@@ -121,7 +121,7 @@ namespace ZeroBuilder.Control
 
     public static class ControlEngine
     {
-        public const string CurrentAppVersion = "1.5.14";
+        public const string CurrentAppVersion = "1.5.15";
         public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
         public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
         public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");
@@ -1929,6 +1929,305 @@ namespace ZeroBuilder.Control
             return found;
         }
 
+        private static readonly System.Text.RegularExpressions.Regex WingetByteRatioRegex =
+            new System.Text.RegularExpressions.Regex(
+                @"(\d+(?:[.,]\d+)?)\s*(B|KB|MB|GB)\s*/\s*(\d+(?:[.,]\d+)?)\s*(B|KB|MB|GB)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static double UnitMultiplier(string unit)
+        {
+            switch (unit.ToUpperInvariant())
+            {
+                case "GB": return 1024.0 * 1024.0 * 1024.0;
+                case "MB": return 1024.0 * 1024.0;
+                case "KB": return 1024.0;
+                default: return 1.0;
+            }
+        }
+
+        private static bool TryExtractWingetDownloadProgress(string text, out int pct, out string? sizeLabel)
+        {
+            pct = 0;
+            sizeLabel = null;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+
+            var m = WingetByteRatioRegex.Match(text);
+            if (m.Success)
+            {
+                string curRaw = m.Groups[1].Value.Replace(',', '.');
+                string curUnit = m.Groups[2].Value.ToUpperInvariant();
+                string totRaw = m.Groups[3].Value.Replace(',', '.');
+                string totUnit = m.Groups[4].Value.ToUpperInvariant();
+                if (double.TryParse(curRaw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double curVal) &&
+                    double.TryParse(totRaw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double totVal) &&
+                    totVal > 0)
+                {
+                    double curBytes = curVal * UnitMultiplier(curUnit);
+                    double totBytes = totVal * UnitMultiplier(totUnit);
+                    pct = Math.Max(0, Math.Min(100, (int)Math.Round(100.0 * curBytes / totBytes)));
+                    sizeLabel = $"{m.Groups[1].Value} {curUnit} / {m.Groups[3].Value} {totUnit}";
+                    return true;
+                }
+            }
+
+            int idx = text.IndexOf('%');
+            if (idx <= 0) return false;
+            int start = idx - 1;
+            while (start >= 0 && char.IsDigit(text[start])) start--;
+            start++;
+            if (start >= idx) return false;
+            if (int.TryParse(text.Substring(start, idx - start), out int val))
+            {
+                pct = Math.Max(0, Math.Min(100, val));
+                return true;
+            }
+            return false;
+        }
+
+        private static void KillProcessTree(Process process)
+        {
+            try
+            {
+                int pid = process.Id;
+                string tk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\taskkill.exe");
+                if (!File.Exists(tk)) tk = "taskkill.exe";
+                using (var killer = new Process())
+                {
+                    killer.StartInfo = new ProcessStartInfo
+                    {
+                        FileName = tk,
+                        Arguments = $"/PID {pid} /T /F",
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        WindowStyle = ProcessWindowStyle.Hidden
+                    };
+                    killer.Start();
+                    killer.WaitForExit(4000);
+                }
+            }
+            catch { }
+            try { if (!process.HasExited) process.Kill(); } catch { }
+        }
+
+        private static void UpdateWingetProgressFromLine(
+            string line,
+            string appName,
+            ref double curSliceFrac,
+            ref string lastPhase,
+            ref bool inSilentInstall,
+            double sliceStart,
+            double sliceEnd,
+            int indexOneBased,
+            int totalApps,
+            Action<int, string, string> reportProgress)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return;
+            string low = line.ToLowerInvariant();
+            double nextFrac = curSliceFrac;
+
+            if (low.Contains("found ") && curSliceFrac < 0.15)
+            {
+                nextFrac = 0.15;
+                lastPhase = $"Found {appName} — preparing download...";
+            }
+            else if (TryExtractWingetDownloadProgress(line, out int subPct, out string? sizeLabel))
+            {
+                nextFrac = Math.Max(curSliceFrac, 0.18 + 0.54 * (subPct / 100.0));
+                lastPhase = sizeLabel != null
+                    ? $"Downloading {appName} ({subPct}% · {sizeLabel})..."
+                    : $"Downloading {appName} ({subPct}%)...";
+            }
+            else if (low.Contains("downloading"))
+            {
+                nextFrac = Math.Max(curSliceFrac, Math.Min(0.64, curSliceFrac + 0.06));
+                lastPhase = $"Downloading {appName}...";
+            }
+            else if (low.Contains("verified installer hash"))
+            {
+                nextFrac = Math.Max(curSliceFrac, 0.75);
+                lastPhase = $"Verified installer hash for {appName}...";
+            }
+            else if (low.Contains("starting package install"))
+            {
+                inSilentInstall = true;
+                nextFrac = Math.Max(curSliceFrac, 0.82);
+                lastPhase = $"Installing {appName} silently...";
+            }
+            else if (low.Contains("successfully installed") || low.Contains("no available upgrade"))
+            {
+                inSilentInstall = true;
+                nextFrac = Math.Max(curSliceFrac, 0.98);
+                lastPhase = $"{appName} installed.";
+            }
+            else
+            {
+                return;
+            }
+
+            curSliceFrac = Math.Max(curSliceFrac, nextFrac);
+            int pct = (int)Math.Round(sliceStart + (sliceEnd - sliceStart) * curSliceFrac);
+            reportProgress(pct, $"Installing {indexOneBased} of {totalApps} · {appName}...", lastPhase);
+        }
+
+        private static void RunWingetSourceUpdateWithProgress(string wingetPath, Action<int, string, string> reportProgress, CancellationToken ct)
+        {
+            try
+            {
+                using (var p = new Process())
+                {
+                    p.StartInfo = new ProcessStartInfo
+                    {
+                        FileName = wingetPath,
+                        Arguments = "source update --name winget --disable-interactivity",
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true,
+                        WindowStyle = ProcessWindowStyle.Hidden
+                    };
+                    p.Start();
+                    _ = p.StandardOutput.ReadToEndAsync();
+                    _ = p.StandardError.ReadToEndAsync();
+
+                    var deadline = DateTime.UtcNow.AddSeconds(60);
+                    var lastTick = DateTime.UtcNow;
+                    int tickPct = 6;
+                    while (!p.WaitForExit(250))
+                    {
+                        if (ct.IsCancellationRequested || DateTime.UtcNow > deadline)
+                        {
+                            KillProcessTree(p);
+                            break;
+                        }
+                        if (tickPct < 9 && (DateTime.UtcNow - lastTick).TotalSeconds >= 2.5)
+                        {
+                            lastTick = DateTime.UtcNow;
+                            tickPct++;
+                            reportProgress(tickPct, "Updating Winget catalog...", "Refreshing Microsoft Winget package source...");
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private static int RunSingleWingetInstallWithProgress(
+            string wingetPath,
+            string id,
+            string name,
+            double sliceStart,
+            double sliceEnd,
+            int indexOneBased,
+            int totalApps,
+            Action<int, string, string> reportProgress,
+            CancellationToken ct)
+        {
+            using (var p = new Process())
+            {
+                p.StartInfo = new ProcessStartInfo
+                {
+                    FileName = wingetPath,
+                    Arguments = $"install --id \"{id}\" --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                p.Start();
+
+                var progressLock = new object();
+                double curSliceFrac = 0.05;
+                DateTime lastProgressUpdateUtc = DateTime.UtcNow;
+                bool inSilentInstall = false;
+                string lastPhase = $"Downloading {name} package manifest...";
+
+                var outReaderTask = Task.Run(() =>
+                {
+                    try
+                    {
+                        var buf = new char[256];
+                        var line = new StringBuilder();
+                        int n;
+                        while ((n = p.StandardOutput.Read(buf, 0, buf.Length)) > 0)
+                        {
+                            for (int k = 0; k < n; k++)
+                            {
+                                char ch = buf[k];
+                                if (ch == '\r' || ch == '\n')
+                                {
+                                    if (line.Length > 0)
+                                    {
+                                        string segment = line.ToString().Trim();
+                                        line.Clear();
+                                        lock (progressLock)
+                                        {
+                                            double prev = curSliceFrac;
+                                            UpdateWingetProgressFromLine(segment, name, ref curSliceFrac, ref lastPhase, ref inSilentInstall, sliceStart, sliceEnd, indexOneBased, totalApps, reportProgress);
+                                            if (curSliceFrac > prev) lastProgressUpdateUtc = DateTime.UtcNow;
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    line.Append(ch);
+                                }
+                            }
+                        }
+                        if (line.Length > 0)
+                        {
+                            string segment = line.ToString().Trim();
+                            lock (progressLock)
+                            {
+                                double prev = curSliceFrac;
+                                UpdateWingetProgressFromLine(segment, name, ref curSliceFrac, ref lastPhase, ref inSilentInstall, sliceStart, sliceEnd, indexOneBased, totalApps, reportProgress);
+                                if (curSliceFrac > prev) lastProgressUpdateUtc = DateTime.UtcNow;
+                            }
+                        }
+                    }
+                    catch { }
+                });
+                var errTask = p.StandardError.ReadToEndAsync();
+
+                var deadline = DateTime.UtcNow.AddMinutes(5);
+                while (!p.WaitForExit(250))
+                {
+                    if (ct.IsCancellationRequested || DateTime.UtcNow > deadline)
+                    {
+                        KillProcessTree(p);
+                        break;
+                    }
+
+                    int pctTick = -1;
+                    string phaseCopy = string.Empty;
+                    lock (progressLock)
+                    {
+                        if ((DateTime.UtcNow - lastProgressUpdateUtc).TotalSeconds >= 3.5)
+                        {
+                            double cap = inSilentInstall ? 0.95 : 0.70;
+                            if (curSliceFrac < cap)
+                            {
+                                lastProgressUpdateUtc = DateTime.UtcNow;
+                                curSliceFrac = Math.Min(cap, curSliceFrac + (inSilentInstall ? 0.025 : 0.04));
+                                pctTick = (int)Math.Round(sliceStart + (sliceEnd - sliceStart) * curSliceFrac);
+                                phaseCopy = lastPhase;
+                            }
+                        }
+                    }
+                    if (pctTick >= 0)
+                    {
+                        reportProgress(pctTick, $"Installing {indexOneBased} of {totalApps} · {name}...", phaseCopy);
+                    }
+                }
+
+                try { outReaderTask.Wait(1000); } catch { }
+                try { errTask.Wait(500); } catch { }
+                return p.HasExited ? p.ExitCode : -1;
+            }
+        }
+
         public static Task<(int Succeeded, int Total, bool Cancelled, string Summary)> InstallWingetAppsAsync(
             IReadOnlyList<(string Id, string Name)> apps,
             Action<int, string, string> reportProgress,
@@ -1948,7 +2247,11 @@ namespace ZeroBuilder.Control
             }
 
             reportProgress(6, "Updating Winget catalog...", "Refreshing Microsoft Winget package source...");
-            RunProcess(wingetPath!, "source update --name winget --disable-interactivity", 60000);
+            RunWingetSourceUpdateWithProgress(wingetPath!, reportProgress, ct);
+            if (ct.IsCancellationRequested)
+            {
+                return (0, apps.Count, true, $"Cancelled before installing apps.");
+            }
 
             int ok = 0;
             for (int i = 0; i < apps.Count; i++)
@@ -1959,11 +2262,17 @@ namespace ZeroBuilder.Control
                 }
 
                 var (id, name) = apps[i];
-                int pctStart = Math.Min(94, 10 + (int)Math.Round(85.0 * i / apps.Count));
+                double sliceStart = 10.0 + (88.0 * i / apps.Count);
+                double sliceEnd = 10.0 + (88.0 * (i + 1) / apps.Count);
+                int pctStart = (int)Math.Round(sliceStart);
                 reportProgress(pctStart, $"Installing {i + 1} of {apps.Count} · {name}...", $"Downloading and installing {id} via Microsoft Winget...");
-                int code = RunProcess(wingetPath!, $"install --id \"{id}\" --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 300000);
+                int code = RunSingleWingetInstallWithProgress(wingetPath!, id, name, sliceStart, sliceEnd, i + 1, apps.Count, reportProgress, ct);
+                if (ct.IsCancellationRequested)
+                {
+                    return (ok, apps.Count, true, $"Cancelled after {ok} of {apps.Count} app(s).");
+                }
                 if (code == 0 || code == unchecked((int)0x8A15002B)) ok++;
-                int pctDone = Math.Min(99, 10 + (int)Math.Round(88.0 * (i + 1) / apps.Count));
+                int pctDone = (int)Math.Round(sliceEnd);
                 reportProgress(pctDone, $"{name} {(code == 0 || code == unchecked((int)0x8A15002B) ? "installed" : "skipped")}", $"Completed {i + 1} of {apps.Count} starter app(s).");
             }
 

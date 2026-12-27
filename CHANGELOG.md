@@ -2,6 +2,12 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.5.15] - 2026-12-27
+
+### Fixed
+- **Winget corner progress stuck at `10%` until completion**: Added live `StandardOutput` streaming (`\r`/`\n`) with real Winget byte-ratio download parsing (`14.2 MB / 85.4 MB` -> exact `%` and MB label), monotonic progress, quiet silent-install heartbeat ticks (up to `95%`), and instant `taskkill` cancellation in **both** `ProjectZeroControl` (`ControlEngine.cs`) and `ProjectZeroSetup` (`SetupExecutor.cs`).
+- Synchronized `BuilderVersion` and landing page preview labels to `1.5.15`.
+
 ## [1.5.14] - 2026-12-27
 
 ### Fixed

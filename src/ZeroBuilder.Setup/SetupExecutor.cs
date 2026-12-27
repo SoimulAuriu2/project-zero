@@ -2008,7 +2008,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     }
                 }
 
-                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.14" : plan.BuilderVersion.Trim();
+                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.15" : plan.BuilderVersion.Trim();
                 string verFile = Path.Combine(installDir, "version.json");
                 if (!File.Exists(verFile))
                 {
@@ -2296,7 +2296,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 }
 
                 reportProgress(8, "Updating Winget catalog...", "Syncing Microsoft Winget package index...");
-                RunWingetSourceUpdate(wingetExe!, Log, ct);
+                RunWingetSourceUpdate(wingetExe!, Log, ct, reportProgress);
                 if (ct.IsCancellationRequested)
                 {
                     try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
@@ -2324,6 +2324,8 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
                         var progressLock = new object();
                         double curSliceFrac = 0.05;
+                        DateTime lastProgressUpdateUtc = DateTime.UtcNow;
+                        bool inSilentInstall = false;
                         string lastPhase = !string.IsNullOrWhiteSpace(pinnedVersion)
                             ? $"Downloading {name} v{pinnedVersion}..."
                             : $"Downloading {name} package manifest...";
@@ -2347,11 +2349,23 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                                                 line.Clear();
                                                 lock (progressLock)
                                                 {
-                                                    UpdateWingetProgressFromLine(segment, name, ref curSliceFrac, ref lastPhase, sliceStart, sliceEnd, idxOneBased, cleanIds.Count, reportProgress);
+                                                    double prev = curSliceFrac;
+                                                    UpdateWingetProgressFromLine(segment, name, ref curSliceFrac, ref lastPhase, ref inSilentInstall, sliceStart, sliceEnd, idxOneBased, cleanIds.Count, reportProgress);
+                                                    if (curSliceFrac > prev) lastProgressUpdateUtc = DateTime.UtcNow;
                                                 }
                                             }
                                         }
                                         else { line.Append(ch); }
+                                    }
+                                }
+                                if (line.Length > 0)
+                                {
+                                    string segment = line.ToString().Trim();
+                                    lock (progressLock)
+                                    {
+                                        double prev = curSliceFrac;
+                                        UpdateWingetProgressFromLine(segment, name, ref curSliceFrac, ref lastPhase, ref inSilentInstall, sliceStart, sliceEnd, idxOneBased, cleanIds.Count, reportProgress);
+                                        if (curSliceFrac > prev) lastProgressUpdateUtc = DateTime.UtcNow;
                                     }
                                 }
                             }
@@ -2360,32 +2374,32 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         var errTask = p.StandardError.ReadToEndAsync();
 
                         var deadline = DateTime.UtcNow.AddMinutes(8);
-                        var lastBump = DateTime.UtcNow;
-                        while (!p.WaitForExit(300))
+                        while (!p.WaitForExit(250))
                         {
                             if (ct.IsCancellationRequested || DateTime.UtcNow > deadline)
                             {
                                 KillProcessTree(p);
                                 break;
                             }
-                            if ((DateTime.UtcNow - lastBump).TotalSeconds >= 3.5)
+                            int pctTick = -1;
+                            string phaseCopy = string.Empty;
+                            lock (progressLock)
                             {
-                                int pctTick = -1;
-                                string phaseCopy = string.Empty;
-                                lock (progressLock)
+                                if ((DateTime.UtcNow - lastProgressUpdateUtc).TotalSeconds >= 3.5)
                                 {
-                                    if (curSliceFrac < 0.78)
+                                    double cap = inSilentInstall ? 0.95 : 0.70;
+                                    if (curSliceFrac < cap)
                                     {
-                                        lastBump = DateTime.UtcNow;
-                                        curSliceFrac = Math.Min(0.78, curSliceFrac + 0.06);
+                                        lastProgressUpdateUtc = DateTime.UtcNow;
+                                        curSliceFrac = Math.Min(cap, curSliceFrac + (inSilentInstall ? 0.025 : 0.04));
                                         pctTick = (int)Math.Round(sliceStart + (sliceEnd - sliceStart) * curSliceFrac);
                                         phaseCopy = lastPhase;
                                     }
                                 }
-                                if (pctTick >= 0)
-                                {
-                                    reportProgress(pctTick, $"Installing {name} ({idxOneBased}/{cleanIds.Count})...", phaseCopy);
-                                }
+                            }
+                            if (pctTick >= 0)
+                            {
+                                reportProgress(pctTick, $"Installing {name} ({idxOneBased}/{cleanIds.Count})...", phaseCopy);
                             }
                         }
 
@@ -2516,7 +2530,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             }
         }
 
-        private static void RunWingetSourceUpdate(string wingetExe, Action<string> log, CancellationToken ct)
+        private static void RunWingetSourceUpdate(string wingetExe, Action<string> log, CancellationToken ct, Action<int, string, string>? reportProgress = null)
         {
             try
             {
@@ -2537,12 +2551,20 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     _ = p.StandardError.ReadToEndAsync();
 
                     var deadline = DateTime.UtcNow.AddSeconds(90);
+                    var lastTick = DateTime.UtcNow;
+                    int tickPct = 8;
                     while (!p.WaitForExit(300))
                     {
                         if (ct.IsCancellationRequested || DateTime.UtcNow > deadline)
                         {
                             KillProcessTree(p);
                             break;
+                        }
+                        if (reportProgress != null && tickPct < 11 && (DateTime.UtcNow - lastTick).TotalSeconds >= 2.5)
+                        {
+                            lastTick = DateTime.UtcNow;
+                            tickPct++;
+                            reportProgress(tickPct, "Updating Winget catalog...", "Syncing Microsoft Winget package index...");
                         }
                     }
 
@@ -2558,11 +2580,56 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             }
         }
 
+        private static readonly System.Text.RegularExpressions.Regex WingetByteRatioRegex =
+            new System.Text.RegularExpressions.Regex(
+                @"(\d+(?:[.,]\d+)?)\s*(B|KB|MB|GB)\s*/\s*(\d+(?:[.,]\d+)?)\s*(B|KB|MB|GB)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static double UnitMultiplier(string unit)
+        {
+            switch (unit.ToUpperInvariant())
+            {
+                case "GB": return 1024.0 * 1024.0 * 1024.0;
+                case "MB": return 1024.0 * 1024.0;
+                case "KB": return 1024.0;
+                default: return 1.0;
+            }
+        }
+
+        public static bool TryExtractWingetDownloadProgress(string text, out int pct, out string? sizeLabel)
+        {
+            pct = 0;
+            sizeLabel = null;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+
+            var m = WingetByteRatioRegex.Match(text);
+            if (m.Success)
+            {
+                string curRaw = m.Groups[1].Value.Replace(',', '.');
+                string curUnit = m.Groups[2].Value.ToUpperInvariant();
+                string totRaw = m.Groups[3].Value.Replace(',', '.');
+                string totUnit = m.Groups[4].Value.ToUpperInvariant();
+                if (double.TryParse(curRaw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double curVal) &&
+                    double.TryParse(totRaw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double totVal) &&
+                    totVal > 0)
+                {
+                    double curBytes = curVal * UnitMultiplier(curUnit);
+                    double totBytes = totVal * UnitMultiplier(totUnit);
+                    pct = Math.Max(0, Math.Min(100, (int)Math.Round(100.0 * curBytes / totBytes)));
+                    sizeLabel = $"{m.Groups[1].Value} {curUnit} / {m.Groups[3].Value} {totUnit}";
+                    return true;
+                }
+            }
+
+            return TryExtractPercent(text, out pct);
+        }
+
         private static void UpdateWingetProgressFromLine(
             string line,
             string appName,
             ref double curSliceFrac,
             ref string lastPhase,
+            ref bool inSilentInstall,
             double sliceStart,
             double sliceEnd,
             int indexOneBased,
@@ -2573,37 +2640,38 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             string low = line.ToLowerInvariant();
             double nextFrac = curSliceFrac;
 
-            if (low.Contains("found ") && curSliceFrac < 0.20)
+            if (low.Contains("found ") && curSliceFrac < 0.15)
             {
-                nextFrac = 0.20;
-                lastPhase = $"Preparing {appName} installer...";
+                nextFrac = 0.15;
+                lastPhase = $"Found {appName} — preparing download...";
             }
-            else if (low.Contains("downloading") || low.Contains("mb /") || low.Contains("kb /"))
+            else if (TryExtractWingetDownloadProgress(line, out int subPct, out string? sizeLabel))
             {
-                if (TryExtractPercent(line, out int subPct))
-                {
-                    nextFrac = Math.Max(curSliceFrac, 0.22 + 0.43 * (subPct / 100.0));
-                    lastPhase = $"Downloading {appName} ({subPct}%)...";
-                }
-                else
-                {
-                    nextFrac = Math.Max(curSliceFrac, Math.Min(0.60, curSliceFrac + 0.08));
-                    lastPhase = $"Downloading {appName}...";
-                }
+                nextFrac = Math.Max(curSliceFrac, 0.18 + 0.54 * (subPct / 100.0));
+                lastPhase = sizeLabel != null
+                    ? $"Downloading {appName} ({subPct}% · {sizeLabel})..."
+                    : $"Downloading {appName} ({subPct}%)...";
+            }
+            else if (low.Contains("downloading"))
+            {
+                nextFrac = Math.Max(curSliceFrac, Math.Min(0.64, curSliceFrac + 0.06));
+                lastPhase = $"Downloading {appName}...";
             }
             else if (low.Contains("verified installer hash"))
             {
-                nextFrac = Math.Max(curSliceFrac, 0.72);
+                nextFrac = Math.Max(curSliceFrac, 0.75);
                 lastPhase = $"Verified installer hash for {appName}...";
             }
             else if (low.Contains("starting package install"))
             {
+                inSilentInstall = true;
                 nextFrac = Math.Max(curSliceFrac, 0.82);
                 lastPhase = $"Installing {appName} silently...";
             }
             else if (low.Contains("successfully installed") || low.Contains("no available upgrade"))
             {
-                nextFrac = 0.98;
+                inSilentInstall = true;
+                nextFrac = Math.Max(curSliceFrac, 0.98);
                 lastPhase = $"{appName} installed.";
             }
             else
@@ -2611,7 +2679,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 return;
             }
 
-            curSliceFrac = nextFrac;
+            curSliceFrac = Math.Max(curSliceFrac, nextFrac);
             int pct = (int)Math.Round(sliceStart + (sliceEnd - sliceStart) * curSliceFrac);
             reportProgress(pct, $"Installing {appName} ({indexOneBased}/{totalApps})...", lastPhase);
         }
