@@ -216,6 +216,8 @@ public sealed class V158SecurityAndFixesTests
         Assert.Contains("AppPrivacy", restore);
         Assert.Contains("LocationAndSensors", restore);
         Assert.Contains("ConfigureStartPins", restore);
+        Assert.Contains("AllowNewsAndInterests", restore);
+        Assert.Contains("AllowTelemetry", restore);
         Assert.Contains("edgeupdate", restore);
     }
 

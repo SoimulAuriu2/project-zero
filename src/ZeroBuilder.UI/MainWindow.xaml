@@ -1591,14 +1591,20 @@
                         <!-- Credits & Repository -->
                         <Border Grid.Row="3" Margin="0,12,0,0" Padding="4,2">
                             <Grid>
-                                <TextBlock Style="{StaticResource CaptionTextStyle}"
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Style="{StaticResource CaptionTextStyle}"
                                            VerticalAlignment="Center"
-                                           HorizontalAlignment="Left">
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,0,16,0">
                                     <Run Text="Zero Builder " />
                                     <Run Text="{Binding AppVersionDisplay, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource InkPrimaryBrush}" />
-                                    <Run Text=" · Made by SoimulAuriu · GPL-3.0 open-source Windows 11 customizer" />
+                                    <Run Text=" · Made by SoimulAuriu · GPL-3.0" />
                                 </TextBlock>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                                     <Button Style="{StaticResource GhostButtonStyle}"
                                             Content="Wallpapers · ilyamiro/shell-wallpapers"
                                             Command="{Binding OpenShellWallpapersRepoCommand}"

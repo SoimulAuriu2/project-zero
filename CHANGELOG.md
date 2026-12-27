@@ -2,6 +2,13 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.5.10] - 2026-12-27
+
+### Fixed
+- **`Settings & diagnostics` footer overlap**: Converted the footer credits container in `ZeroBuilder.UI/MainWindow.xaml` to a 2-column `Grid` (`*` / `Auto`) with `TextTrimming="CharacterEllipsis"` and right margin so the version/license text never overlaps the `Wallpapers · ilyamiro/shell-wallpapers` button.
+- **Windows 11 `26H2` `Dsh` / `DataCollection` value cleanup**: Updated `ControlEngine.ApplyTweak` (`hide-widgets`, `disable-telemetry`), `ControlEngine.RestoreAllDefaults`, and `SetupScriptGenerator.GenerateRestoreDefaultsScript` (`Restore-Defaults.ps1`) to explicitly delete `AllowNewsAndInterests` and `AllowTelemetry` values before attempting best-effort `DeleteSubKeyTree`, since Windows 11 `26H2` blocks deleting the `Dsh` subkey directly.
+- Synchronized `BuilderVersion` and landing page preview labels to `1.5.10`.
+
 ## [1.5.9] - 2026-12-26
 
 ### Fixed

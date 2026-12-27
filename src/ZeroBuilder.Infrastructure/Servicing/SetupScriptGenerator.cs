@@ -698,6 +698,8 @@ public static class SetupScriptGenerator
         sb.AppendLine("    foreach ($sysName in @('EnableActivityFeed','PublishUserActivities','UploadUserActivities')) {");
         sb.AppendLine("        Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System' -Name $sysName -ErrorAction SilentlyContinue");
         sb.AppendLine("    }");
+        sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh' -Name 'AllowNewsAndInterests' -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection' -Name 'AllowTelemetry' -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services' -Name 'fAllowToGetHelp' -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Start' -Name 'ConfigureStartPins' -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Scan' -Name 'AvgCPULoadFactor' -ErrorAction SilentlyContinue");

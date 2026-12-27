@@ -121,7 +121,7 @@ namespace ZeroBuilder.Control
 
     public static class ControlEngine
     {
-        public const string CurrentAppVersion = "1.5.9";
+        public const string CurrentAppVersion = "1.5.10";
         public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
         public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
         public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");
@@ -1489,7 +1489,11 @@ namespace ZeroBuilder.Control
                 case "hide-widgets":
                     try { Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", enable ? 0 : 1, RegistryValueKind.DWord); } catch { }
                     if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, RegistryValueKind.DWord);
-                    else { try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Dsh", false); } catch { } }
+                    else
+                    {
+                        try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Dsh", true)?.DeleteValue("AllowNewsAndInterests", false); } catch { }
+                        try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Dsh", false); } catch { }
+                    }
                     break;
                 case "taskbar-left":
                     Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAl", enable ? 0 : 1, RegistryValueKind.DWord);
@@ -1504,6 +1508,7 @@ namespace ZeroBuilder.Control
                     }
                     else
                     {
+                        try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", true)?.DeleteValue("AllowTelemetry", false); } catch { }
                         try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", false); } catch { }
                         try
                         {
@@ -1697,7 +1702,11 @@ namespace ZeroBuilder.Control
                     }
                     else
                     {
-                        try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", false); } catch { }
+                        try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Dsh", true)?.DeleteValue("AllowNewsAndInterests", false); } catch { }
+            try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Dsh", false); } catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", true)?.DeleteValue("AllowTelemetry", false); } catch { }
+            try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", false); } catch { }
+            try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", false); } catch { }
                         Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Allow", RegistryValueKind.String);
                         Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", "Value", "Allow", RegistryValueKind.String);
                     }
@@ -1965,6 +1974,10 @@ namespace ZeroBuilder.Control
                 }
             }
             catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Dsh", true)?.DeleteValue("AllowNewsAndInterests", false); } catch { }
+            try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Dsh", false); } catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", true)?.DeleteValue("AllowTelemetry", false); } catch { }
+            try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", false); } catch { }
             try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", false); } catch { }
             try
             {
