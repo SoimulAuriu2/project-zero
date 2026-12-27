@@ -540,6 +540,21 @@
       gap: 12px;
     }
 
+    .hero-trust-note {
+      margin: 12px 0 0;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      color: var(--ink-tertiary);
+    }
+    .hero-trust-note a {
+      color: var(--ink-secondary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .hero-trust-note a:hover { color: var(--ink-primary); }
+    }
+
     .hero-showcase {
       min-width: 0;
       display: flex;
@@ -1868,6 +1883,72 @@
     }
     .pzc-footer-right { color: #5D6577; white-space: nowrap; }
 
+    /* ZERO AURA Companion Section */
+    .aura-showcase {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+    .aura-plinth {
+      position: relative;
+      width: 100%;
+      padding: 18px;
+      border-radius: 16px;
+      background: var(--studio-plate);
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 0 var(--specular-top), var(--shadow-frame);
+    }
+    .aura-frame {
+      display: block;
+      width: 100%;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 11px;
+      overflow: hidden;
+      background-color: #0E1016;
+      cursor: zoom-in;
+      transition: border-color 180ms ease;
+    }
+    .aura-frame:hover { border-color: var(--accent-border); }
+    .aura-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      transition: opacity 150ms var(--ease-out), transform 170ms var(--ease-out);
+    }
+    .aura-frame.is-swapping img {
+      opacity: 0.25;
+      transform: scale(0.988);
+    }
+    .aura-caption-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      padding: 0 4px;
+      font-size: 0.82rem;
+      color: var(--ink-secondary);
+    }
+    .aura-caption-bar strong { color: var(--ink-primary); font-weight: 600; }
+    .aura-head-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .aura-head-row img { width: 32px; height: 32px; display: block; flex-shrink: 0; }
+    .aura-head-row .section-title { margin: 0; }
+    .aura-ver-tag {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--ink-secondary);
+    }
+
     /* Workflow & Recovery */
     .split-two {
       display: grid;
@@ -2103,6 +2184,7 @@
         <a class="nav-link" href="#presets">Presets</a>
         <a class="nav-link" href="#icons">Icons</a>
         <a class="nav-link" href="#control">Control</a>
+        <a class="nav-link" href="#aura">Aura</a>
         <a class="nav-link" href="#recovery">Recovery</a>
       </nav>
 
@@ -2135,6 +2217,7 @@
     <a href="#presets">Presets</a>
     <a href="#icons">Icons</a>
     <a href="#control">Control</a>
+    <a href="#aura">Aura</a>
     <a href="#recovery">Recovery</a>
     <a href="https://github.com/SoimulAuriu2/project-zero">Source on GitHub</a>
     <a class="btn btn-primary" data-download-cta href="https://github.com/SoimulAuriu2/project-zero/releases/latest">Download for Windows 11</a>
@@ -2151,6 +2234,7 @@
             <a class="btn btn-primary" data-download-cta href="https://github.com/SoimulAuriu2/project-zero/releases/latest">Download for Windows 11</a>
             <a class="btn btn-secondary" href="https://github.com/SoimulAuriu2/project-zero">Source on GitHub</a>
           </div>
+          <p class="hero-trust-note h-anim h-cta">Unsigned GPL-3.0 release &middot; Built publicly via GitHub Actions &middot; Verify SHA-256 on <a href="https://github.com/SoimulAuriu2/project-zero/releases">Releases</a></p>
         </div>
 
         <div class="hero-showcase h-anim h-stage">
@@ -2678,6 +2762,79 @@
       </div>
     </section>
 
+    <!-- ZERO AURA Personalization Suite -->
+    <section class="section reveal" id="aura">
+      <div class="container">
+        <div class="section-header">
+          <div class="aura-head-row">
+            <img src="docs/assets/aura/zero-aura-logo.svg" alt="" width="32" height="32">
+            <h2 class="section-title">ZERO AURA</h2>
+          </div>
+          <p class="section-desc">An optional, per-user Windows 11 desktop companion that pairs with Project Zero or runs standalone on any Windows 11 PC. Starts quietly in your tray with zero <code>explorer.exe</code> DLL injection and explicit snapshot rollback.</p>
+        </div>
+
+        <div class="pzc-spec-strip" aria-label="ZERO AURA specifications">
+          <span class="pzc-spec-pill"><strong>0 DLLs</strong> patched (safe under sfc /scannow)</span>
+          <span class="pzc-spec-pill"><strong>149 MB</strong> tray footprint (auto-pauses in games)</span>
+          <span class="pzc-spec-pill"><strong>Reversible</strong> explicit snapshot restore</span>
+        </div>
+
+        <div class="control-grid">
+          <div>
+            <div class="control-features">
+              <div class="control-feat">
+                <h3>Frosted Floating Dock and native tray</h3>
+                <p>Replaces the native taskbar with zero white flash, opens the real populated Windows 11 system tray overflow right above the chevron, and automatically restores the stock taskbar whenever you exit.</p>
+              </div>
+              <div class="control-feat">
+                <h3>Custom Start Menu on Windows key</h3>
+                <p>Frosted launcher with async app search, Compact, Balanced, and Expanded sizing, live glass opacity, toggleable quick folders and all-apps list, and right-click Pin/Unpin. Every Win+key shortcut stays native.</p>
+              </div>
+              <div class="control-feat">
+                <h3>9 desktop widgets with live occlusion</h3>
+                <p>Analog and digital clocks, CPU/GPU/RAM rings, Now Playing media controls, Weather, Calendar, Battery, Focus Timer, and Quick Notes. Stops consuming CPU when covered by apps or fullscreen games.</p>
+              </div>
+              <div class="control-feat">
+                <h3>Project Zero harmony and cursors</h3>
+                <p>Auto-detects Project Zero Control and Titanium-Slate icons on Project Zero installs, bundles Jepri Creations W11 Concept cursors, plays behind-icon wallpaper transitions, and restores stock Windows in one click.</p>
+              </div>
+            </div>
+
+            <div class="pzc-safety-note">
+              <strong>Reversible by design:</strong> Every theme, icon, cursor, sound, and taskbar change writes an explicit restoration snapshot before applying. No protected Windows binaries are modified, and Secure Boot, BitLocker, and Defender remain untouched.
+            </div>
+
+            <div class="control-actions">
+              <a class="btn btn-primary" data-aura-download href="https://github.com/SoimulAuriu2/project-zero-aura/releases/latest">Download ZERO AURA</a>
+              <a class="btn btn-secondary" href="https://github.com/SoimulAuriu2/project-zero-aura">View source on GitHub</a>
+              <span class="aura-ver-tag" data-aura-ver>v1.0.0</span>
+            </div>
+          </div>
+
+          <div class="aura-showcase">
+            <div class="aura-plinth">
+              <button class="aura-frame" id="auraPreviewBtn" type="button" aria-label="Open ZERO AURA screenshot in lightbox">
+                <img id="auraPreviewImg" src="docs/assets/aura/widgets-showcase.png" alt="ZERO AURA frosted desktop widgets with clock, CPU/GPU/RAM stats, weather, media player, and floating dock" width="1280" height="800" loading="lazy" decoding="async">
+              </button>
+            </div>
+
+            <div class="seg-bar" role="tablist" aria-label="ZERO AURA preview" id="auraSceneBar">
+              <span class="seg-indicator" aria-hidden="true"></span>
+              <button class="seg-btn" type="button" role="tab" data-aura-scene="widgets" aria-selected="true">Widgets &amp; Dock</button>
+              <button class="seg-btn" type="button" role="tab" data-aura-scene="start" aria-selected="false">Start Menu</button>
+              <button class="seg-btn" type="button" role="tab" data-aura-scene="center" aria-selected="false">Personalization</button>
+              <button class="seg-btn" type="button" role="tab" data-aura-scene="dock" aria-selected="false">Floating Dock</button>
+            </div>
+
+            <div class="aura-caption-bar">
+              <span id="auraCaptionTitle"><strong>9 frosted widgets</strong> with zero-opacity float mode and live occlusion</span>
+              <span>Click image to inspect</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- How a Build Runs & One-Click Recovery -->
     <section class="section reveal" id="recovery">
       <div class="container split-two">
@@ -2783,12 +2940,13 @@
         <div class="footer-links">
           <a href="https://github.com/SoimulAuriu2/project-zero">GitHub</a>
           <a href="https://github.com/SoimulAuriu2/project-zero-control">Control App</a>
+          <a href="#aura">ZERO AURA</a>
           <a href="https://github.com/SoimulAuriu2/project-zero/releases">Releases</a>
           <a href="https://github.com/SoimulAuriu2/project-zero/issues">Issues</a>
           <a href="https://github.com/SoimulAuriu2/project-zero/discussions">Discussions</a>
           <a href="https://github.com/SoimulAuriu2/project-zero/blob/main/LICENSE">License</a>
           <a href="https://ko-fi.com/soimulauriu">Ko-fi</a>
-          <a href="https://showoff.build" rel="nofollow noopener" target="_blank">showoff build</a>
+          <a href="https://showoff.build/p/AJ_5kaEBovEleLCa" rel="noopener" target="_blank">showoff.build</a>
         </div>
       </div>
       <div class="footer-legal">
@@ -4457,6 +4615,125 @@
         renderReview();
       })();
 
+      /* ---------- 13a. Reliable section jumps (corrects for late layout shifts) ---------- */
+      (function () {
+        function headerOffset() {
+          var h = document.querySelector('.site-header');
+          return (h ? h.offsetHeight : 64) + 12;
+        }
+        function jump(id, smooth) {
+          var el = document.getElementById(id);
+          if (!el) return;
+          var y = el.getBoundingClientRect().top + window.pageYOffset - headerOffset();
+          window.scrollTo({ top: Math.max(0, y), behavior: smooth ? 'smooth' : 'auto' });
+        }
+        document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+          var id = (a.getAttribute('href') || '').slice(1);
+          if (!id || id === 'main' || id === 'top' || !document.getElementById(id)) return;
+          a.addEventListener('click', function (e) {
+            e.preventDefault();
+            jump(id, false);
+            // Lazy images, canvases and reveal animations above the target can shift layout; re-correct.
+            [120, 350, 800].forEach(function (ms) { setTimeout(function () { jump(id, false); }, ms); });
+            if (history.replaceState) history.replaceState(null, '', '#' + id);
+            var drawer = document.getElementById('mobileDrawer');
+            if (drawer && drawer.classList.contains('is-open')) {
+              var t = document.getElementById('menuToggle');
+              if (t) t.click();
+            }
+          });
+        });
+      })();
+
+      /* ---------- 13b. ZERO AURA Interactive Gallery ---------- */
+      (function () {
+        var auraBar = document.getElementById('auraSceneBar');
+        var auraBtn = document.getElementById('auraPreviewBtn');
+        var auraImg = document.getElementById('auraPreviewImg');
+        var auraCap = document.getElementById('auraCaptionTitle');
+        if (!auraBar || !auraBtn || !auraImg) return;
+
+        var updateAuraPill = setupSlidingIndicator(auraBar);
+        if (updateAuraPill) {
+          requestAnimationFrame(function () { updateAuraPill(true); });
+        }
+
+        var auraScenes = {
+          widgets: {
+            src: 'docs/assets/aura/widgets-showcase.png',
+            alt: 'ZERO AURA frosted desktop widgets with analog clock, digital clock, CPU/GPU/RAM stats, weather, now playing, and floating dock',
+            title: '9 frosted widgets',
+            desc: 'with zero-opacity float mode and live occlusion'
+          },
+          start: {
+            src: 'docs/assets/aura/start-menu.png',
+            alt: 'ZERO AURA frosted Custom Start Menu with search bar, pinned apps grid, all apps list, quick folders, and power menu',
+            title: 'Custom Start Menu',
+            desc: 'opens on the Windows key with Compact, Balanced, and Expanded sizes'
+          },
+          center: {
+            src: 'docs/assets/aura/overview-dark.png',
+            alt: 'ZERO AURA Personalization Center overview showing active theme, wallpaper, icons, cursors, and Project Zero sync status',
+            title: 'Personalization Center',
+            desc: 'unified control for themes, icons, cursors, sounds, and snapshots'
+          },
+          dock: {
+            src: 'docs/assets/aura/dock-closeup.png',
+            alt: 'ZERO AURA frosted Floating Dock with Windows 11 logo, running indicators, native tray chevron, and clock',
+            title: 'Floating Dock',
+            desc: 'replaces the native taskbar with zero flash and live Windows tray'
+          }
+        };
+
+        var currentAuraKey = 'widgets';
+        var auraSwapId = 0;
+
+        auraBar.querySelectorAll('[data-aura-scene]').forEach(function (tab) {
+          tab.addEventListener('click', function () {
+            var key = tab.getAttribute('data-aura-scene');
+            var sc = auraScenes[key];
+            if (!sc || key === currentAuraKey) return;
+            currentAuraKey = key;
+            var rid = ++auraSwapId;
+
+            auraBar.querySelectorAll('[data-aura-scene]').forEach(function (b) {
+              b.setAttribute('aria-selected', b === tab ? 'true' : 'false');
+            });
+            if (updateAuraPill) updateAuraPill(false);
+
+            auraBtn.classList.add('is-swapping');
+            setTimeout(function () {
+              if (rid !== auraSwapId) return;
+              auraImg.src = sc.src;
+              auraImg.alt = sc.alt;
+              if (auraCap) {
+                auraCap.innerHTML = '<strong>' + sc.title + '</strong> ' + sc.desc;
+              }
+              var finish = function () {
+                if (rid !== auraSwapId) return;
+                auraBtn.classList.remove('is-swapping');
+              };
+              if (auraImg.complete || typeof auraImg.decode !== 'function') finish();
+              else auraImg.decode().then(finish, finish);
+            }, 85);
+          });
+        });
+
+        auraBtn.addEventListener('click', function () {
+          var lb = document.getElementById('lightbox');
+          var lbImg = document.getElementById('lightboxImage');
+          var lbCap = document.getElementById('lightboxCaption');
+          var sc = auraScenes[currentAuraKey] || auraScenes.widgets;
+          if (!lb || !lbImg) return;
+          lbImg.src = sc.src;
+          lbImg.alt = sc.alt;
+          if (lbCap) lbCap.textContent = sc.title + ' ' + sc.desc;
+          lb.setAttribute('aria-hidden', 'false');
+          lb.classList.add('is-open');
+          document.body.style.overflow = 'hidden';
+        });
+      })();
+
       /* ---------- 14. Progressive GitHub Release Downloads ---------- */
 
       if (typeof fetch === 'function' && typeof AbortController === 'function') {
@@ -4475,9 +4752,7 @@
             }
             if (release && Array.isArray(release.assets)) {
               var zip = release.assets.find(function (a) {
-                return a && typeof a.name === 'string' && a.name.toLowerCase().indexOf('zerobuilder') >= 0 && a.name.toLowerCase().endsWith('.zip') && a.browser_download_url;
-              }) || release.assets.find(function (a) {
-                return a && typeof a.name === 'string' && a.name.toLowerCase() === 'zerobuilder-win-x64.zip' && a.browser_download_url;
+                return a && typeof a.name === 'string' && a.name.toLowerCase().startsWith('zerobuilder-') && a.name.toLowerCase().endsWith('.zip') && a.browser_download_url;
               });
               if (zip) {
                 document.querySelectorAll('[data-download-cta]').forEach(function (a) { a.href = zip.browser_download_url; });
@@ -4505,6 +4780,29 @@
             }
           })
           .catch(function () { clearTimeout(timer2); });
+
+        var ctrl3 = new AbortController();
+        var timer3 = setTimeout(function () { ctrl3.abort(); }, 3500);
+        fetch('https://api.github.com/repos/SoimulAuriu2/project-zero-aura/releases/latest', {
+          signal: ctrl3.signal,
+          headers: { Accept: 'application/vnd.github+json' }
+        })
+          .then(function (res) { if (!res.ok) throw new Error('status'); return res.json(); })
+          .then(function (release) {
+            clearTimeout(timer3);
+            if (release && release.tag_name) {
+              document.querySelectorAll('[data-aura-ver]').forEach(function (el) { el.textContent = release.tag_name; });
+            }
+            if (release && Array.isArray(release.assets)) {
+              var zip = release.assets.find(function (a) {
+                return a && typeof a.name === 'string' && a.name.toLowerCase().indexOf('zeroaura') >= 0 && a.name.toLowerCase().endsWith('.zip') && a.browser_download_url;
+              });
+              if (zip) {
+                document.querySelectorAll('[data-aura-download]').forEach(function (a) { a.href = zip.browser_download_url; });
+              }
+            }
+          })
+          .catch(function () { clearTimeout(timer3); });
       }
     })();
   </script>

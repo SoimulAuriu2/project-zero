@@ -38,6 +38,14 @@ Most Windows debloaters either ask you to download a multi-gigabyte Windows ADK 
 
 Zero Builder works differently. You give it an official Windows 11 ISO that you already downloaded from Microsoft. Your original ISO is never touched. You pick which unwanted apps to remove, which privacy settings to change, and which wallpaper or icon style you want. Zero Builder then writes a brand-new bootable ISO in about two minutes using Windows' built-in IMAPI2 disc authoring engine natively. No separate `.NET` runtime, no Windows ADK, and no third-party or standalone `oscdimg.exe` download is needed.
 
+## Project Zero Ecosystem
+
+| Repository | Role |
+| :--- | :--- |
+| **[Project Zero (Zero Builder)](https://github.com/SoimulAuriu2/project-zero)** | Builds clean, bootable Windows 11 x64 ISOs from official Microsoft media without the ADK, with a native WinPE installer and first-boot setup. |
+| **[Project Zero Control](https://github.com/SoimulAuriu2/project-zero-control)** | Portable post-install companion for SHA-256 in-place updates, update-safe icon syncing/tinting, reversible system tweaks, and Winget starter apps. |
+| **[ZERO AURA](https://github.com/SoimulAuriu2/project-zero-aura)** | Optional, per-user desktop companion with zero `explorer.exe` DLL injection, adding a frosted Floating Dock, optional Custom Start Menu, 9 widgets, and snapshot rollback. |
+
 ---
 
 ## How to install and use
