@@ -4800,6 +4800,8 @@
                 return a && typeof a.name === 'string' && a.name.toLowerCase() === 'zeroaura-win-x64.zip' && a.browser_download_url;
               }) || release.assets.find(function (a) {
                 return a && typeof a.name === 'string' && a.name.toLowerCase().startsWith('zeroaura-') && a.name.toLowerCase().endsWith('.zip') && a.browser_download_url;
+              }) || release.assets.find(function (a) {
+                return a && typeof a.name === 'string' && a.name.toLowerCase().startsWith('zeroaura-') && a.name.toLowerCase().endsWith('.exe') && a.browser_download_url;
               });
               if (zip) {
                 document.querySelectorAll('[data-aura-download]').forEach(function (a) { a.href = zip.browser_download_url; });
