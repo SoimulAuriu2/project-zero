@@ -589,13 +589,23 @@
                                 </Grid>
                             </Border>
 
-                            <Border Background="#FAF9FD" BorderBrush="#E7E2F3" BorderThickness="1" CornerRadius="10" Padding="18,14">
+                            <Border Background="#FAF9FD" BorderBrush="#E7E2F3" BorderThickness="1" CornerRadius="10" Padding="18,14" Margin="0,0,0,10">
                                 <Grid>
                                     <StackPanel Margin="0,0,58,0">
                                         <TextBlock Text="Classic right-click menu" FontSize="14" FontWeight="SemiBold" Foreground="#171422" />
                                         <TextBlock Text="Show all File Explorer context options immediately without an extra click." FontSize="12.5" Foreground="#5C5670" Margin="0,3,0,0" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <CheckBox x:Name="ChkClassicMenu" Style="{StaticResource IrisSwitch}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <Border Background="#FAF9FD" BorderBrush="#E7E2F3" BorderThickness="1" CornerRadius="10" Padding="18,14">
+                                <Grid>
+                                    <StackPanel Margin="0,0,58,0">
+                                        <TextBlock Text="Install ZERO AURA (optional)" FontSize="14" FontWeight="SemiBold" Foreground="#171422" />
+                                        <TextBlock Text="Download the reversible desktop companion (dock, Start Menu, 9 widgets, ~201 MB) after sign-in. SHA-256 verified, zero explorer.exe DLL injection." FontSize="12.5" Foreground="#5C5670" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <CheckBox x:Name="ChkInstallZeroAura" Style="{StaticResource IrisSwitch}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                 </Grid>
                             </Border>
 

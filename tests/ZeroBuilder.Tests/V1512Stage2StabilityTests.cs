@@ -98,4 +98,19 @@ public sealed class V1512Stage2StabilityTests
         Assert.Contains("inSilentInstall", setupCs, StringComparison.Ordinal);
         Assert.Contains("ch == '\\r' || ch == '\\n'", setupCs, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Stage2_ZeroAuraToggle_UsesVerifiedGitHubDownload_AndSkipsWinget()
+    {
+        var root = FindRepoRoot();
+        var setupXaml = File.ReadAllText(Path.Combine(root, "src", "ZeroBuilder.Setup", "MainWindow.xaml"));
+        var setupCs = File.ReadAllText(Path.Combine(root, "src", "ZeroBuilder.Setup", "SetupExecutor.cs"));
+
+        Assert.Contains("x:Name=\"ChkInstallZeroAura\"", setupXaml, StringComparison.Ordinal);
+        Assert.Contains("ZeroAuraQueueId", setupCs, StringComparison.Ordinal);
+        Assert.Contains("SHA256SUMS.txt", setupCs, StringComparison.Ordinal);
+        Assert.Contains("Blocked Zip Slip path", setupCs, StringComparison.Ordinal);
+        Assert.Contains("ZeroAura-win-x64.zip", setupCs, StringComparison.Ordinal);
+        Assert.Contains("IsTrustedAuraHost", setupCs, StringComparison.Ordinal);
+    }
 }

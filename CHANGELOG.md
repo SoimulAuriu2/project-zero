@@ -2,6 +2,13 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.6.1] - 2026-12-27
+
+### Added
+- **Optional ZERO AURA toggle in Stage 2 Setup**: Added an opt-in **Install ZERO AURA (optional)** switch under **Everyday defaults** (right below Classic right-click menu). When enabled, first sign-in downloads `ZeroAura-win-x64.zip` from `SoimulAuriu2/project-zero-aura` latest release over HTTPS (with strict GitHub host allowlist and per-hop redirect checks), verifies its hash against `SHA256SUMS.txt`, extracts safely with Zip Slip path guards to `%LocalAppData%\Programs\ZeroAura`, creates a Start Menu shortcut, and launches it without bloating any ISO.
+- Offline or cancelled downloads skip cleanly and drop a `Download ZERO AURA.url` shortcut on the Desktop instead of blocking setup.
+- Synchronized `BuilderVersion` and fallback UI/diff labels to `1.6.1`.
+
 ## [1.6] - 2026-12-27
 
 ### Changed

@@ -716,6 +716,11 @@ namespace ZeroBuilder.Setup
             bool sense = ChkStorageSense.IsChecked == true;
             bool classic = ChkClassicMenu.IsChecked == true;
             var selectedApps = _starterApps.Where(a => a.IsSelected).Select(a => a.Id).ToList();
+            bool installZeroAura = ChkInstallZeroAura.IsChecked == true;
+            if (installZeroAura)
+            {
+                selectedApps.Add(SetupExecutor.ZeroAuraQueueId);
+            }
 
             _needsRebootAfterSetup = await SetupExecutor.ExecuteAsync(
                 _plan, region, keyboard, acc, pc, pwd, clip, sense, classic, selectedApps, _previewMode,

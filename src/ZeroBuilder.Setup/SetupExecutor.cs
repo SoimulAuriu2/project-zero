@@ -2,13 +2,19 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -20,6 +26,10 @@ namespace ZeroBuilder.Setup
         public const string CompletedMarkerPath = @"C:\Windows\Setup\ProjectZero\.completed";
         public const string RebootingMarkerPath = @"C:\Windows\Setup\ProjectZero\.rebooting";
         public const string WingetQueuePath = @"C:\Windows\Setup\ProjectZero\winget-queue.txt";
+        public const string ZeroAuraQueueId = "ProjectZero.ZeroAura";
+        public const string ZeroAuraLatestApi = "https://api.github.com/repos/SoimulAuriu2/project-zero-aura/releases/latest";
+        public const string ZeroAuraReleaseDownloadPrefix = "https://github.com/SoimulAuriu2/project-zero-aura/releases/download/";
+        public const string ZeroAuraReleasesPage = "https://github.com/SoimulAuriu2/project-zero-aura/releases/latest";
         public const string UpdateProgressPrefix = "PZ_PROG|";
 
         public static bool ProbeWuaSearchSupport(out string error)
@@ -1893,7 +1903,11 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 foreach (var line in File.ReadAllLines(WingetQueuePath, Encoding.UTF8))
                 {
                     var trimmed = (line ?? string.Empty).Split('|')[0].Trim();
-                    if (allowed.TryGetValue(trimmed, out var canonical) && seen.Add(canonical))
+                    if (trimmed.Equals(ZeroAuraQueueId, StringComparison.OrdinalIgnoreCase) && seen.Add(ZeroAuraQueueId))
+                    {
+                        result.Add(ZeroAuraQueueId);
+                    }
+                    else if (allowed.TryGetValue(trimmed, out var canonical) && seen.Add(canonical))
                     {
                         result.Add(canonical);
                     }
@@ -1928,7 +1942,11 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     foreach (var raw in selectedIds)
                     {
                         var trimmed = (raw ?? string.Empty).Trim();
-                        if (allowed.TryGetValue(trimmed, out var canonical) && seen.Add(canonical))
+                        if (trimmed.Equals(ZeroAuraQueueId, StringComparison.OrdinalIgnoreCase) && seen.Add(ZeroAuraQueueId))
+                        {
+                            clean.Add(ZeroAuraQueueId);
+                        }
+                        else if (allowed.TryGetValue(trimmed, out var canonical) && seen.Add(canonical))
                         {
                             string? safeVer = pins.TryGetValue(canonical, out var ver) ? SanitizeWingetVersion(ver) : null;
                             if (!string.IsNullOrWhiteSpace(safeVer))
@@ -2008,7 +2026,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     }
                 }
 
-                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.6" : plan.BuilderVersion.Trim();
+                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.6.1" : plan.BuilderVersion.Trim();
                 string verFile = Path.Combine(installDir, "version.json");
                 if (!File.Exists(verFile))
                 {
@@ -2150,11 +2168,20 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             CancellationToken ct)
         {
             var catalog = SetupCatalog.CreateStarterApps().ToDictionary(a => a.Id, a => a.Name, StringComparer.OrdinalIgnoreCase);
-            var cleanIds = appIds
-                .Where(id => !string.IsNullOrWhiteSpace(id) && catalog.ContainsKey(id.Trim()))
-                .Select(id => id.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var cleanIds = new List<string>();
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in appIds)
+            {
+                var trimmed = (raw ?? string.Empty).Trim();
+                if (trimmed.Equals(ZeroAuraQueueId, StringComparison.OrdinalIgnoreCase) && seenIds.Add(ZeroAuraQueueId))
+                {
+                    cleanIds.Add(ZeroAuraQueueId);
+                }
+                else if (catalog.ContainsKey(trimmed) && seenIds.Add(trimmed))
+                {
+                    cleanIds.Add(trimmed);
+                }
+            }
 
             if (cleanIds.Count == 0)
             {
@@ -2162,15 +2189,22 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 return new WingetQueueResult { TotalCount = 0, SucceededCount = 0 };
             }
 
+            bool wantZeroAura = cleanIds.Any(id => id.Equals(ZeroAuraQueueId, StringComparison.OrdinalIgnoreCase));
+            var wingetIds = cleanIds.Where(id => !id.Equals(ZeroAuraQueueId, StringComparison.OrdinalIgnoreCase)).ToList();
+
             if (previewMode)
             {
                 for (int i = 0; i < cleanIds.Count; i++)
                 {
                     if (ct.IsCancellationRequested) break;
                     string id = cleanIds[i];
-                    string name = catalog[id];
+                    bool isAura = id.Equals(ZeroAuraQueueId, StringComparison.OrdinalIgnoreCase);
+                    string name = isAura ? "ZERO AURA" : catalog[id];
+                    string detail = isAura
+                        ? "Preview mode: download ZeroAura-win-x64.zip (SHA-256 verified)"
+                        : $"Preview mode: winget install --id {id} --exact --silent";
                     int pct = (int)Math.Round(((i + 0.5) / cleanIds.Count) * 100.0);
-                    reportProgress(pct, $"Installing {name} ({i + 1}/{cleanIds.Count})...", $"Preview mode: winget install --id {id} --exact --silent");
+                    reportProgress(pct, $"Installing {name} ({i + 1}/{cleanIds.Count})...", detail);
                     try { await Task.Delay(520, ct).ConfigureAwait(false); } catch { break; }
                 }
                 if (!ct.IsCancellationRequested)
@@ -2268,39 +2302,57 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
                 if (!online)
                 {
-                    string scriptPath = WriteFallbackScripts(cleanIds);
+                    string scriptPath = string.Empty;
+                    if (wingetIds.Count > 0)
+                    {
+                        scriptPath = WriteFallbackScripts(wingetIds);
+                    }
+                    if (wantZeroAura)
+                    {
+                        string auraHint = WriteZeroAuraDownloadShortcut();
+                        if (string.IsNullOrEmpty(scriptPath)) scriptPath = auraHint;
+                    }
                     result.WasOffline = true;
                     result.ScriptPath = scriptPath;
-                    Log($"Skipped Winget installs (offline); wrote {scriptPath} + Desktop + Start Menu.");
-                    reportProgress(0, "No internet connection", "Saved 'Install Starter Apps (Project Zero).cmd' to your Desktop and Start Menu -> Project Zero.");
+                    Log($"Skipped online installs (offline); winget={wingetIds.Count}, zeroAura={wantZeroAura}, hint={scriptPath}.");
+                    reportProgress(0, "No internet connection", wantZeroAura && wingetIds.Count == 0
+                        ? "Saved 'Download ZERO AURA.url' to your Desktop."
+                        : "Saved retry script to your Desktop and Start Menu -> Project Zero.");
                     return result;
                 }
 
-                string? wingetExe = ResolveWingetPath();
-                if (string.IsNullOrEmpty(wingetExe))
+                string? wingetExe = null;
+                if (wingetIds.Count > 0)
                 {
-                    RunPowerShellFile(
-                        "Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe -ErrorAction SilentlyContinue",
-                        Log,
-                        20000);
                     wingetExe = ResolveWingetPath();
-                }
+                    if (string.IsNullOrEmpty(wingetExe))
+                    {
+                        RunPowerShellFile(
+                            "Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe -ErrorAction SilentlyContinue",
+                            Log,
+                            20000);
+                        wingetExe = ResolveWingetPath();
+                    }
 
-                if (string.IsNullOrEmpty(wingetExe))
-                {
-                    string scriptPath = WriteFallbackScripts(cleanIds);
-                    result.ScriptPath = scriptPath;
-                    Log("winget.exe unavailable in current session.");
-                    reportProgress(100, "Winget not ready yet", "Saved 'Install Starter Apps (Project Zero).cmd' to your Desktop & Start Menu.");
-                    return result;
-                }
+                    if (string.IsNullOrEmpty(wingetExe) && !wantZeroAura)
+                    {
+                        string scriptPath = WriteFallbackScripts(wingetIds);
+                        result.ScriptPath = scriptPath;
+                        Log("winget.exe unavailable in current session.");
+                        reportProgress(100, "Winget not ready yet", "Saved 'Install Starter Apps (Project Zero).cmd' to your Desktop & Start Menu.");
+                        return result;
+                    }
 
-                reportProgress(8, "Updating Winget catalog...", "Syncing Microsoft Winget package index...");
-                RunWingetSourceUpdate(wingetExe!, Log, ct, reportProgress);
-                if (ct.IsCancellationRequested)
-                {
-                    try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
-                    return result;
+                    if (!string.IsNullOrEmpty(wingetExe))
+                    {
+                        reportProgress(8, "Updating Winget catalog...", "Syncing Microsoft Winget package index...");
+                        RunWingetSourceUpdate(wingetExe!, Log, ct, reportProgress);
+                        if (ct.IsCancellationRequested)
+                        {
+                            try { if (File.Exists(WingetQueuePath)) File.Delete(WingetQueuePath); } catch { }
+                            return result;
+                        }
+                    }
                 }
 
                 int RunSingleWingetInstall(string id, string name, string? pinnedVersion, double sliceStart, double sliceEnd, int idxOneBased)
@@ -2411,61 +2463,85 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
                 int installedOk = 0;
                 var failedIds = new List<string>();
-                for (int i = 0; i < cleanIds.Count; i++)
+                bool auraFailed = false;
+                double wingetEndPct = wantZeroAura ? 68.0 : 98.0;
+
+                if (wingetIds.Count > 0 && string.IsNullOrEmpty(wingetExe))
                 {
-                    if (ct.IsCancellationRequested)
+                    Log("winget.exe unavailable in current session; deferring Winget starter apps.");
+                    failedIds.AddRange(wingetIds);
+                }
+                else
+                {
+                    for (int i = 0; i < wingetIds.Count; i++)
                     {
-                        Log("Starter app queue cancelled by user.");
-                        break;
+                        if (ct.IsCancellationRequested)
+                        {
+                            Log("Starter app queue cancelled by user.");
+                            break;
+                        }
+
+                        string id = wingetIds[i];
+                        string name = catalog[id];
+                        double sliceStart = 12.0 + ((wingetEndPct - 12.0) * i / wingetIds.Count);
+                        double sliceEnd = 12.0 + ((wingetEndPct - 12.0) * (i + 1) / wingetIds.Count);
+                        int basePct = (int)Math.Round(sliceStart);
+
+                        if (IsWingetPackageAlreadyInstalled(wingetExe!, id, ct))
+                        {
+                            Log($"{id} already installed; skipped duplicate install.");
+                            installedOk++;
+                            reportProgress((int)Math.Round(sliceEnd), $"{name} already installed", $"Skipped duplicate install ({id}).");
+                            continue;
+                        }
+
+                        string? pinnedVer = pinnedMap.TryGetValue(id, out var pv) ? pv : null;
+                        reportProgress(basePct, $"Installing {name} ({i + 1}/{wingetIds.Count})...",
+                            !string.IsNullOrWhiteSpace(pinnedVer) ? $"Installing pinned version {pinnedVer}..." : $"Starting Winget silent install ({id})...");
+
+                        try
+                        {
+                            int exitCode = RunSingleWingetInstall(id, name, pinnedVer, sliceStart, sliceEnd, i + 1);
+                            if (!ct.IsCancellationRequested && !string.IsNullOrWhiteSpace(pinnedVer) &&
+                                exitCode != 0 && exitCode != unchecked((int)0x8A15002B))
+                            {
+                                Log($"WARN: Pinned version '{pinnedVer}' for {id} failed (exit={exitCode}); falling back to latest...");
+                                reportProgress(basePct, $"Installing {name} ({i + 1}/{wingetIds.Count})...", $"Pinned v{pinnedVer} unavailable — falling back to latest...");
+                                exitCode = RunSingleWingetInstall(id, name, null, sliceStart, sliceEnd, i + 1);
+                            }
+
+                            if (!ct.IsCancellationRequested)
+                            {
+                                Log($"{id} exit={exitCode}");
+                                if (exitCode == 0 || exitCode == unchecked((int)0x8A15002B))
+                                {
+                                    installedOk++;
+                                    reportProgress((int)Math.Round(sliceEnd), $"Installed {name}", $"{name} is ready.");
+                                }
+                                else
+                                {
+                                    failedIds.Add(id);
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Log($"{id} error: {ex.Message}");
+                            failedIds.Add(id);
+                        }
                     }
+                }
 
-                    string id = cleanIds[i];
-                    string name = catalog[id];
-                    double sliceStart = 12.0 + (86.0 * i / cleanIds.Count);
-                    double sliceEnd = 12.0 + (86.0 * (i + 1) / cleanIds.Count);
-                    int basePct = (int)Math.Round(sliceStart);
-
-                    if (IsWingetPackageAlreadyInstalled(wingetExe!, id, ct))
+                if (wantZeroAura && !ct.IsCancellationRequested)
+                {
+                    double auraStart = wingetIds.Count > 0 ? 70.0 : 12.0;
+                    if (InstallZeroAuraFromGitHub(Log, reportProgress, auraStart, 98.0, ct))
                     {
-                        Log($"{id} already installed; skipped duplicate install.");
                         installedOk++;
-                        reportProgress((int)Math.Round(sliceEnd), $"{name} already installed", $"Skipped duplicate install ({id}).");
-                        continue;
                     }
-
-                    string? pinnedVer = pinnedMap.TryGetValue(id, out var pv) ? pv : null;
-                    reportProgress(basePct, $"Installing {name} ({i + 1}/{cleanIds.Count})...",
-                        !string.IsNullOrWhiteSpace(pinnedVer) ? $"Installing pinned version {pinnedVer}..." : $"Starting Winget silent install ({id})...");
-
-                    try
+                    else
                     {
-                        int exitCode = RunSingleWingetInstall(id, name, pinnedVer, sliceStart, sliceEnd, i + 1);
-                        if (!ct.IsCancellationRequested && !string.IsNullOrWhiteSpace(pinnedVer) &&
-                            exitCode != 0 && exitCode != unchecked((int)0x8A15002B))
-                        {
-                            Log($"WARN: Pinned version '{pinnedVer}' for {id} failed (exit={exitCode}); falling back to latest...");
-                            reportProgress(basePct, $"Installing {name} ({i + 1}/{cleanIds.Count})...", $"Pinned v{pinnedVer} unavailable — falling back to latest...");
-                            exitCode = RunSingleWingetInstall(id, name, null, sliceStart, sliceEnd, i + 1);
-                        }
-
-                        if (!ct.IsCancellationRequested)
-                        {
-                            Log($"{id} exit={exitCode}");
-                            if (exitCode == 0 || exitCode == unchecked((int)0x8A15002B))
-                            {
-                                installedOk++;
-                                reportProgress((int)Math.Round(sliceEnd), $"Installed {name}", $"{name} is ready.");
-                            }
-                            else
-                            {
-                                failedIds.Add(id);
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Log($"{id} error: {ex.Message}");
-                        failedIds.Add(id);
+                        auraFailed = true;
                     }
                 }
 
@@ -2476,16 +2552,276 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     if (failedIds.Count > 0)
                     {
                         result.ScriptPath = WriteFallbackScripts(failedIds);
+                    }
+                    if (auraFailed)
+                    {
+                        string auraHint = WriteZeroAuraDownloadShortcut();
+                        if (string.IsNullOrEmpty(result.ScriptPath)) result.ScriptPath = auraHint;
+                    }
+
+                    if (failedIds.Count > 0 || auraFailed)
+                    {
                         reportProgress(100, $"Installed {installedOk} of {cleanIds.Count} app(s)",
-                            $"{failedIds.Count} failed — retry script saved to Desktop & Start Menu -> Project Zero.");
+                            auraFailed
+                                ? "ZERO AURA could not be installed — shortcut saved to Desktop."
+                                : $"{failedIds.Count} failed — retry script saved to Desktop & Start Menu -> Project Zero.");
                     }
                     else
                     {
-                        reportProgress(100, "Starter apps ready", $"Completed {installedOk} of {cleanIds.Count} app(s) via Microsoft Winget.");
+                        reportProgress(100, wantZeroAura && wingetIds.Count == 0 ? "ZERO AURA ready" : "Starter apps ready",
+                            wantZeroAura && wingetIds.Count == 0
+                                ? "Installed and launched ZERO AURA (SHA-256 verified)."
+                                : $"Completed {installedOk} of {cleanIds.Count} app(s).");
                     }
                 }
                 return result;
             }, ct).ConfigureAwait(false);
+        }
+
+        [DataContract]
+        private sealed class GhReleaseDto
+        {
+            [DataMember(Name = "tag_name")] public string TagName { get; set; } = string.Empty;
+            [DataMember(Name = "assets")] public List<GhAssetDto> Assets { get; set; } = new List<GhAssetDto>();
+        }
+
+        [DataContract]
+        private sealed class GhAssetDto
+        {
+            [DataMember(Name = "name")] public string Name { get; set; } = string.Empty;
+            [DataMember(Name = "browser_download_url")] public string Url { get; set; } = string.Empty;
+        }
+
+        private static bool IsTrustedAuraHost(string host)
+        {
+            return host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase)
+                || host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+                || host.Equals("objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+                || host.Equals("release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static HttpResponseMessage GetTrustedGitHub(HttpClient client, string initialUrl, HttpCompletionOption completion, CancellationToken ct)
+        {
+            string current = initialUrl;
+            for (int hop = 0; hop < 5; hop++)
+            {
+                if (!Uri.TryCreate(current, UriKind.Absolute, out var uri) ||
+                    !uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+                    !IsTrustedAuraHost(uri.Host))
+                {
+                    throw new InvalidOperationException("Blocked untrusted redirect host: " + current);
+                }
+
+                var resp = client.GetAsync(uri, completion, ct).GetAwaiter().GetResult();
+                int code = (int)resp.StatusCode;
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)
+                {
+                    var next = resp.Headers.Location;
+                    resp.Dispose();
+                    if (next == null) throw new InvalidOperationException("Redirect missing Location header.");
+                    current = next.IsAbsoluteUri ? next.AbsoluteUri : new Uri(uri, next).AbsoluteUri;
+                    continue;
+                }
+                return resp;
+            }
+            throw new InvalidOperationException("Too many redirects while contacting GitHub.");
+        }
+
+        private static string WriteZeroAuraDownloadShortcut()
+        {
+            string desktopUrl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Download ZERO AURA.url");
+            try
+            {
+                File.WriteAllText(desktopUrl, "[InternetShortcut]\r\nURL=" + ZeroAuraReleasesPage + "\r\n", Encoding.ASCII);
+            }
+            catch { }
+            return desktopUrl;
+        }
+
+        private static bool InstallZeroAuraFromGitHub(
+            Action<string> log,
+            Action<int, string, string> reportProgress,
+            double sliceStart,
+            double sliceEnd,
+            CancellationToken ct)
+        {
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string workRoot = Path.Combine(localAppData, "ZeroAura");
+            string installDir = Path.Combine(localAppData, "Programs", "ZeroAura");
+            string tempZip = Path.Combine(workRoot, "dl-" + Guid.NewGuid().ToString("N") + ".zip");
+
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                Directory.CreateDirectory(workRoot);
+                reportProgress((int)Math.Round(sliceStart), "Preparing ZERO AURA...", "Checking latest GitHub release...");
+
+                using (var handler = new HttpClientHandler { AllowAutoRedirect = false })
+                using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(10) })
+                {
+                    client.DefaultRequestHeaders.UserAgent.ParseAdd("ProjectZeroSetup/1.6.1");
+                    client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+
+                    GhReleaseDto? release;
+                    using (var metaResp = GetTrustedGitHub(client, ZeroAuraLatestApi, HttpCompletionOption.ResponseContentRead, ct))
+                    {
+                        metaResp.EnsureSuccessStatusCode();
+                        using (var ms = metaResp.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+                        {
+                            var ser = new DataContractJsonSerializer(typeof(GhReleaseDto));
+                            release = ser.ReadObject(ms) as GhReleaseDto;
+                        }
+                    }
+
+                    if (release?.Assets == null)
+                    {
+                        log("ZERO AURA: release metadata empty.");
+                        return false;
+                    }
+
+                    var zipAsset = release.Assets.FirstOrDefault(a => string.Equals(a.Name, "ZeroAura-win-x64.zip", StringComparison.OrdinalIgnoreCase));
+                    var sumsAsset = release.Assets.FirstOrDefault(a => string.Equals(a.Name, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase));
+                    if (zipAsset == null || sumsAsset == null ||
+                        !zipAsset.Url.StartsWith(ZeroAuraReleaseDownloadPrefix, StringComparison.OrdinalIgnoreCase) ||
+                        !sumsAsset.Url.StartsWith(ZeroAuraReleaseDownloadPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        log("ZERO AURA: missing ZeroAura-win-x64.zip or SHA256SUMS.txt on latest release.");
+                        return false;
+                    }
+
+                    string sumsText;
+                    using (var sumsResp = GetTrustedGitHub(client, sumsAsset.Url, HttpCompletionOption.ResponseContentRead, ct))
+                    {
+                        sumsResp.EnsureSuccessStatusCode();
+                        sumsText = sumsResp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                    }
+
+                    var hashMatch = Regex.Match(sumsText ?? string.Empty, @"(?m)^([0-9a-fA-F]{64})\s+ZeroAura-win-x64\.zip\s*$");
+                    if (!hashMatch.Success)
+                    {
+                        log("ZERO AURA: SHA256SUMS.txt did not contain a valid ZeroAura-win-x64.zip hash.");
+                        return false;
+                    }
+                    string expectedHash = hashMatch.Groups[1].Value.ToLowerInvariant();
+
+                    double dlEnd = sliceStart + (sliceEnd - sliceStart) * 0.80;
+                    using (var dlResp = GetTrustedGitHub(client, zipAsset.Url, HttpCompletionOption.ResponseHeadersRead, ct))
+                    {
+                        dlResp.EnsureSuccessStatusCode();
+                        long totalBytes = dlResp.Content.Headers.ContentLength ?? -1L;
+                        long copied = 0;
+                        DateTime lastTick = DateTime.UtcNow;
+
+                        using (var netStream = dlResp.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+                        using (var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None, 81920, false))
+                        {
+                            var buffer = new byte[81920];
+                            int read;
+                            while ((read = netStream.Read(buffer, 0, buffer.Length)) > 0)
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                fs.Write(buffer, 0, read);
+                                copied += read;
+                                if ((DateTime.UtcNow - lastTick).TotalMilliseconds >= 200)
+                                {
+                                    lastTick = DateTime.UtcNow;
+                                    double frac = totalBytes > 0 ? Math.Min(1.0, (double)copied / totalBytes) : 0.25;
+                                    int pct = (int)Math.Round(sliceStart + frac * (dlEnd - sliceStart));
+                                    double doneMb = copied / 1048576.0;
+                                    string detail = totalBytes > 0
+                                        ? $"{doneMb:F1} MB / {(totalBytes / 1048576.0):F1} MB ({release.TagName})"
+                                        : $"{doneMb:F1} MB downloaded ({release.TagName})";
+                                    reportProgress(pct, "Downloading ZERO AURA...", detail);
+                                }
+                            }
+                        }
+                    }
+
+                    ct.ThrowIfCancellationRequested();
+                    reportProgress((int)Math.Round(dlEnd + 2), "Verifying ZERO AURA...", "Checking SHA-256 signature...");
+                    string actualHash;
+                    using (var fs = File.OpenRead(tempZip))
+                    using (var sha = SHA256.Create())
+                    {
+                        actualHash = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", string.Empty).ToLowerInvariant();
+                    }
+
+                    if (!actualHash.Equals(expectedHash, StringComparison.Ordinal))
+                    {
+                        log($"ZERO AURA: SHA-256 mismatch (expected {expectedHash}, got {actualHash}).");
+                        return false;
+                    }
+
+                    reportProgress((int)Math.Round(dlEnd + 6), "Extracting ZERO AURA...", "Installing per-user to AppData\\Local\\Programs\\ZeroAura...");
+                    Directory.CreateDirectory(installDir);
+                    string fullRoot = Path.GetFullPath(installDir);
+                    if (!fullRoot.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+                    {
+                        fullRoot += Path.DirectorySeparatorChar;
+                    }
+
+                    using (var zip = ZipFile.OpenRead(tempZip))
+                    {
+                        foreach (var entry in zip.Entries)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            string rawName = entry.FullName ?? string.Empty;
+                            string rel = rawName.Replace('/', Path.DirectorySeparatorChar);
+                            if (string.IsNullOrEmpty(rel)) continue;
+                            string destPath = Path.GetFullPath(Path.Combine(fullRoot, rel));
+                            if (!destPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+                            {
+                                throw new InvalidOperationException("Blocked Zip Slip path: " + rawName);
+                            }
+                            if (rawName.EndsWith("/", StringComparison.Ordinal) || rawName.EndsWith("\\", StringComparison.Ordinal))
+                            {
+                                Directory.CreateDirectory(destPath);
+                                continue;
+                            }
+                            Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+                            entry.ExtractToFile(destPath, overwrite: true);
+                        }
+                    }
+
+                    string mainExe = Path.Combine(installDir, "ZeroAuraPersonalization.exe");
+                    string firstRunExe = Path.Combine(installDir, "ZeroAuraFirstRun.exe");
+                    if (File.Exists(mainExe))
+                    {
+                        string smDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs));
+                        Directory.CreateDirectory(smDir);
+                        CreateShortcut(Path.Combine(smDir, "ZERO AURA.lnk"), mainExe, "", null, "ZERO AURA desktop companion.");
+                    }
+
+                    string launchExe = File.Exists(firstRunExe) ? firstRunExe : mainExe;
+                    if (File.Exists(launchExe))
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = launchExe,
+                            WorkingDirectory = installDir,
+                            UseShellExecute = true
+                        });
+                    }
+
+                    log($"ZERO AURA {release.TagName} installed to {installDir} (SHA-256 {actualHash}).");
+                    reportProgress((int)Math.Round(sliceEnd), "ZERO AURA ready", $"Installed {release.TagName} (SHA-256 verified).");
+                    return true;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                log("ZERO AURA download cancelled by user.");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                log("ZERO AURA install error: " + ex.Message);
+                return false;
+            }
+            finally
+            {
+                try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+            }
         }
 
         private static bool IsWingetPackageAlreadyInstalled(string wingetExe, string packageId, CancellationToken ct)
