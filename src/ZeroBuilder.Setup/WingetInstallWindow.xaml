@@ -76,6 +76,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                 <Button x:Name="BtnOpenFolder"
                         Content="Open folder"
+                        Foreground="{DynamicResource AccentTextBrush}"
                         Visibility="Collapsed"
                         Margin="0,0,8,0"
                         Height="32"
@@ -95,12 +96,12 @@
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
-                    <Button.Foreground>{DynamicResource AccentTextBrush}</Button.Foreground>
                     <Button.FontSize>12.5</Button.FontSize>
                     <Button.FontWeight>Medium</Button.FontWeight>
                 </Button>
                 <Button x:Name="BtnAction"
                         Content="Cancel"
+                        Foreground="{DynamicResource InkPrimaryBrush}"
                         Height="32"
                         MinWidth="88"
                         Padding="14,0"
@@ -124,7 +125,6 @@
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
-                    <Button.Foreground>{DynamicResource InkPrimaryBrush}</Button.Foreground>
                     <Button.FontSize>12.5</Button.FontSize>
                     <Button.FontWeight>Medium</Button.FontWeight>
                 </Button>

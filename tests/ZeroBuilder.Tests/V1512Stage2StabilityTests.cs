@@ -68,4 +68,22 @@ public sealed class V1512Stage2StabilityTests
         Assert.DoesNotContain("\"BeginSearch\"", execCs, StringComparison.Ordinal);
         Assert.DoesNotContain("ReleaseComObjectSafe(prog)", execCs, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AllXamlFiles_DoNotUseCurlyMarkupExtensionsInsidePropertyElements()
+    {
+        var srcDir = Path.Combine(FindRepoRoot(), "src");
+        var rx = new System.Text.RegularExpressions.Regex(@">\{(DynamicResource|StaticResource|Binding|TemplateBinding)");
+        var offenders = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(srcDir, "*.xaml", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(file);
+            if (rx.IsMatch(text))
+            {
+                offenders.Add(Path.GetRelativePath(srcDir, file));
+            }
+        }
+
+        Assert.Empty(offenders);
+    }
 }

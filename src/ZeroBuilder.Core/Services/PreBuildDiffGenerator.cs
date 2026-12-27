@@ -23,7 +23,7 @@ public static class PreBuildDiffGenerator
         var sb = new StringBuilder();
         var effectiveStyle = style ?? new StyleAndOobeSettings();
 
-        sb.AppendLine("=== PROJECT ZERO PRE-BUILD DIFF (v1.5.13) ===");
+        sb.AppendLine("=== PROJECT ZERO PRE-BUILD DIFF (v1.5.14) ===");
         sb.AppendLine();
 
         // 1. Target image

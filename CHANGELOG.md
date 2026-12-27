@@ -2,6 +2,12 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.5.14] - 2026-12-27
+
+### Fixed
+- **First-boot Winget corner card not appearing after fresh install (regression since `v1.5.7`)**: In `WingetInstallWindow.xaml`, `{DynamicResource AccentTextBrush}` and `{DynamicResource InkPrimaryBrush}` were placed inside `<Button.Foreground>...</Button.Foreground>` element text instead of XML attributes. WPF threw `XamlParseException` on every `--install-apps` launch and exited silently with code `1`. Moved both `Foreground` assignments onto the `<Button>` attributes and added an automated XAML regression test scanning all `*.xaml` files in `src/`.
+- Synchronized `BuilderVersion` and landing page preview labels to `1.5.14`.
+
 ## [1.5.13] - 2026-12-27
 
 ### Fixed
