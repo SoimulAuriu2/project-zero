@@ -272,8 +272,7 @@ Project Zero/
 │   ├── ZeroBuilder.Application/     # Orchestration, inspection, manifest export
 │   ├── ZeroBuilder.UI/              # .NET 10 WPF desktop app
 │   ├── ZeroBuilder.WinPE/           # Native C++20 Win32 + GDI+ boot installer
-│   ├── ZeroBuilder.Setup/           # .NET 4.7.2 WPF first-boot setup
-│   └── ZeroBuilder.Control/         # .NET 4.7.2 WPF updater, icon sync, and reversible tweak app
+│   └── ZeroBuilder.Setup/           # .NET 4.7.2 WPF first-boot setup
 ├── tests/ZeroBuilder.Tests/         # xUnit test suite
 ├── wallpapers/                      # 4K default wallpapers
 └── LICENSE                          # GNU General Public License v3.0
@@ -297,5 +296,5 @@ Project Zero/
     <img src="docs/assets/kofi-banner.jpg" alt="Support me on Ko-fi" width="320" />
   </a>
   <br /><br />
-  <sub>Made by <strong>SoimulAuriu</strong> &middot; <a href="https://github.com/SoimulAuriu2/project-zero">github.com/SoimulAuriu2/project-zero</a> &middot; <a href="https://ko-fi.com/soimulauriu">Support on Ko-fi</a> &middot; Released under <a href="LICENSE">GPL-3.0</a></sub>
+  <sub>Made by <strong>SoimulAuriu</strong> &middot; <a href="https://github.com/SoimulAuriu2/project-zero">Project Zero</a> &middot; <a href="https://github.com/SoimulAuriu2/project-zero-control">Project Zero Control</a> &middot; <a href="https://github.com/SoimulAuriu2/project-zero-aura">ZERO AURA</a> &middot; <a href="https://ko-fi.com/soimulauriu">Support on Ko-fi</a> &middot; Released under <a href="LICENSE">GPL-3.0</a></sub>
 </div>

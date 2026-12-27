@@ -83,7 +83,7 @@ public static class FirstBootSetupGenerator
         var payload = new
         {
             PreferredEditionIndex = preferredEditionIndex ?? 0,
-            BuilderVersion = "1.5.15",
+            BuilderVersion = "1.6",
             IconTintHex = string.IsNullOrWhiteSpace(effectiveStyle.IconTintHex) ? "Default" : effectiveStyle.IconTintHex,
             IsOnlineMicrosoftAccount = effectiveStyle.AccountMode == AccountSetupMode.OnlineMicrosoftAccount,
             DefaultPcName = defaultPcName,

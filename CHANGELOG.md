@@ -2,6 +2,13 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.6] - 2026-12-27
+
+### Changed
+- **Single-repo separation for Project Zero Control**: Removed duplicate `src/ZeroBuilder.Control/` source from this repository. Control now lives exclusively in [`SoimulAuriu2/project-zero-control`](https://github.com/SoimulAuriu2/project-zero-control); CI downloads `ProjectZeroControl.exe` from the matching Control release and verifies it against `SHA256SUMS.txt` before packaging `ProjectZero-UpdatePack-win-x64.zip`.
+- **Ecosystem v1.6 release**: Synchronized `BuilderVersion`, setup defaults, pre-build diff header, and landing page preview labels to `1.6` alongside Project Zero Control `v1.6` and ZERO AURA `v1.6`.
+- **Landing page & docs**: Added the **ZERO AURA** interactive section (`#aura`) and `v1.6` Liquid Glass Start Menu screenshot, hardened the primary download CTA filter to match `zerobuilder-*.zip` strictly, added the trust/verification note and `showoff.build` backlink, wrapped Aura preview tabs into a 2x2 grid on mobile, and added the unified **Project Zero Ecosystem** table and footer links across all three repositories.
+
 ## [1.5.15] - 2026-12-27
 
 ### Fixed

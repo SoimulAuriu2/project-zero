@@ -88,23 +88,14 @@ public sealed class V1512Stage2StabilityTests
     }
 
     [Fact]
-    public void WingetProgress_StreamsByteRatios_InBothSetupAndControl()
+    public void WingetProgress_StreamsByteRatios_InSetup()
     {
         var root = FindRepoRoot();
         var setupCs = File.ReadAllText(Path.Combine(root, "src", "ZeroBuilder.Setup", "SetupExecutor.cs"));
-        var controlCs = File.ReadAllText(Path.Combine(root, "src", "ZeroBuilder.Control", "ControlEngine.cs"));
 
         Assert.Contains("TryExtractWingetDownloadProgress", setupCs, StringComparison.Ordinal);
         Assert.Contains("WingetByteRatioRegex", setupCs, StringComparison.Ordinal);
         Assert.Contains("inSilentInstall", setupCs, StringComparison.Ordinal);
         Assert.Contains("ch == '\\r' || ch == '\\n'", setupCs, StringComparison.Ordinal);
-
-        Assert.Contains("RunSingleWingetInstallWithProgress", controlCs, StringComparison.Ordinal);
-        Assert.Contains("TryExtractWingetDownloadProgress", controlCs, StringComparison.Ordinal);
-        Assert.Contains("WingetByteRatioRegex", controlCs, StringComparison.Ordinal);
-        Assert.Contains("inSilentInstall", controlCs, StringComparison.Ordinal);
-        Assert.Contains("ch == '\\r' || ch == '\\n'", controlCs, StringComparison.Ordinal);
-        Assert.Contains("KillProcessTree(p)", controlCs, StringComparison.Ordinal);
-        Assert.DoesNotContain("RunProcess(wingetPath!, $\"install", controlCs, StringComparison.Ordinal);
     }
 }

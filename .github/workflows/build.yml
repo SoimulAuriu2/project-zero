@@ -42,8 +42,45 @@ jobs:
       - name: Build Stage 2 first-boot setup (ProjectZeroSetup.exe)
         run: dotnet build "src\ZeroBuilder.Setup\ZeroBuilder.Setup.csproj" -c Release --nologo
 
-      - name: Build Project Zero Control & Updater (ProjectZeroControl.exe)
-        run: dotnet build "src\ZeroBuilder.Control\ZeroBuilder.Control.csproj" -c Release --nologo
+      - name: Fetch verified Project Zero Control binary (from project-zero-control repo)
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { '' }
+          $baseUrls = @()
+          if ($tag) {
+            $baseUrls += "https://github.com/SoimulAuriu2/project-zero-control/releases/download/$tag"
+          }
+          $baseUrls += "https://github.com/SoimulAuriu2/project-zero-control/releases/latest/download"
+
+          $stage = "artifacts\control-fetch"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          $fetched = $false
+          foreach ($base in $baseUrls) {
+            try {
+              Write-Host "Trying $base ..."
+              Invoke-WebRequest -Uri "$base/ProjectZeroControl.exe" -OutFile "$stage\ProjectZeroControl.exe" -UseBasicParsing -ErrorAction Stop
+              Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile "$stage\SHA256SUMS.txt" -UseBasicParsing -ErrorAction Stop
+              $fetched = $true
+              break
+            } catch {
+              Write-Host "Not available at $base : $($_.Exception.Message)"
+            }
+          }
+          if (-not $fetched) {
+            throw "Failed to download ProjectZeroControl.exe and SHA256SUMS.txt from project-zero-control releases."
+          }
+
+          $sums = Get-Content "$stage\SHA256SUMS.txt" -Raw
+          if ($sums -notmatch '(?m)^([0-9a-fA-F]{64})\s+ProjectZeroControl\.exe\s*$') {
+            throw "SHA256SUMS.txt did not contain a valid ProjectZeroControl.exe entry."
+          }
+          $expected = $Matches[1].ToLower()
+          $actual = (Get-FileHash "$stage\ProjectZeroControl.exe" -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) {
+            throw "SHA-256 mismatch for ProjectZeroControl.exe (expected $expected, got $actual)."
+          }
+          Write-Host "Verified ProjectZeroControl.exe SHA-256: $actual"
+          Copy-Item "$stage\ProjectZeroControl.exe" "Assets\Setup\ProjectZeroControl.exe" -Force
 
       - name: Restore, build, and run tests
         run: dotnet test "src\ZeroBuilder.sln" -c Release --nologo
@@ -62,7 +99,7 @@ jobs:
           New-Item -ItemType Directory -Path "$updStage\Icons" -Force | Out-Null
           Copy-Item "Assets\Setup\ProjectZeroControl.exe" "$updStage\ProjectZeroControl.exe" -Force
           Copy-Item "CustomIcons\pack\*.ico" "$updStage\Icons\" -Force
-          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $matches[1] } else { "1.5.5" }
+          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $matches[1] } else { "1.6" }
           $iconCount = (Get-ChildItem "$updStage\Icons\*.ico").Count
           $manifest = "{`"version`":`"$ver`",`"iconCount`":$iconCount,`"releasedUtc`":`"$([DateTimeOffset]::UtcNow.ToString('O'))`"}"
           [System.IO.File]::WriteAllText("$updStage\manifest.json", $manifest, (New-Object System.Text.UTF8Encoding($false)))
