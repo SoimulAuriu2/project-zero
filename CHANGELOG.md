@@ -2,6 +2,13 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.5.13] - 2026-12-27
+
+### Fixed
+- **Unguarded `TaskbarDa` write aborting `Default\NTUSER.DAT` defaults in Stage 2 (`26H2`)**: Wrapped `TaskbarDa` in `try {} catch {}` inside `SetupExecutor.ApplyWallpaperIconsAndDefaults` so an `UnauthorizedAccessException` on Windows 11 `26H2` never skips `HideFileExt`, `LaunchTo`, `AccentColor`, `WallPaper`, or the Classic Right-Click Menu toggle for newly created user accounts.
+- **Stage 2 cleanup timeout on slower PCs**: Raised `ApplyRemainingAppxAndFeatures` timeout in `SetupExecutor.cs` from `45s` to `180s` so AppX/capability/feature removal and `OneDriveSetup.exe /uninstall` don't get cut off mid-run on lower-power mini PCs.
+- Synchronized `BuilderVersion` and landing page preview labels to `1.5.13`.
+
 ## [1.5.12] - 2026-12-27
 
 ### Fixed

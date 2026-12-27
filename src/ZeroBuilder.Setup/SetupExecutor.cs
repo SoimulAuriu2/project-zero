@@ -1108,7 +1108,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 ");
             }
 
-            RunPowerShellFile(sb.ToString(), log, 45000);
+            RunPowerShellFile(sb.ToString(), log, 180000);
         }
 
         private static void ApplyUserPreferences(SetupPlan plan, bool enableClipboard, bool enableStorageSense, bool useClassicMenu, Action<string> log)
@@ -1314,7 +1314,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     sb.AppendLine("  $adv = 'HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced'");
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarAl', {(plan.TaskbarLeft ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'ShowTaskViewButton', {(plan.HideTaskViewButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
-                    sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarDa', {(plan.HideWidgetsButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
+                    sb.AppendLine($"  try {{ [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarDa', {(plan.HideWidgetsButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord) }} catch {{}}");
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarMn', {(plan.HideChatButton ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'HideFileExt', {(plan.ShowFileExtensions ? 0 : 1)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($adv, 'Hidden', {(plan.ShowHiddenFiles ? 1 : 2)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
@@ -2008,7 +2008,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     }
                 }
 
-                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.12" : plan.BuilderVersion.Trim();
+                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.5.13" : plan.BuilderVersion.Trim();
                 string verFile = Path.Combine(installDir, "version.json");
                 if (!File.Exists(verFile))
                 {

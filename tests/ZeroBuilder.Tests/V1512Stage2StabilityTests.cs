@@ -59,6 +59,8 @@ public sealed class V1512Stage2StabilityTests
         Assert.Contains("0x80240016", execCs, StringComparison.Ordinal);
         Assert.Contains("RebootingMarkerPath", execCs, StringComparison.Ordinal);
         Assert.Contains("p.ExitCode != 1056", execCs, StringComparison.Ordinal);
+        Assert.Contains("try {{ [Microsoft.Win32.Registry]::SetValue($adv, 'TaskbarDa'", execCs, StringComparison.Ordinal);
+        Assert.Contains("RunPowerShellFile(sb.ToString(), log, 180000);", execCs, StringComparison.Ordinal);
 
         Assert.DoesNotContain("WuaCallback", execCs, StringComparison.Ordinal);
         Assert.DoesNotContain("\"BeginDownload\"", execCs, StringComparison.Ordinal);
