@@ -49,6 +49,8 @@ public static class SetupScriptGenerator
         sb.AppendLine("        [int64]$n = [int64]$Value");
         sb.AppendLine("        $signed = if ($n -lt 0) { [int32]$n } else { [System.BitConverter]::ToInt32([System.BitConverter]::GetBytes([uint32]$n), 0) }");
         sb.AppendLine("        [Microsoft.Win32.Registry]::SetValue((Normalize-RegRoot $Key), $Name, $signed, [Microsoft.Win32.RegistryValueKind]::DWord)");
+        sb.AppendLine("    } catch [System.UnauthorizedAccessException] {");
+        sb.AppendLine("        if ($Name -ne 'TaskbarDa') { Write-PZLog \"Set-RegDword warn ($Key\\$Name): $_\" }");
         sb.AppendLine("    } catch { Write-PZLog \"Set-RegDword warn ($Key\\$Name): $_\" }");
         sb.AppendLine("}");
         sb.AppendLine("function Set-RegString([string]$Key, [string]$Name, [string]$Value) {");

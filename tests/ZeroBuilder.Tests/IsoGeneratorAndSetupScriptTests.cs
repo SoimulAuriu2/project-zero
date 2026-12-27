@@ -436,12 +436,12 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains("Copy-UserInternationalSettingsToSystem -WelcomeScreen $true -NewUser $true", src);
         Assert.Contains("locale-choice.txt", src);
         Assert.Contains("RunWindowsAndDriverUpdatesAsync", src);
+        Assert.Contains("RunWindowsAndDriverUpdatesWorker", src);
+        Assert.Contains("--run-updates-worker", src);
         Assert.Contains("Microsoft.Update.Session", src);
-        Assert.Contains("WuaCallback", src);
-        Assert.Contains("DispId(0)", src);
-        Assert.Contains("BeginDownload", src);
-        Assert.Contains("RequestAbort", src);
-        Assert.Contains("MpCmdRun.exe", src);
+        Assert.Contains("ApartmentState.STA", src);
+        Assert.Contains("KillProcessTree(worker)", src);
+        Assert.Contains("0x80240016", src);
         Assert.Contains("SynchronizeTimeZone", src);
         Assert.Contains(@"Schedule\\TaskCache\\Tree\\Microsoft\\Windows\\Time Zone\\SynchronizeTimeZone", src);
         Assert.Contains("ApplyDisableHibernationLive", src);

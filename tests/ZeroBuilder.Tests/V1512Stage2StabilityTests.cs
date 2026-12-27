@@ -1,0 +1,69 @@
+using ZeroBuilder.Core.Models;
+using ZeroBuilder.Core.Services;
+using ZeroBuilder.Infrastructure.Paths;
+using ZeroBuilder.Infrastructure.Servicing;
+
+namespace ZeroBuilder.Tests;
+
+public sealed class V1512Stage2StabilityTests
+{
+    private static string FindRepoRoot()
+    {
+        var resolver = new PortablePathResolver();
+        var dir = new DirectoryInfo(resolver.CatalogDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "ZeroBuilder.Setup", "SetupExecutor.cs")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(dir);
+        return dir!.FullName;
+    }
+
+    [Fact]
+    public void SpecializeScript_SuppressesNoisyTaskbarDaUnauthorizedWarning()
+    {
+        var style = new StyleAndOobeSettings { ApplyCustomStyle = true, HideWidgetsButton = true };
+        var script = SetupScriptGenerator.GenerateSpecializeScript(
+            Array.Empty<EvaluatedModification>(),
+            WallpaperChoice.Wallpaper1,
+            null,
+            style,
+            hasCustomIcons: false);
+
+        Assert.Contains("catch [System.UnauthorizedAccessException]", script, StringComparison.Ordinal);
+        Assert.Contains("if ($Name -ne 'TaskbarDa')", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SetupApp_HasSingleInstanceMutex_ShellGuard_AndDomainCrashHandlers()
+    {
+        var appCs = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "ZeroBuilder.Setup", "App.xaml.cs"));
+        Assert.Contains(@"Global\ProjectZero_Stage2Setup", appCs, StringComparison.Ordinal);
+        Assert.Contains("--run-updates-worker", appCs, StringComparison.Ordinal);
+        Assert.Contains("--shell-guard=", appCs, StringComparison.Ordinal);
+        Assert.Contains("LaunchShellGuard(", appCs, StringComparison.Ordinal);
+        Assert.Contains("TryClearRebootingMarker()", appCs, StringComparison.Ordinal);
+        Assert.Contains("AppDomain.CurrentDomain.UnhandledException", appCs, StringComparison.Ordinal);
+        Assert.Contains("TaskScheduler.UnobservedTaskException", appCs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SetupExecutor_UsesIsolatedStaSyncWuaWorker_WithNoUnsafeAsyncComCallbacks()
+    {
+        var execCs = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "ZeroBuilder.Setup", "SetupExecutor.cs"));
+        Assert.Contains("RunWindowsAndDriverUpdatesWorker(", execCs, StringComparison.Ordinal);
+        Assert.Contains("ApartmentState.STA", execCs, StringComparison.Ordinal);
+        Assert.Contains("RebootRequiredBeforeInstallation", execCs, StringComparison.Ordinal);
+        Assert.Contains("IsBusy", execCs, StringComparison.Ordinal);
+        Assert.Contains("0x80240016", execCs, StringComparison.Ordinal);
+        Assert.Contains("RebootingMarkerPath", execCs, StringComparison.Ordinal);
+        Assert.Contains("p.ExitCode != 1056", execCs, StringComparison.Ordinal);
+
+        Assert.DoesNotContain("WuaCallback", execCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"BeginDownload\"", execCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"BeginInstall\"", execCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"BeginSearch\"", execCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReleaseComObjectSafe(prog)", execCs, StringComparison.Ordinal);
+    }
+}

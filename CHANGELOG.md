@@ -2,6 +2,15 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.5.12] - 2026-12-27
+
+### Fixed
+- **Stage 2 black screen crash (`0xc0000409` in `ucrtbase.dll`) during Windows Updates**: Replaced in-process async WUA COM (`BeginSearch`/`BeginDownload`/`BeginInstall` with `AutoDispatch` callback and `FinalReleaseComObject` in progress loops) with an isolated child worker process (`--run-updates-worker`) running synchronous per-update WUA calls on a dedicated STA thread. Eliminates native `__fastfail` crashes in `ProjectZeroSetup.exe` and allows instant cancellation via `Skip for now`/`Back`.
+- **Windows Update `0x80240016` (`WU_E_INSTALL_NOT_ALLOWED`) collisions**: Removed the blocking `MpCmdRun.exe -SignatureUpdate` call inside Stage 2 Updates (which could trigger `AM_Delta.exe` concurrently), polls `installer.IsBusy` before each install, checks `RebootRequiredBeforeInstallation` and per-update `RebootRequired`, handles `0x80240016` cleanly by deferring remaining updates until after restart, and ignores harmless `sc start wuauserv` exit code `1056` (already running).
+- **Crash-proof Explorer recovery watchdog & Stage 2 single-instance mutex**: Added a zero-CPU detached `--shell-guard=<pid>` child process that restores `AutoRestartShell=1` and restarts `explorer.exe` if `ProjectZeroSetup.exe` ever exits unexpectedly before completion (skipping normal `.rebooting` restarts). Added `Global\ProjectZero_Stage2Setup` single-instance mutex plus `AppDomain.CurrentDomain.UnhandledException` and `TaskScheduler.UnobservedTaskException` handlers.
+- **Noisy `TaskbarDa` warning in `ProjectZero-Apply.log`**: Suppressed expected `UnauthorizedAccessException` log noise for `TaskbarDa` under `Default\NTUSER.DAT` on Windows 11 `26H2` (`Dsh\AllowNewsAndInterests=0` handles hiding Widgets cleanly).
+- Synchronized `BuilderVersion` and landing page preview labels to `1.5.12`.
+
 ## [1.5.11] - 2026-12-27
 
 ### Fixed

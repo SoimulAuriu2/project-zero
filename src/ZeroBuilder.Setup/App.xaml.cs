@@ -1,6 +1,9 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -12,6 +15,7 @@ namespace ZeroBuilder.Setup
     {
         private bool _previewMode;
         private Mutex? _wingetInstanceMutex;
+        private Mutex? _stage2InstanceMutex;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -22,6 +26,10 @@ namespace ZeroBuilder.Setup
             bool finishFirstLogon = false;
             bool installApps = false;
             bool probeWua = false;
+            bool runUpdatesWorker = false;
+            bool includeCumulative = false;
+            bool searchOnly = false;
+            int shellGuardPid = -1;
             bool preview = false;
             bool walkthrough = false;
             bool forceOnlineOobe = false;
@@ -43,6 +51,22 @@ namespace ZeroBuilder.Setup
                 else if (raw.Equals("--probe-wua", StringComparison.OrdinalIgnoreCase))
                 {
                     probeWua = true;
+                }
+                else if (raw.Equals("--run-updates-worker", StringComparison.OrdinalIgnoreCase))
+                {
+                    runUpdatesWorker = true;
+                }
+                else if (raw.Equals("--include-cumulative", StringComparison.OrdinalIgnoreCase))
+                {
+                    includeCumulative = true;
+                }
+                else if (raw.Equals("--search-only", StringComparison.OrdinalIgnoreCase))
+                {
+                    searchOnly = true;
+                }
+                else if (raw.StartsWith("--shell-guard=", StringComparison.OrdinalIgnoreCase))
+                {
+                    int.TryParse(raw.Substring(14), out shellGuardPid);
                 }
                 else if (raw.Equals("--preview", StringComparison.OrdinalIgnoreCase) ||
                     raw.Equals("-preview", StringComparison.OrdinalIgnoreCase))
@@ -77,9 +101,27 @@ namespace ZeroBuilder.Setup
 
             if (probeWua)
             {
+                _previewMode = true;
                 bool ok = SetupExecutor.ProbeWuaSearchSupport(out var err);
                 Console.WriteLine(ok ? "WUA_PROBE_OK" : "WUA_PROBE_ERR=" + err);
                 Shutdown(ok ? 0 : 2);
+                return;
+            }
+
+            if (runUpdatesWorker)
+            {
+                _previewMode = true;
+                try { Console.OutputEncoding = Encoding.UTF8; } catch { }
+                int rc = SetupExecutor.RunWindowsAndDriverUpdatesWorker(includeCumulative, searchOnly);
+                Shutdown(rc);
+                return;
+            }
+
+            if (shellGuardPid > 0)
+            {
+                _previewMode = true;
+                SetupExecutor.RunShellGuard(shellGuardPid);
+                Shutdown(0);
                 return;
             }
 
@@ -127,6 +169,18 @@ namespace ZeroBuilder.Setup
             _previewMode = preview;
             if (!preview)
             {
+                bool createdStage2;
+                _stage2InstanceMutex = new Mutex(true, @"Global\ProjectZero_Stage2Setup", out createdStage2);
+                if (!createdStage2)
+                {
+                    _stage2InstanceMutex.Dispose();
+                    _stage2InstanceMutex = null;
+                    Shutdown(0);
+                    return;
+                }
+
+                SetupExecutor.TryClearRebootingMarker();
+
                 if (SetupExecutor.IsSetupAlreadyCompleted())
                 {
                     SetupExecutor.ClearStage2ResumeGuard();
@@ -139,11 +193,15 @@ namespace ZeroBuilder.Setup
                 // Guard against unexpected power loss or VM shutdown mid-Stage 2 before one-shot FirstLogonCommands completes
                 SetupExecutor.RegisterStage2ResumeGuard();
 
-                // Suspend Explorer cleanly via AutoRestartShell=0 while elevated FirstLogonCommands setup runs
+                // Suspend Explorer cleanly via AutoRestartShell=0 while elevated FirstLogonCommands setup runs,
+                // paired with an external ShellGuard watchdog so even a native crash restores Explorer immediately.
                 SetupExecutor.SuspendExplorerForSetup();
+                SetupExecutor.LaunchShellGuard(Process.GetCurrentProcess().Id);
             }
 
             DispatcherUnhandledException += OnDispatcherUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+            TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
             base.OnStartup(e);
 
@@ -157,6 +215,9 @@ namespace ZeroBuilder.Setup
             try { _wingetInstanceMutex?.ReleaseMutex(); } catch { }
             try { _wingetInstanceMutex?.Dispose(); } catch { }
             _wingetInstanceMutex = null;
+            try { _stage2InstanceMutex?.ReleaseMutex(); } catch { }
+            try { _stage2InstanceMutex?.Dispose(); } catch { }
+            _stage2InstanceMutex = null;
             if (!_previewMode)
             {
                 SetupExecutor.EnsureExplorerShellRestored();
@@ -169,6 +230,37 @@ namespace ZeroBuilder.Setup
                 }
             }
             base.OnExit(e);
+        }
+
+        private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+        {
+            try
+            {
+                Directory.CreateDirectory(@"C:\Windows\Setup\Scripts");
+                File.AppendAllText(
+                    @"C:\Windows\Setup\Scripts\ProjectZero-Apply.log",
+                    $"[{DateTime.Now:HH:mm:ss}] FATAL DOMAIN: {e.ExceptionObject}{Environment.NewLine}");
+            }
+            catch { }
+
+            if (!_previewMode)
+            {
+                SetupExecutor.EnsureExplorerShellRestored();
+                SetupExecutor.RestartExplorer();
+            }
+        }
+
+        private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            try
+            {
+                Directory.CreateDirectory(@"C:\Windows\Setup\Scripts");
+                File.AppendAllText(
+                    @"C:\Windows\Setup\Scripts\ProjectZero-Apply.log",
+                    $"[{DateTime.Now:HH:mm:ss}] UNOBSERVED TASK: {e.Exception}{Environment.NewLine}");
+            }
+            catch { }
+            e.SetObserved();
         }
 
         private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
