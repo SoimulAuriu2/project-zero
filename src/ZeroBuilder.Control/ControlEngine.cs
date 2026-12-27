@@ -121,7 +121,7 @@ namespace ZeroBuilder.Control
 
     public static class ControlEngine
     {
-        public const string CurrentAppVersion = "1.5.10";
+        public const string CurrentAppVersion = "1.5.11";
         public static readonly string WindowsDir = GetFolderOrFallback(Environment.SpecialFolder.Windows, @"C:\Windows");
         public static readonly string ProgramFilesDir = GetFolderOrFallback(Environment.SpecialFolder.ProgramFiles, @"C:\Program Files");
         public static readonly string InstallDir = Path.Combine(ProgramFilesDir, "Project Zero");
@@ -1441,6 +1441,7 @@ namespace ZeroBuilder.Control
                 new TweakItem("disable-telemetry", "Privacy & Edge", "Diagnostic Data = Required Only", "Sets AllowTelemetry=1 (Windows Update & Defender stay intact).", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 3) == 1),
                 new TweakItem("disable-ads", "Privacy & Edge", "Disable Advertising ID", "Turns off cross-app Advertising ID and tailored experiences.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo", "DisabledByGroupPolicy", 0) == 1),
                 new TweakItem("disable-consumer", "Privacy & Edge", "Block Promoted Store Stubs", "Sets DisableWindowsConsumerFeatures=1.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableWindowsConsumerFeatures", 0) == 1),
+                new TweakItem("disable-getstarted", "Privacy & Edge", "Disable Windows Tips / Get Started", "Sets CloudContent\\DisableGetStarted=1 so Get Started never launches and closes immediately.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableGetStarted", 0) == 1),
                 new TweakItem("disable-lockscreen-ads", "Privacy & Edge", "Disable Lock Screen Ads & Tips", "Turns off Spotlight promotions and third-party suggestions.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableWindowsSpotlightFeatures", 0) == 1),
                 new TweakItem("disable-activity-history", "Privacy & Edge", "Disable Activity History & Sync", "Stops Windows Activity History logging and cloud sync.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System", "EnableActivityFeed", 1) == 0),
                 new TweakItem("disable-bing-search", "Privacy & Edge", "Disable Start Menu Web Search", "Keeps Start search strictly local.", ReadDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 0) == 1),
@@ -1491,7 +1492,10 @@ namespace ZeroBuilder.Control
                     if (enable) Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, RegistryValueKind.DWord);
                     else
                     {
-                        try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Dsh", true)?.DeleteValue("AllowNewsAndInterests", false); } catch { }
+                        try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableGetStarted", false); } catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableSoftLanding", false); } catch { }
+            try { Registry.CurrentUser.OpenSubKey(@"Software\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableWindowsSpotlightWindowsWelcomeExperience", false); } catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Dsh", true)?.DeleteValue("AllowNewsAndInterests", false); } catch { }
                         try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Dsh", false); } catch { }
                     }
                     break;
@@ -1549,6 +1553,25 @@ namespace ZeroBuilder.Control
                             cc?.DeleteValue("DisableWindowsConsumerFeatures", false);
                             cc?.DeleteValue("DisableSoftLanding", false);
                         }
+                    }
+                    break;
+                case "disable-getstarted":
+                    if (enable)
+                    {
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableGetStarted", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableSoftLanding", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\CloudContent", "DisableWindowsSpotlightWindowsWelcomeExperience", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SoftLandingEnabled", 0, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-310093Enabled", 0, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, RegistryValueKind.DWord);
+                    }
+                    else
+                    {
+                        try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableGetStarted", false); } catch { }
+                        try { Registry.CurrentUser.OpenSubKey(@"Software\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableWindowsSpotlightWindowsWelcomeExperience", false); } catch { }
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SoftLandingEnabled", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-310093Enabled", 1, RegistryValueKind.DWord);
+                        Registry.SetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", 1, RegistryValueKind.DWord);
                     }
                     break;
                 case "disable-bing-search":
@@ -1702,7 +1725,10 @@ namespace ZeroBuilder.Control
                     }
                     else
                     {
-                        try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Dsh", true)?.DeleteValue("AllowNewsAndInterests", false); } catch { }
+                        try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableGetStarted", false); } catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableSoftLanding", false); } catch { }
+            try { Registry.CurrentUser.OpenSubKey(@"Software\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableWindowsSpotlightWindowsWelcomeExperience", false); } catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Dsh", true)?.DeleteValue("AllowNewsAndInterests", false); } catch { }
             try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Dsh", false); } catch { }
             try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", true)?.DeleteValue("AllowTelemetry", false); } catch { }
             try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", false); } catch { }
@@ -1974,6 +2000,9 @@ namespace ZeroBuilder.Control
                 }
             }
             catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableGetStarted", false); } catch { }
+            try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableSoftLanding", false); } catch { }
+            try { Registry.CurrentUser.OpenSubKey(@"Software\Policies\Microsoft\Windows\CloudContent", true)?.DeleteValue("DisableWindowsSpotlightWindowsWelcomeExperience", false); } catch { }
             try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Dsh", true)?.DeleteValue("AllowNewsAndInterests", false); } catch { }
             try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Dsh", false); } catch { }
             try { Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", true)?.DeleteValue("AllowTelemetry", false); } catch { }

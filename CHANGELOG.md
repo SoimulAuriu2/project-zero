@@ -2,6 +2,15 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.5.11] - 2026-12-27
+
+### Fixed
+- **Windows Tips / Get Started (`cat-a-getstarted`) always showing "Not detected" and staying active on Windows 11 `24H2`/`25H2`/`26H2`**: Microsoft removed the standalone `Microsoft.Getstarted` Appx package on `24H2+` and embedded Get Started inside the signed `MicrosoftWindows.Client.CBS` (`WebExperienceHost`) package.
+  - Added a `ModificationMatcher` fallback match (`Windows Get Started (24H2+ CloudContent policy)`) matching the existing `cat-a-onedrive` pattern so deep scans keep `cat-a-getstarted` detected and approved instead of skipping it.
+  - Wired `cat-a-getstarted` through `OfflineRegistryServicer`, `OfflineOptimizationEngine`, `SetupScriptGenerator`, `FirstBootSetupGenerator`, `SetupExecutor`, and `ControlEngine` to apply Microsoft's official `CloudContent\DisableGetStarted=1`, `DisableSoftLanding=1`, and welcome-experience policies (leaving signed `MicrosoftWindows.Client.CBS` intact so Start, Taskbar, `sfc /scannow`, and Windows Update remain undamaged).
+  - Added `Disable Windows Tips / Get Started` toggle and revert cleanup in **Project Zero Control** and `Restore-Defaults.ps1`.
+- Synchronized `BuilderVersion` and landing page preview labels to `1.5.11`.
+
 ## [1.5.10] - 2026-12-27
 
 ### Fixed

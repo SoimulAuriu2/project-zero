@@ -354,6 +354,16 @@ public sealed class OfflineOptimizationEngine
                                         MatchesPattern(a.PackageName, item.Definition.MatchPattern))
                             .ToList();
 
+                        if (item.Definition.Id.Equals("cat-a-getstarted", StringComparison.OrdinalIgnoreCase))
+                        {
+                            offlinePolicyIds.Add(item.Definition.Id);
+                            if (matches.Count == 0)
+                            {
+                                itemSw.Stop();
+                                break;
+                            }
+                        }
+
                         if (matches.Count == 0)
                         {
                             itemSw.Stop();
@@ -738,6 +748,7 @@ public sealed class OfflineOptimizationEngine
                 var fullOfflineFirstBootMods = evaluated
                     .Where(e => e.Definition.TargetType is ModificationTargetType.OfflineRegistry or ModificationTargetType.VisualAsset
                                 || string.Equals(e.Definition.Id, "cat-a-onedrive", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(e.Definition.Id, "cat-a-getstarted", StringComparison.OrdinalIgnoreCase)
                                 || string.Equals(e.Definition.Id, "cat-b-perf-hibernation-off", StringComparison.OrdinalIgnoreCase))
                     .ToList();
                 StageFirstBootSetupAssets(

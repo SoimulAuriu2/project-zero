@@ -86,9 +86,16 @@ public static class SetupScriptGenerator
             .Select(e => e.Definition.Id)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        if (policyIds.Count > 0)
+        var disableGetStarted = approved.Any(e => e.Definition.Id.Equals("cat-a-getstarted", StringComparison.OrdinalIgnoreCase));
+
+        if (policyIds.Count > 0 || disableGetStarted)
         {
             sb.AppendLine("# 1. Approved Privacy & Gaming Policies");
+            if (disableGetStarted)
+            {
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableGetStarted' 1");
+                sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableSoftLanding' 1");
+            }
             if (policyIds.Contains("cat-b-privacy-diag-required"))
             {
                 sb.AppendLine(@"Set-RegDword 'HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection' 'AllowTelemetry' 1");
@@ -336,6 +343,15 @@ public static class SetupScriptGenerator
             sb.AppendLine("        Set-RegDword $ss '08' 1");
             sb.AppendLine("        Set-RegDword $ss '256' 1");
             sb.AppendLine("        Set-RegDword $ss '32' 0");
+        }
+
+        if (disableGetStarted)
+        {
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Policies\\Microsoft\\Windows\\CloudContent\" 'DisableWindowsSpotlightWindowsWelcomeExperience' 1");
+            sb.AppendLine("        $cdmGs = \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager\"");
+            sb.AppendLine("        Set-RegDword $cdmGs 'SoftLandingEnabled' 0");
+            sb.AppendLine("        Set-RegDword $cdmGs 'SubscribedContent-310093Enabled' 0");
+            sb.AppendLine("        Set-RegDword \"$defKey\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement\" 'ScoobeSystemSettingEnabled' 0");
         }
 
         var removeOneDrive = approved.Any(e => e.Definition.Id.Equals("cat-a-onedrive", StringComparison.OrdinalIgnoreCase));
@@ -698,6 +714,9 @@ public static class SetupScriptGenerator
         sb.AppendLine("    foreach ($sysName in @('EnableActivityFeed','PublishUserActivities','UploadUserActivities')) {");
         sb.AppendLine("        Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System' -Name $sysName -ErrorAction SilentlyContinue");
         sb.AppendLine("    }");
+        sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent' -Name 'DisableGetStarted' -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent' -Name 'DisableSoftLanding' -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Remove-ItemProperty -Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\CloudContent' -Name 'DisableWindowsSpotlightWindowsWelcomeExperience' -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh' -Name 'AllowNewsAndInterests' -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection' -Name 'AllowTelemetry' -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services' -Name 'fAllowToGetHelp' -ErrorAction SilentlyContinue");
@@ -726,6 +745,7 @@ public static class SetupScriptGenerator
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' -Name 'GlobalUserDisabled' -Value 0 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search' -Name 'BackgroundAppGlobalToggle' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' -Name 'ShowCopilotButton' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
+        sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager' -Name 'SoftLandingEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager' -Name 'SubscribedContent-310093Enabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement' -Name 'ScoobeSystemSettingEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' -Name 'Start_IrisRecommendations' -Value 1 -Type DWord -ErrorAction SilentlyContinue");

@@ -46,7 +46,8 @@ public static class FirstBootSetupGenerator
             .ToList();
 
         var privacyPolicyIds = approved
-            .Where(e => e.Definition.TargetType == ModificationTargetType.OfflineRegistry)
+            .Where(e => e.Definition.TargetType == ModificationTargetType.OfflineRegistry
+                        || e.Definition.Id.Equals("cat-a-getstarted", StringComparison.OrdinalIgnoreCase))
             .Select(e => e.Definition.Id)
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToList();
@@ -82,7 +83,7 @@ public static class FirstBootSetupGenerator
         var payload = new
         {
             PreferredEditionIndex = preferredEditionIndex ?? 0,
-            BuilderVersion = "1.5.10",
+            BuilderVersion = "1.5.11",
             IconTintHex = string.IsNullOrWhiteSpace(effectiveStyle.IconTintHex) ? "Default" : effectiveStyle.IconTintHex,
             IsOnlineMicrosoftAccount = effectiveStyle.AccountMode == AccountSetupMode.OnlineMicrosoftAccount,
             DefaultPcName = defaultPcName,
@@ -153,7 +154,8 @@ public static class FirstBootSetupGenerator
             .ToList();
 
         var privacyPolicyIds = approved
-            .Where(e => e.Definition.TargetType == ModificationTargetType.OfflineRegistry)
+            .Where(e => e.Definition.TargetType == ModificationTargetType.OfflineRegistry
+                        || e.Definition.Id.Equals("cat-a-getstarted", StringComparison.OrdinalIgnoreCase))
             .Select(e => e.Definition.Id)
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToList();

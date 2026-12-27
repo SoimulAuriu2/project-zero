@@ -133,6 +133,12 @@ public sealed class ModificationMatcher
                 {
                     matches.Add("OneDriveSetup.exe (inbox Win32 installer)");
                 }
+                // Windows 11 24H2+ embeds Get Started in MicrosoftWindows.Client.CBS (WebExperienceHost),
+                // disabled via Microsoft's official CloudContent\DisableGetStarted policy even when Microsoft.Getstarted AppX is absent.
+                if (matches.Count == 0 && def.Id.Equals("cat-a-getstarted", StringComparison.OrdinalIgnoreCase))
+                {
+                    matches.Add("Windows Get Started (24H2+ CloudContent policy)");
+                }
                 break;
 
             case ModificationTargetType.Capability:

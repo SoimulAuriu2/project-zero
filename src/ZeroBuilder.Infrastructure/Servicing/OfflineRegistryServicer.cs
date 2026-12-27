@@ -26,7 +26,8 @@ public sealed class OfflineRegistryServicer
     }
 
     public static bool IsSupportedOfflineModification(string modificationId) =>
-        modificationId is "cat-b-privacy-diag-required"
+        modificationId is "cat-a-getstarted"
+            or "cat-b-privacy-diag-required"
             or "cat-b-privacy-advertising-id"
             or "cat-b-privacy-consumer-features"
             or "cat-b-perm-location"
@@ -70,7 +71,8 @@ public sealed class OfflineRegistryServicer
             id.Equals("cat-b-perf-hibernation-off", StringComparison.OrdinalIgnoreCase) ||
             id.Equals("cat-b-perf-sysmain-off", StringComparison.OrdinalIgnoreCase) ||
             id.Equals("cat-b-edge-background-off", StringComparison.OrdinalIgnoreCase));
-        var needsDefaultUserHive = ids.Contains("cat-b-visual-dark-wallpaper", StringComparer.OrdinalIgnoreCase)
+        var needsDefaultUserHive = ids.Contains("cat-a-getstarted", StringComparer.OrdinalIgnoreCase)
+            || ids.Contains("cat-b-visual-dark-wallpaper", StringComparer.OrdinalIgnoreCase)
             || ids.Contains("cat-b-gaming-disable-gamedvr", StringComparer.OrdinalIgnoreCase)
             || ids.Contains("cat-b-perf-transparency-off", StringComparer.OrdinalIgnoreCase)
             || ids.Contains("cat-b-privacy-diag-required", StringComparer.OrdinalIgnoreCase)
@@ -93,6 +95,12 @@ public sealed class OfflineRegistryServicer
                 {
                     switch (id)
                     {
+                        case "cat-a-getstarted":
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\CloudContent", "DisableGetStarted", 1, ct).ConfigureAwait(false);
+                            await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\CloudContent", "DisableSoftLanding", 1, ct).ConfigureAwait(false);
+                            appliedDetails.Add("GetStarted=Disabled");
+                            break;
+
                         case "cat-b-privacy-diag-required":
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1, ct).ConfigureAwait(false);
                             await SetDwordAndVerifyAsync($@"{SoftwareMountKey}\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "AllowTelemetry", 1, ct).ConfigureAwait(false);
@@ -242,6 +250,15 @@ public sealed class OfflineRegistryServicer
                 {
                     await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0, ct).ConfigureAwait(false);
                     await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, ct).ConfigureAwait(false);
+                }
+
+                if (ids.Contains("cat-a-getstarted", StringComparer.OrdinalIgnoreCase))
+                {
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Policies\Microsoft\Windows\CloudContent", "DisableWindowsSpotlightWindowsWelcomeExperience", 1, ct).ConfigureAwait(false);
+                    string cdm = $@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+                    await SetDwordAndVerifyAsync(cdm, "SoftLandingEnabled", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync(cdm, "SubscribedContent-310093Enabled", 0, ct).ConfigureAwait(false);
+                    await SetDwordAndVerifyAsync($@"{DefaultUserMountKey}\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, ct).ConfigureAwait(false);
                 }
 
                 if (ids.Contains("cat-b-privacy-consumer-features", StringComparer.OrdinalIgnoreCase))
