@@ -61,28 +61,36 @@ public sealed class IsoMounter
             $"Write-Output $vol.DriveLetter";
 
         _logger.Info("ISO", $"Mounting ISO read-only: {fullPath}");
-        var (exitCode, stdout, stderr) = await RunPowerShellAsync(script, ct).ConfigureAwait(false);
-
-        if (exitCode != 0)
+        try
         {
-            throw new InvalidOperationException($"Failed to mount ISO '{fullPath}' (exit {exitCode}): {stderr}");
+            var (exitCode, stdout, stderr) = await RunPowerShellAsync(script, ct).ConfigureAwait(false);
+
+            if (exitCode != 0)
+            {
+                throw new InvalidOperationException($"Failed to mount ISO '{fullPath}' (exit {exitCode}): {stderr}");
+            }
+
+            var letterLine = stdout
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim())
+                .LastOrDefault(l => l.Length == 1 && char.IsLetter(l[0]));
+
+            if (string.IsNullOrEmpty(letterLine))
+            {
+                throw new InvalidOperationException($"Could not determine drive letter for mounted ISO '{fullPath}'. Output: {stdout}");
+            }
+
+            var driveChar = char.ToUpperInvariant(letterLine[0]);
+            _logger.Info("ISO", $"ISO mounted read-only at {driveChar}:\\");
+
+            return new MountedIsoLease(fullPath, driveChar, () => DismountInternalAsync(fullPath));
         }
-
-        var letterLine = stdout
-            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.Trim())
-            .LastOrDefault(l => l.Length == 1 && char.IsLetter(l[0]));
-
-        if (string.IsNullOrEmpty(letterLine))
+        catch
         {
+            // The image may already be attached even when the script failed or was cancelled.
             await DismountInternalAsync(fullPath).ConfigureAwait(false);
-            throw new InvalidOperationException($"Could not determine drive letter for mounted ISO '{fullPath}'. Output: {stdout}");
+            throw;
         }
-
-        var driveChar = char.ToUpperInvariant(letterLine[0]);
-        _logger.Info("ISO", $"ISO mounted read-only at {driveChar}:\\");
-
-        return new MountedIsoLease(fullPath, driveChar, () => DismountInternalAsync(fullPath));
     }
 
     public async Task<string> ComputeSha256Async(string filePath, IProgress<double>? progress, CancellationToken ct)
@@ -178,7 +186,23 @@ public sealed class IsoMounter
         process.Start();
         var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
         var stderrTask = process.StandardError.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(3000);
+            }
+            catch
+            {
+                // Already exited.
+            }
+            throw;
+        }
 
         return (process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));
     }

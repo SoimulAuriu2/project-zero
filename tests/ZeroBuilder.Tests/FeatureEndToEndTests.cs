@@ -175,7 +175,7 @@ public sealed class FeatureEndToEndTests : IDisposable
     [Fact]
     public void CleanupTemporaryWorkFiles_FreesSpaceAndRemovesTempFolders()
     {
-        var work = Path.Combine(_tempDir, "work");
+        var work = OfflineOptimizationEngine.EnsureWorkDirectory(Path.Combine(_tempDir, "work"));
         foreach (var sub in new[] { "cache", "mount", "serviced", "iso-stage" })
         {
             var d = Path.Combine(work, sub);
@@ -187,6 +187,30 @@ public sealed class FeatureEndToEndTests : IDisposable
         Assert.Equal(4 * 4096, freed);
         Assert.False(Directory.Exists(Path.Combine(work, "cache")));
         Assert.False(Directory.Exists(Path.Combine(work, "iso-stage")));
+    }
+
+    [Fact]
+    public async Task CleanupTemporaryWorkFiles_NeverTouchesFoldersProjectZeroDidNotCreate()
+    {
+        var chosen = Path.Combine(_tempDir, "my-files");
+        var userOwned = Path.Combine(chosen, "ProjectZeroWork");
+        foreach (var dir in new[] { chosen, userOwned })
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "cache"));
+            File.WriteAllText(Path.Combine(dir, "cache", "mine.txt"), "keep");
+        }
+
+        // A non-empty ProjectZeroWork folder without our marker is not adopted.
+        Assert.Equal(userOwned, OfflineOptimizationEngine.EnsureWorkDirectory(chosen));
+        foreach (var dir in new[] { chosen, userOwned })
+        {
+            Assert.Equal(0, OfflineOptimizationEngine.CleanupTemporaryWorkFiles(dir));
+            Assert.Equal((0L, false), await OfflineOptimizationEngine.CleanupTemporaryWorkFilesAsync(dir, null, null, CancellationToken.None));
+            Assert.True(File.Exists(Path.Combine(dir, "cache", "mine.txt")));
+        }
+
+        Assert.Equal(@"D:\ProjectZeroWork", OfflineOptimizationEngine.ResolveWorkDirectory(@"D:\"));
+        Assert.Equal(@"D:\ProjectZeroWork", OfflineOptimizationEngine.ResolveWorkDirectory(@"D:\ProjectZeroWork\"));
     }
 
     [Fact]

@@ -197,7 +197,7 @@ public sealed class IsoGeneratorAndSetupScriptTests : IDisposable
         Assert.Contains(@"Software\Classes\CLSID", script);
         Assert.Contains("{26EE0668-A00A-44D7-9371-BEB064C98683}", script);
         Assert.Contains("{ED7BA470-8E54-465E-825C-99712043E01C}", script);
-        Assert.Contains("Control Panel.lnk", script);
+        Assert.DoesNotMatch(@"Users\\Default\\[^\r\n]*\.lnk", script);
         Assert.Contains("MSEdgeHTM", script);
 
         // Verify the generated script has zero PowerShell syntax errors

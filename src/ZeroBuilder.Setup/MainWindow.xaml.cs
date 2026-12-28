@@ -30,6 +30,7 @@ namespace ZeroBuilder.Setup
         private bool _updatesRunning;
         private System.Threading.CancellationTokenSource? _updateCts;
         private bool _needsRebootAfterSetup;
+        private bool _applyFailed;
         private string _currentArtFile = string.Empty;
         private List<StarterAppOption> _starterApps = new List<StarterAppOption>();
         private readonly Dictionary<string, BitmapImage> _artworkCache = new Dictionary<string, BitmapImage>(StringComparer.OrdinalIgnoreCase);
@@ -576,6 +577,8 @@ namespace ZeroBuilder.Setup
             catch { }
             _updateCts = null;
             _updatesRunning = false;
+            BtnRunUpdates.IsEnabled = true;
+            ChkIncludeCumulativeUpdates.IsEnabled = true;
         }
 
         private async void BtnRunUpdates_Click(object sender, RoutedEventArgs e)
@@ -645,7 +648,7 @@ namespace ZeroBuilder.Setup
 
         private void BtnBack_Click(object sender, RoutedEventArgs e)
         {
-            if (_currentStep > FirstStep && _currentStep < 6)
+            if (_currentStep > FirstStep && (_currentStep < 6 || _applyFailed))
             {
                 if (_currentStep == 3) CancelPendingUpdates();
                 NavigateTo(_currentStep - 1, direction: -1, animate: true);
@@ -676,7 +679,7 @@ namespace ZeroBuilder.Setup
                 NavigateTo(5, direction: 1, animate: true);
                 return;
             }
-            if (_currentStep == 5)
+            if (_currentStep == 5 || (_currentStep == 6 && _applyFailed))
             {
                 NavigateTo(6, direction: 1, animate: true);
                 await BeginApplyAsync();
@@ -705,8 +708,20 @@ namespace ZeroBuilder.Setup
             }
         }
 
+        private void ShowAccountRetry()
+        {
+            _applyFailed = true;
+            TxtApplyHeading.Text = "Your account wasn't created";
+            TxtApplyDetail.Text = "Windows could not create your local account, so setup is not finished. Try again, or go Back to change the account name or password.";
+            BtnPrimary.Content = "Try again";
+            BtnPrimary.Visibility = Visibility.Visible;
+            BtnBack.Visibility = Visibility.Visible;
+        }
+
         private async System.Threading.Tasks.Task BeginApplyAsync()
         {
+            _applyFailed = false;
+            TxtApplyHeading.Text = "Finishing your setup";
             var region = ListRegions.SelectedItem as RegionOption ?? SetupCatalog.Regions[0];
             var keyboard = ListKeyboards.SelectedItem as KeyboardOption ?? SetupCatalog.Keyboards[0];
             string acc = TxtAccountName.Text.Trim();
@@ -722,7 +737,7 @@ namespace ZeroBuilder.Setup
                 selectedApps.Add(SetupExecutor.ZeroAuraQueueId);
             }
 
-            _needsRebootAfterSetup = await SetupExecutor.ExecuteAsync(
+            var result = await SetupExecutor.ExecuteAsync(
                 _plan, region, keyboard, acc, pc, pwd, clip, sense, classic, selectedApps, _previewMode,
                 (pct, msg) => Dispatcher.BeginInvoke(new Action(() =>
                 {
@@ -731,6 +746,13 @@ namespace ZeroBuilder.Setup
                     SetPillProgress(ProgressTrack, ProgressFill, Math.Max(0.02, Math.Min(1.0, pct / 100.0)), animate: true);
                 })));
 
+            if (!result.AccountReady)
+            {
+                ShowAccountRetry();
+                return;
+            }
+
+            _needsRebootAfterSetup = result.NeedsReboot;
             _setupFinished = true;
             TxtApplyHeading.Text = "Your PC is ready";
             TxtApplyDetail.Text = _needsRebootAfterSetup

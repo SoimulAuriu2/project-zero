@@ -55,12 +55,54 @@ public sealed class OfflineOptimizationEngine
         _logger = logger;
     }
 
+    private const string WorkFolderName = "ProjectZeroWork";
+    private const string WorkMarkerFileName = ".projectzero-work";
+
+    /// <summary>Maps any chosen folder to its dedicated ProjectZeroWork subfolder.</summary>
+    public static string ResolveWorkDirectory(string chosenDirectory)
+    {
+        var dir = Path.TrimEndingDirectorySeparator(chosenDirectory.Trim());
+        return Path.GetFileName(dir).Equals(WorkFolderName, StringComparison.OrdinalIgnoreCase)
+            ? dir
+            : Path.Combine(dir, WorkFolderName);
+    }
+
+    /// <summary>Creates the dedicated work folder. Only a new or empty folder is marked as ours.</summary>
+    public static string EnsureWorkDirectory(string chosenDirectory)
+    {
+        var dir = ResolveWorkDirectory(chosenDirectory);
+        try
+        {
+            var marker = Path.Combine(dir, WorkMarkerFileName);
+            if (!File.Exists(marker))
+            {
+                Directory.CreateDirectory(dir);
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    File.WriteAllText(marker, "Project Zero temporary work folder. Clean cache may delete its contents.");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // An unmarked folder is never cleaned; the operation using it reports the access error.
+        }
+        return dir;
+    }
+
+    public static bool IsOwnedWorkDirectory(string workDirectory) =>
+        ResolveWorkDirectory(workDirectory) == Path.TrimEndingDirectorySeparator(workDirectory.Trim()) &&
+        File.Exists(Path.Combine(workDirectory, WorkMarkerFileName)) &&
+        !File.GetAttributes(workDirectory).HasFlag(FileAttributes.ReparsePoint);
+
     public static async Task<(long FreedBytes, bool HasLockedOrphanMount)> CleanupTemporaryWorkFilesAsync(
         string workDirectory,
         DismRunner? dismRunner,
         IProgress<string>? status,
         CancellationToken ct)
     {
+        if (!IsOwnedWorkDirectory(workDirectory)) return (0, false);
+
         bool hasLockedOrphanMount = false;
         var mountRoot = Path.Combine(workDirectory, "mount");
 
@@ -148,6 +190,8 @@ public sealed class OfflineOptimizationEngine
 
     public static long CleanupTemporaryWorkFiles(string workDirectory)
     {
+        if (!IsOwnedWorkDirectory(workDirectory)) return 0;
+
         long freedBytes = 0;
         foreach (var sub in new[] { "cache", "mount", "boot-mount", "serviced", "iso-stage" })
         {
@@ -309,7 +353,12 @@ public sealed class OfflineOptimizationEngine
             mounted = true;
 
             var appxBeforeRes = await _dismRunner.GetProvisionedAppxPackagesAsync(mountDir, ct).ConfigureAwait(false);
-            var appxBefore = appxBeforeRes.Succeeded ? DismOutputParser.ParseProvisionedAppxPackages(appxBeforeRes.StdOut) : [];
+            if (!appxBeforeRes.Succeeded)
+            {
+                // Without this list the Store/Defender integrity check below would pass blindly.
+                throw new InvalidOperationException($"Could not read provisioned apps from the image (DISM exit {appxBeforeRes.ExitCode}): {appxBeforeRes.StdErr}");
+            }
+            var appxBefore = DismOutputParser.ParseProvisionedAppxPackages(appxBeforeRes.StdOut);
 
             var capBeforeRes = await _dismRunner.GetCapabilitiesAsync(mountDir, ct).ConfigureAwait(false);
             var capsBefore = capBeforeRes.Succeeded ? DismOutputParser.ParseCapabilities(capBeforeRes.StdOut) : [];
@@ -662,7 +711,7 @@ public sealed class OfflineOptimizationEngine
             status?.Report("Committing serviced WIM changes (/Commit)...");
             progress?.Report(92);
             var commitRes = await _dismRunner.UnmountImageCommitAsync(mountDir).ConfigureAwait(false);
-            mounted = false;
+            mounted = !commitRes.Succeeded; // a failed commit is still mounted and must be discarded
             if (!commitRes.Succeeded)
             {
                 throw new InvalidOperationException($"DISM /Unmount-Image /Commit failed (exit {commitRes.ExitCode}): {commitRes.StdErr}");
@@ -1399,9 +1448,8 @@ public sealed class OfflineOptimizationEngine
             return;
         }
 
-        var tempCopy = destinationBootWimPath == sourceBootWimPath
-            ? sourceBootWimPath + ".tmp"
-            : destinationBootWimPath;
+        // DISM only mounts files ending in .wim (a .tmp ending fails with error 87).
+        var tempCopy = Path.ChangeExtension(destinationBootWimPath, ".tmp.wim");
 
         var bootServicer = new BootWimServicer(_dismRunner, _logger);
         var res = await bootServicer.PrepareServicedBootWimAsync(
@@ -1409,14 +1457,11 @@ public sealed class OfflineOptimizationEngine
 
         if (res.Succeeded)
         {
-            if (tempCopy != destinationBootWimPath)
-            {
-                File.Move(tempCopy, destinationBootWimPath, overwrite: true);
-            }
+            File.Move(tempCopy, destinationBootWimPath, overwrite: true);
         }
         else
         {
-            try { if (tempCopy != destinationBootWimPath && File.Exists(tempCopy)) File.Delete(tempCopy); } catch { }
+            try { File.Delete(tempCopy); } catch { }
             warnings.Add($"WinPE boot.wim customization skipped ({res.Detail}); source Windows Setup remains active.");
             _logger.Warning("BootWim", res.Detail);
         }

@@ -139,7 +139,7 @@ public sealed class BootWimServicer
 
             status?.Report("Saving boot.wim changes...");
             var commitRes = await _dismRunner.UnmountImageCommitAsync(mountDir).ConfigureAwait(false);
-            mounted = false;
+            mounted = !commitRes.Succeeded; // a failed commit is still mounted and must be discarded
             if (!commitRes.Succeeded)
             {
                 return (false, $"Could not commit boot.wim index {targetIndex}: {commitRes.StdOut} {commitRes.StdErr}".Trim());
@@ -154,7 +154,7 @@ public sealed class BootWimServicer
             {
                 try { await _dismRunner.UnmountImageDiscardAsync(mountDir).ConfigureAwait(false); } catch { }
             }
-            try { if (Directory.Exists(mountDir)) Directory.Delete(mountDir, recursive: true); } catch { }
+            try { if (Directory.Exists(mountDir)) Directory.Delete(mountDir, recursive: false); } catch { }
         }
     }
 }

@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cwctype>
 #include <sstream>
+#include <winioctl.h>
 
 namespace pz::winpe
 {
@@ -520,6 +521,42 @@ namespace pz::winpe
         return checkDrive(L'X');
     }
 
+    int FindPhysicalDiskForPath(const std::wstring& path)
+    {
+        if (path.size() < 2 || path[1] != L':') return -2;
+        std::wstring drive = path.substr(0, 2);
+        UINT type = GetDriveTypeW((drive + L"\\").c_str());
+        if (type == DRIVE_CDROM || type == DRIVE_RAMDISK || type == DRIVE_REMOTE) return -1;
+
+        HANDLE h = CreateFileW((L"\\\\.\\" + drive).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (h != INVALID_HANDLE_VALUE)
+        {
+            STORAGE_DEVICE_NUMBER sdn{};
+            DWORD bytes = 0;
+            BOOL ok = DeviceIoControl(h, IOCTL_STORAGE_GET_DEVICE_NUMBER, nullptr, 0, &sdn, sizeof(sdn), &bytes, nullptr);
+            CloseHandle(h);
+            if (ok && sdn.DeviceType == FILE_DEVICE_DISK && sdn.DeviceNumber != MAXDWORD) return static_cast<int>(sdn.DeviceNumber);
+        }
+        // X: is the WinPE RAM disk, which has no physical disk behind it.
+        return towupper(path[0]) == L'X' ? -1 : -2;
+    }
+
+    static bool RefuseIfMediaDisk(const std::wstring& mediaPath, int diskNumber, std::wstring& outError)
+    {
+        int mediaDisk = FindPhysicalDiskForPath(mediaPath);
+        if (mediaDisk == -2)
+        {
+            outError = L"Could not identify the disk that holds the installation media. Reconnect it, click Rescan media, and try again.";
+            return true;
+        }
+        if (mediaDisk == diskNumber)
+        {
+            outError = L"Disk " + std::to_wstring(diskNumber) + L" holds the Windows installation media and cannot be erased. Choose another disk.";
+            return true;
+        }
+        return false;
+    }
+
     int FindPreferredEditionIndex(const std::wstring& mediaRoot)
     {
         if (mediaRoot.empty()) return 0;
@@ -688,11 +725,12 @@ namespace pz::winpe
                 }
                 d.FriendlyName = L"Disk " + std::to_wstring(num);
                 disks.push_back(d);
-                diskNums.push_back(num);
+                // Empty card readers have no partitions to query and must not fail the shared detail script.
+                if (ToLower(status) != L"no media") diskNums.push_back(num);
             }
         }
 
-        if (disks.empty()) return disks;
+        if (diskNums.empty()) return disks;
 
         std::wstringstream batch;
         for (int n : diskNums)
@@ -702,6 +740,7 @@ namespace pz::winpe
             batch << L"list partition\r\n";
         }
         auto detRes = RunDiskpartScript(batch.str());
+        size_t disksSeen = 0;
         if (detRes.ExitCode == 0)
         {
             std::wstringstream ds(detRes.StdOut);
@@ -718,7 +757,7 @@ namespace pz::winpe
                     activeDiskIdx = -1;
                     for (size_t i = 0; i < disks.size(); ++i)
                     {
-                        if (disks[i].DiskNumber == n) { activeDiskIdx = static_cast<int>(i); break; }
+                        if (disks[i].DiskNumber == n) { activeDiskIdx = static_cast<int>(i); ++disksSeen; break; }
                     }
                     nextNonEmptyIsFriendlyName = true;
                     inPartitions = false;
@@ -779,6 +818,12 @@ namespace pz::winpe
                 }
             }
         }
+        if (detRes.ExitCode != 0 || disksSeen != diskNums.size())
+        {
+            // Unknown partitions must never look like an empty disk.
+            outError = L"Could not read partition details for every disk. Click Refresh and try again.";
+            return disks;
+        }
 
         for (auto& d : disks)
         {
@@ -806,8 +851,9 @@ namespace pz::winpe
         return res.ExitCode == 0;
     }
 
-    bool FormatPartition(int diskNumber, int partNumber, std::wstring& outError)
+    bool FormatPartition(const std::wstring& mediaRoot, int diskNumber, int partNumber, std::wstring& outError)
     {
+        if (!mediaRoot.empty() && RefuseIfMediaDisk(mediaRoot, diskNumber, outError)) return false;
         std::wstringstream ss;
         ss << L"select disk " << diskNumber << L"\r\n"
            << L"select partition " << partNumber << L"\r\n"
@@ -821,8 +867,9 @@ namespace pz::winpe
         return true;
     }
 
-    bool DeletePartition(int diskNumber, int partNumber, std::wstring& outError)
+    bool DeletePartition(const std::wstring& mediaRoot, int diskNumber, int partNumber, std::wstring& outError)
     {
+        if (!mediaRoot.empty() && RefuseIfMediaDisk(mediaRoot, diskNumber, outError)) return false;
         std::wstringstream ss;
         ss << L"select disk " << diskNumber << L"\r\n"
            << L"select partition " << partNumber << L"\r\n"
@@ -841,7 +888,13 @@ namespace pz::winpe
         outError.clear();
         std::wstring qErr;
         auto disks = QueryDisksAndPartitions(qErr);
+        if (!qErr.empty())
+        {
+            outError = qErr;
+            return false;
+        }
         bool uefi = IsUefiFirmware();
+        bool diskFound = false;
         bool hasAnyPart = false;
         bool hasSysPart = false;
         bool targetIsGpt = true;
@@ -851,6 +904,7 @@ namespace pz::winpe
         {
             if (d.DiskNumber == diskNumber)
             {
+                diskFound = true;
                 freeGb = d.FreeGb;
                 targetIsGpt = d.IsGpt;
                 for (const auto& p : d.Partitions)
@@ -864,6 +918,12 @@ namespace pz::winpe
                 }
                 break;
             }
+        }
+
+        if (!diskFound)
+        {
+            outError = L"Disk " + std::to_wstring(diskNumber) + L" was not found. Click Refresh and try again.";
+            return false;
         }
 
         if (uefi && hasAnyPart && !hasSysPart && !targetIsGpt)
@@ -961,9 +1021,12 @@ namespace pz::winpe
         const InstallTarget& target,
         const std::function<void(int pct, const std::wstring& stage)>& onProgress,
         std::wstring& outError,
+        std::wstring& outWarning,
         const std::vector<std::wstring>& extraDriverInfs)
     {
         outError.clear();
+        outWarning.clear();
+        if (RefuseIfMediaDisk(mediaRoot, target.DiskNumber, outError) || RefuseIfMediaDisk(imagePath, target.DiskNumber, outError)) return false;
         bool uefi = IsUefiFirmware();
         wchar_t winLetter = PickFreeDriveLetter(L"WTRQPN");
         wchar_t sysLetter = PickFreeDriveLetter(L"SYZVU", winLetter);
@@ -978,8 +1041,13 @@ namespace pz::winpe
 
         if (!useWholeDiskClean)
         {
-            std::wstring dummyErr;
-            auto currentDisks = QueryDisksAndPartitions(dummyErr);
+            std::wstring qErr;
+            auto currentDisks = QueryDisksAndPartitions(qErr);
+            if (!qErr.empty())
+            {
+                outError = qErr;
+                return false;
+            }
             bool targetIsGpt = false;
             for (const auto& d : currentDisks)
             {
@@ -1004,9 +1072,10 @@ namespace pz::winpe
             // Cross-disk UEFI dual-boot support: reuse an existing EFI System partition on another GPT disk (when target disk is GPT)
             if (uefi && sysPartNum == 0 && targetIsGpt)
             {
+                int mediaDisk = FindPhysicalDiskForPath(mediaRoot);
                 for (const auto& d : currentDisks)
                 {
-                    if (d.DiskNumber == target.DiskNumber || !d.IsGpt) continue;
+                    if (d.DiskNumber == target.DiskNumber || d.DiskNumber == mediaDisk || !d.IsGpt) continue;
                     for (const auto& p : d.Partitions)
                     {
                         if (!p.IsUnallocated && ToLower(p.Type) == L"system")
@@ -1173,6 +1242,10 @@ namespace pz::winpe
             AppendLog(L"Running: " + addDrvCmd);
             auto drvRes = RunProcessCapture(addDrvCmd);
             AppendLog(L"DISM /Add-Driver exit=" + std::to_wstring(drvRes.ExitCode));
+            if (drvRes.ExitCode != 0 && drvRes.ExitCode != ERROR_SUCCESS_REBOOT_REQUIRED)
+            {
+                outWarning = L"Some hardware drivers could not be added (DISM exit " + std::to_wstring(drvRes.ExitCode) + L"). You may need to install them after signing in.";
+            }
         }
 
         if (!extraDriverInfs.empty())
@@ -1180,11 +1253,22 @@ namespace pz::winpe
             if (onProgress) onProgress(93, L"Injecting loaded storage drivers...");
             for (const auto& inf : extraDriverInfs)
             {
-                if (inf.empty() || GetFileAttributesW(inf.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+                if (inf.empty()) continue;
+                if (GetFileAttributesW(inf.c_str()) == INVALID_FILE_ATTRIBUTES)
+                {
+                    AppendLog(L"Loaded driver INF is missing: " + inf);
+                    outError = L"The storage driver you loaded is no longer available: " + inf + L". Windows may not start without it.";
+                    return false;
+                }
                 std::wstring addExtraCmd = L"dism.exe /English /Image:" + winRoot + L"\\ /Add-Driver /Driver:\"" + inf + L"\"";
                 AppendLog(L"Running: " + addExtraCmd);
                 auto exRes = RunProcessCapture(addExtraCmd);
                 AppendLog(L"DISM /Add-Driver (extra) exit=" + std::to_wstring(exRes.ExitCode) + L" inf=" + inf);
+                if (exRes.ExitCode != 0 && exRes.ExitCode != ERROR_SUCCESS_REBOOT_REQUIRED)
+                {
+                    outError = L"The storage driver you loaded could not be added to Windows (DISM exit " + std::to_wstring(exRes.ExitCode) + L"): " + inf + L". Windows may not start without it.";
+                    return false;
+                }
             }
         }
 

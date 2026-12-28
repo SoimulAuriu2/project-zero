@@ -72,6 +72,8 @@ namespace pz::winpe
     bool IsUefiFirmware();
 
     std::wstring FindInstallMediaRoot(std::wstring& outImagePath);
+    // Physical disk number behind a path; -1 = none (optical, RAM or network drive), -2 = could not be determined.
+    int FindPhysicalDiskForPath(const std::wstring& path);
     int FindPreferredEditionIndex(const std::wstring& mediaRoot);
     std::vector<WimEdition> QueryWimEditions(const std::wstring& imagePath, std::wstring& outError);
     std::vector<DiskEntry> QueryDisksAndPartitions(std::wstring& outError);
@@ -79,8 +81,8 @@ namespace pz::winpe
     ProcessResult RunProcessCapture(const std::wstring& cmdLine, const std::function<void(const std::wstring&)>& onLine = nullptr);
 
     bool LoadDriverInf(const std::wstring& infPath, std::wstring& outLog);
-    bool FormatPartition(int diskNumber, int partNumber, std::wstring& outError);
-    bool DeletePartition(int diskNumber, int partNumber, std::wstring& outError);
+    bool FormatPartition(const std::wstring& mediaRoot, int diskNumber, int partNumber, std::wstring& outError);
+    bool DeletePartition(const std::wstring& mediaRoot, int diskNumber, int partNumber, std::wstring& outError);
     bool CreateNewPartition(int diskNumber, unsigned long long sizeMb, std::wstring& outError);
 
     bool ExecuteInstallation(
@@ -90,6 +92,7 @@ namespace pz::winpe
         const InstallTarget& target,
         const std::function<void(int pct, const std::wstring& stage)>& onProgress,
         std::wstring& outError,
+        std::wstring& outWarning,
         const std::vector<std::wstring>& extraDriverInfs = {});
 
     void LaunchCommandPrompt();

@@ -44,6 +44,7 @@ namespace pz::winpe
             int PartitionIndex = -1;
             bool IsUnallocated = false;
             bool CanInstall = false;
+            bool IsMediaDisk = false;
             int DiskNumber = 0;
             int PartitionNumber = 0;
             std::wstring Title;
@@ -123,6 +124,7 @@ namespace pz::winpe
             float VisualPct = 0.0f;
             std::wstring StageText = L"Preparing disk partitions...";
             std::wstring InstallError;
+            std::wstring InstallWarning;
             int RebootCountdownSec = 8;
             bool RebootTriggered = false;
             DWORD RebootTickStart = 0;
@@ -472,20 +474,23 @@ namespace pz::winpe
         {
             st.DriveRows.clear();
             bool uefi = IsUefiFirmware();
+            int mediaDisk = st.PreviewMode ? -1 : FindPhysicalDiskForPath(st.MediaRoot);
             int autoSelectIdx = -1;
 
             for (size_t di = 0; di < st.Disks.size(); ++di)
             {
                 const auto& d = st.Disks[di];
+                bool isMediaDisk = d.DiskNumber == mediaDisk;
                 DriveRow header;
                 header.IsDiskHeader = true;
                 header.DiskIndex = static_cast<int>(di);
                 header.DiskNumber = d.DiskNumber;
-                header.CanInstall = d.SizeGb >= 16.0;
+                header.CanInstall = d.SizeGb >= 16.0 && !isMediaDisk;
                 header.Title = L"Disk " + std::to_wstring(d.DiskNumber) + L"  " + d.FriendlyName;
                 header.Subtitle = uefi
                     ? L"Clean installation prepares UEFI GPT (EFI, Windows, Recovery)"
                     : L"Clean installation prepares BIOS MBR (System, Windows)";
+                if (isMediaDisk) header.Subtitle = L"Installation media - cannot be used as the install target";
                 header.RightMeta = d.SizeText;
                 st.DriveRows.push_back(header);
 
@@ -499,11 +504,13 @@ namespace pz::winpe
                     pr.DiskNumber = d.DiskNumber;
                     pr.PartitionNumber = p.PartitionNumber;
                     pr.IsUnallocated = p.IsUnallocated;
-                    pr.CanInstall = p.CanInstall;
+                    pr.CanInstall = p.CanInstall && !isMediaDisk;
+                    pr.IsMediaDisk = isMediaDisk;
                     if (p.IsUnallocated)
                     {
                         pr.Title = L"Unallocated space";
-                        pr.Subtitle = p.CanInstall ? L"Click New to configure size, or Install cleanly on disk" : L"Too small for Windows installation";
+                        pr.Subtitle = isMediaDisk ? L"On the installation media disk"
+                            : p.CanInstall ? L"Click New to configure size, or Install cleanly on disk" : L"Too small for Windows installation";
                     }
                     else
                     {
@@ -514,7 +521,7 @@ namespace pz::winpe
                     int rowIdx = static_cast<int>(st.DriveRows.size());
                     st.DriveRows.push_back(pr);
 
-                    if (selectFirstPrimaryOnDisk == d.DiskNumber && !p.IsUnallocated && p.CanInstall && autoSelectIdx < 0)
+                    if (selectFirstPrimaryOnDisk == d.DiskNumber && !p.IsUnallocated && pr.CanInstall && autoSelectIdx < 0)
                     {
                         autoSelectIdx = rowIdx;
                     }
@@ -724,11 +731,12 @@ namespace pz::winpe
 
                 {
                     std::lock_guard<std::mutex> lk(self->AsyncMutex);
-                    self->AsyncSuccess = ok;
+                    bool clean = ok && qErr.empty();
+                    self->AsyncSuccess = clean;
                     self->AsyncReloadEditions = false;
                     self->AsyncReloadDisks = true;
                     self->AsyncDisks = std::move(newDisks);
-                    self->AsyncNotice = ok ? okMsg : err;
+                    self->AsyncNotice = clean ? okMsg : err;
                     self->AsyncSelectFirstPrimaryOnDisk = ok && selectFirstPrimaryAfter;
                     self->AsyncTargetDisk = targetDisk;
                     self->AsyncAddedDriverInf = (ok && !addDriverInfOnSuccess.empty()) ? addDriverInfOnSuccess : L"";
@@ -763,6 +771,7 @@ namespace pz::winpe
                 st.VisualPct = 3.0f;
                 st.StageText = L"Preparing disk partitions...";
                 st.InstallError.clear();
+                st.InstallWarning.clear();
             }
 
             GoToStep(st, ScreenStep::Installing);
@@ -780,7 +789,7 @@ namespace pz::winpe
 
             std::thread([self, mediaRoot, imagePath, edIdx, target, preview, extraDrivers = std::move(extraDrivers)]()
             {
-                std::wstring err;
+                std::wstring err, warning;
                 bool ok = false;
                 if (preview)
                 {
@@ -810,7 +819,7 @@ namespace pz::winpe
                         std::lock_guard<std::mutex> lk(self->ProgressMutex);
                         self->TargetPct = pct;
                         self->StageText = msg;
-                    }, err, extraDrivers);
+                    }, err, warning, extraDrivers);
                 }
 
                 {
@@ -818,6 +827,7 @@ namespace pz::winpe
                     self->InstallRunning = false;
                     self->InstallFinished = ok;
                     self->InstallFailed = !ok;
+                    self->InstallWarning = warning;
                     if (ok) { self->TargetPct = 100; self->StageText = L"Installation complete."; }
                     else { self->InstallError = err; }
                 }
@@ -1250,12 +1260,13 @@ namespace pz::winpe
                 bool hasRow = st.SelectedDriveRow >= 0 && st.SelectedDriveRow < static_cast<int>(st.DriveRows.size());
                 const DriveRow* selRow = hasRow ? &st.DriveRows[st.SelectedDriveRow] : nullptr;
                 bool isPart = selRow && !selRow->IsDiskHeader && !selRow->IsUnallocated && selRow->PartitionNumber > 0;
+                bool canErase = isPart && !selRow->IsMediaDisk && !st.BusyWorking;
                 bool diskHasFree = selRow && selRow->IsDiskHeader && selRow->DiskIndex >= 0
                     && selRow->DiskIndex < static_cast<int>(st.Disks.size()) && st.Disks[selRow->DiskIndex].FreeGb >= 1.0;
                 bool canNew = (selRow && selRow->IsUnallocated) || diskHasFree;
 
-                drawBtn(L"act_format", L"Format", cx, toolY, 74.0f * s, 32.0f * s, false, isPart && !st.BusyWorking);
-                drawBtn(L"act_delete", L"Delete", cx + 80.0f * s, toolY, 74.0f * s, 32.0f * s, false, isPart && !st.BusyWorking);
+                drawBtn(L"act_format", L"Format", cx, toolY, 74.0f * s, 32.0f * s, false, canErase);
+                drawBtn(L"act_delete", L"Delete", cx + 80.0f * s, toolY, 74.0f * s, 32.0f * s, false, canErase);
                 drawBtn(L"act_new", L"New", cx + 160.0f * s, toolY, 64.0f * s, 32.0f * s, false, canNew && !st.BusyWorking);
                 drawBtn(L"act_driver", L"Load driver", cx + cw - 176.0f * s, toolY, 96.0f * s, 32.0f * s, false, !st.BusyWorking);
                 drawBtn(L"act_refresh", L"Refresh", cx + cw - 74.0f * s, toolY, 74.0f * s, 32.0f * s, false, !st.BusyWorking);
@@ -1382,6 +1393,9 @@ namespace pz::winpe
                 g.DrawString(L"Windows installation complete", -1, st.FontHeading.get(), Gdiplus::PointF(cx, cy), &brInk);
                 g.DrawString(L"Your boot files and Project Zero setup are ready. Remove any USB installation media before restarting if your firmware boots from USB automatically.",
                     -1, st.FontBody.get(), Gdiplus::RectF(cx, cy + 46.0f * s, cw, 72.0f * s), nullptr, &brSec);
+                std::lock_guard<std::mutex> lk(st.ProgressMutex);
+                g.DrawString(st.InstallWarning.c_str(), -1, st.FontBody.get(),
+                    Gdiplus::RectF(cx, cy + 130.0f * s, cw, 72.0f * s), nullptr, &brErrText);
             }
 
             // Bottom footer (unclipped horizontal nav area inside card)
@@ -1684,11 +1698,11 @@ namespace pz::winpe
                     else
                     {
                         StartAsyncDiskWork(st, act == 2 ? L"Formatting partition..." : L"Deleting partition...", false, r.DiskNumber,
-                            [r, act](std::wstring& outErr, std::wstring& okMsg)
+                            [r, act, mediaRoot = st.MediaRoot](std::wstring& outErr, std::wstring& okMsg)
                             {
                                 bool ok = (act == 2)
-                                    ? FormatPartition(r.DiskNumber, r.PartitionNumber, outErr)
-                                    : DeletePartition(r.DiskNumber, r.PartitionNumber, outErr);
+                                    ? FormatPartition(mediaRoot, r.DiskNumber, r.PartitionNumber, outErr)
+                                    : DeletePartition(mediaRoot, r.DiskNumber, r.PartitionNumber, outErr);
                                 if (ok) okMsg = (act == 2) ? L"Partition formatted." : L"Partition deleted.";
                                 return ok;
                             });
@@ -2023,8 +2037,9 @@ namespace pz::winpe
                 if (st->AsyncReloadDisks)
                 {
                     st->Disks = st->AsyncDisks;
-                    RebuildDriveRows(*st, st->AsyncSelectFirstPrimaryOnDisk ? st->AsyncTargetDisk : -1);
                 }
+                // Also after a media rescan: the disk to exclude may have changed.
+                RebuildDriveRows(*st, st->AsyncSelectFirstPrimaryOnDisk ? st->AsyncTargetDisk : -1);
                 if (!st->PreviewMode)
                 {
                     TrySwitchToBestDisplayMode();

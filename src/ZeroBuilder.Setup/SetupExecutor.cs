@@ -856,7 +856,7 @@ namespace ZeroBuilder.Setup
             }
         }
 
-        public static async Task<bool> ExecuteAsync(
+        public static async Task<(bool AccountReady, bool NeedsReboot)> ExecuteAsync(
             SetupPlan plan,
             RegionOption region,
             KeyboardOption keyboard,
@@ -885,7 +885,7 @@ namespace ZeroBuilder.Setup
                     reportProgress(s.pct, s.msg);
                     await Task.Delay(320).ConfigureAwait(false);
                 }
-                return false;
+                return (true, false);
             }
 
             return await Task.Run(() =>
@@ -942,7 +942,14 @@ namespace ZeroBuilder.Setup
 
                     reportProgress(86, "Creating your local account and setting PC name...");
                     StageWingetQueue(plan, selectedWingetApps, Log);
-                    needsReboot = ApplyAccountAndPcName(plan, accountName, pcName, password, useClassicMenu, Log);
+                    bool accountReady;
+                    (accountReady, needsReboot) = ApplyAccountAndPcName(plan, accountName, pcName, password, useClassicMenu, Log);
+                    if (!accountReady)
+                    {
+                        // Leave .completed unwritten and the resume guard in place so setup can be retried, even after a restart.
+                        Log("Local account could not be created; waiting for retry.");
+                        return (false, needsReboot);
+                    }
                 }
 
                 EnsureExplorerShellRestored();
@@ -964,7 +971,7 @@ namespace ZeroBuilder.Setup
                 ClearStage2ResumeGuard();
                 Log($"ProjectZeroSetup live execution complete. needsReboot={needsReboot}");
                 reportProgress(100, "All optimizations applied.");
-                return needsReboot;
+                return (true, needsReboot);
             }).ConfigureAwait(false);
         }
 
@@ -1493,7 +1500,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             catch { }
         }
 
-        private static bool ApplyAccountAndPcName(
+        private static (bool AccountReady, bool NeedsReboot) ApplyAccountAndPcName(
             SetupPlan plan,
             string accountName,
             string pcName,
@@ -1512,12 +1519,14 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
 
             var sb = new StringBuilder();
             bool createdRealAccount = false;
+            bool accountRequired = false;
             Dictionary<string, string>? childEnv = null;
             string okMarkerPath = Path.Combine(Path.GetTempPath(), $"pz_acct_ok_{Guid.NewGuid():N}.txt");
 
             if (isTempSetupAccount && !string.IsNullOrWhiteSpace(cleanUser)
                 && !cleanUser.Equals(currentUser, StringComparison.OrdinalIgnoreCase))
             {
+                accountRequired = true;
                 string systemCleanupPath = @"C:\Windows\Setup\ProjectZero\RemoveTempSetup.ps1";
                 string classicFlagPath = @"C:\Windows\Setup\ProjectZero\.classic-menu";
                 bool applyCustomIcons = plan.ApplyCustomStyle && plan.ApplyCarbonIcons;
@@ -1618,7 +1627,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 if (createdRealAccount) File.Delete(okMarkerPath);
             }
             catch { }
-            return createdRealAccount || renamedPc;
+            return (createdRealAccount || !accountRequired, createdRealAccount || renamedPc);
         }
 
         private static string BuildSystemCleanupScript(string tempAccountName, bool applyCustomIcons)
@@ -1663,18 +1672,15 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
             {
                 sb.AppendLine("try {");
                 sb.AppendLine("    $ir = 'C:\\Windows\\Web\\ProjectZero\\Icons'");
+                sb.AppendLine(ZeroBuilder.Infrastructure.Servicing.SafeShortcutScript.Function);
                 sb.AppendLine("    $wsh = New-Object -ComObject WScript.Shell");
                 sb.AppendLine("    foreach ($sl in @(");
                 sb.AppendLine("        @{ Path='C:\\Users\\Public\\Desktop\\Microsoft Edge.lnk'; Ico='edge.ico' },");
-                sb.AppendLine("        @{ Path='C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk'; Ico='edge.ico' },");
-                sb.AppendLine("        @{ Path='C:\\Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\System Tools\\Control Panel.lnk'; Ico='control-panel.ico' },");
-                sb.AppendLine("        @{ Path='C:\\Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\File Explorer.lnk'; Ico='explorer.ico' }");
+                sb.AppendLine("        @{ Path='C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Microsoft Edge.lnk'; Ico='edge.ico' }");
                 sb.AppendLine("    )) {");
                 sb.AppendLine("        $icoFile = Join-Path $ir $sl.Ico");
                 sb.AppendLine("        if ((Test-Path $sl.Path) -and (Test-Path $icoFile)) {");
-                sb.AppendLine("            $sc = $wsh.CreateShortcut($sl.Path)");
-                sb.AppendLine("            $sc.IconLocation = \"$icoFile,0\"");
-                sb.AppendLine("            $sc.Save()");
+                sb.AppendLine("            Set-PZShortcutIcon $wsh $sl.Path \"$icoFile,0\"");
                 sb.AppendLine("        }");
                 sb.AppendLine("    }");
                 sb.AppendLine("} catch {}");
@@ -2079,18 +2085,41 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 if (shellType == null) return;
                 object? wsh = Activator.CreateInstance(shellType);
                 if (wsh == null) return;
-                object? sc = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, wsh, new object[] { lnkPath });
-                if (sc == null) return;
-                var t = sc.GetType();
-                t.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetPath });
-                if (!string.IsNullOrEmpty(arguments))
-                    t.InvokeMember("Arguments", BindingFlags.SetProperty, null, sc, new object[] { arguments });
-                if (!string.IsNullOrEmpty(iconPath) && File.Exists(iconPath))
-                    t.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconPath + ",0" });
-                t.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { description });
-                t.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
+                SaveShortcut(shellType, wsh, lnkPath, (t, sc) =>
+                {
+                    t.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetPath });
+                    if (!string.IsNullOrEmpty(arguments))
+                        t.InvokeMember("Arguments", BindingFlags.SetProperty, null, sc, new object[] { arguments });
+                    if (!string.IsNullOrEmpty(iconPath) && File.Exists(iconPath))
+                        t.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconPath + ",0" });
+                    t.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { description });
+                });
             }
             catch { }
+        }
+
+        // A .lnk may be an NTFS hard link into WinSxS, so never save in place: edit a sibling copy
+        // (sibling so it keeps the folder's ACL), delete the name, then move the copy in.
+        private static void SaveShortcut(Type shellType, object wsh, string lnkPath, Action<Type, object> edit)
+        {
+            string tmp = Path.Combine(Path.GetDirectoryName(lnkPath)!, "~pz" + Guid.NewGuid().ToString("N") + ".lnk");
+            try
+            {
+                if (File.Exists(lnkPath)) File.Copy(lnkPath, tmp);
+                object? sc = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, wsh, new object[] { tmp });
+                if (sc == null) return;
+                var t = sc.GetType();
+                edit(t, sc);
+                t.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
+                File.Delete(lnkPath);
+                try { File.Move(tmp, lnkPath); }
+                catch { File.Copy(tmp, lnkPath, true); }
+            }
+            finally
+            {
+                // Keep the copy if it is the only one left.
+                if (File.Exists(lnkPath) && File.Exists(tmp)) File.Delete(tmp);
+            }
         }
 
         private static void RegisterIconSyncTask(string ctrlExe, Action<string> log)
@@ -3088,13 +3117,11 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     (Path.Combine(ir, "explorer.ico"), new[]
                     {
                         Path.Combine(appData, @"Microsoft\Windows\Start Menu\Programs\File Explorer.lnk"),
-                        Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\File Explorer.lnk"),
-                        @"C:\Users\Default\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\File Explorer.lnk"
+                        Path.Combine(appData, @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\File Explorer.lnk")
                     }),
                     (Path.Combine(ir, "control-panel.ico"), new[]
                     {
-                        Path.Combine(appData, @"Microsoft\Windows\Start Menu\Programs\System Tools\Control Panel.lnk"),
-                        @"C:\Users\Default\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\System Tools\Control Panel.lnk"
+                        Path.Combine(appData, @"Microsoft\Windows\Start Menu\Programs\System Tools\Control Panel.lnk")
                     }),
                     (Path.Combine(ir, "edge.ico"), new[]
                     {
@@ -3114,11 +3141,8 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                         if (string.IsNullOrWhiteSpace(lnk) || !File.Exists(lnk)) continue;
                         try
                         {
-                            object? sc = shellType.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, wsh, new object[] { lnk });
-                            if (sc == null) continue;
-                            var scType = sc.GetType();
-                            scType.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { $"{m.IcoPath},0" });
-                            scType.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
+                            SaveShortcut(shellType, wsh, lnk, (t, sc) =>
+                                t.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { $"{m.IcoPath},0" }));
                         }
                         catch { }
                     }

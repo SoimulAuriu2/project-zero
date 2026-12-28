@@ -240,6 +240,35 @@ public sealed class V15FeaturesTests
     }
 
     [Fact]
+    public async Task DriverInspectorService_RequiresCatalogHashMatch_NotJustFileName()
+    {
+        // Uses a small signed package already in this PC's driver store (copied, never modified).
+        var store = Path.Combine(Environment.SystemDirectory, "DriverStore", "FileRepository");
+        var package = Directory.EnumerateDirectories(store).FirstOrDefault(d =>
+            Directory.GetFiles(d, "*.cat").Length == 1 && Directory.GetFiles(d, "*.inf").Length == 1);
+        if (package is null) return;
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"pz_cat_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var inf = Path.Combine(tempDir, Path.GetFileName(Directory.GetFiles(package, "*.inf")[0]));
+            File.WriteAllBytes(inf, File.ReadAllBytes(Directory.GetFiles(package, "*.inf")[0]));
+            File.WriteAllBytes(Path.Combine(tempDir, "package.cat"), File.ReadAllBytes(Directory.GetFiles(package, "*.cat")[0]));
+
+            var inspector = new DriverInspectorService();
+            Assert.Empty((await inspector.InspectFolderAsync(tempDir, CancellationToken.None)).FlaggedEntries);
+
+            File.AppendAllText(inf, "\r\n; tampered");
+            Assert.Single((await inspector.InspectFolderAsync(tempDir, CancellationToken.None)).FlaggedEntries);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void WingetAppCatalog_IncludesObsStudioWinRarAndChrome()
     {
         Assert.Equal(15, WingetAppCatalog.All.Count);

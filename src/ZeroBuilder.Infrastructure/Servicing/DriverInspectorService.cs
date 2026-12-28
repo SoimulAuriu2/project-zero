@@ -83,8 +83,7 @@ public sealed class DriverInspectorService
 
         var flagged = new List<DriverFileAuditEntry>();
 
-        // 1. Audit .inf files — require either a valid embedded signature OR a valid signed .cat in the same directory
-        // (and if catalog bytes are available, check for the .inf's Authenticode/file hash inside that catalog when possible)
+        // 1. Audit .inf files — require either a valid embedded signature OR the .inf's hash inside a valid signed .cat in the same directory
         foreach (var inf in infFiles)
         {
             ct.ThrowIfCancellationRequested();
@@ -92,9 +91,7 @@ public sealed class DriverInspectorService
             var infDir = Path.GetDirectoryName(inf) ?? string.Empty;
             var infSig = sigMap.TryGetValue(inf, out var s) ? s : new SigInfo(false, false, "Unknown", "NotChecked");
             var sameDirCats = validCatBytes.Where(c => string.Equals(c.Dir, infDir, StringComparison.OrdinalIgnoreCase)).ToList();
-            bool hasValidCatMatch = sameDirCats.Count > 0 && (
-                MatchesAnyCatalog(inf, sameDirCats) ||
-                sameDirCats.Any(c => ContainsAsciiIgnoreCase(c.Bytes, Path.GetFileName(inf))));
+            bool hasValidCatMatch = sameDirCats.Count > 0 && MatchesAnyCatalog(inf, sameDirCats);
 
             if (!infSig.IsValid && !hasValidCatMatch)
             {
@@ -389,15 +386,6 @@ ConvertTo-Json -InputObject $out -Compress -Depth 2
 
     private static bool ContainsSequence(byte[] haystack, byte[] needle) =>
         haystack.AsSpan().IndexOf(needle) >= 0;
-
-    private static bool ContainsAsciiIgnoreCase(byte[] haystack, string text)
-    {
-        if (string.IsNullOrEmpty(text)) return false;
-        var ascii = Encoding.ASCII.GetBytes(text);
-        if (haystack.AsSpan().IndexOf(ascii) >= 0) return true;
-        var utf16 = Encoding.Unicode.GetBytes(text);
-        return haystack.AsSpan().IndexOf(utf16) >= 0;
-    }
 
     private static string ShortenSubject(string subject)
     {

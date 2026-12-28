@@ -198,7 +198,7 @@ public sealed class MainViewModel : ObservableObject
         _engine = engine;
         _dismRunner = dismRunner;
         _driverInspector = new DriverInspectorService(logger);
-        _workDirectory = paths.DefaultWorkDirectory;
+        _workDirectory = OfflineOptimizationEngine.ResolveWorkDirectory(paths.DefaultWorkDirectory);
 
         _releaseCatalog = catalogLoader.LoadReleaseCatalog(paths.CatalogDirectory);
         _baseCatalog = catalogLoader.LoadModifications(paths.CatalogDirectory);
@@ -1780,7 +1780,7 @@ public sealed class MainViewModel : ObservableObject
         };
         if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
         {
-            WorkDirectory = dlg.FolderName;
+            WorkDirectory = OfflineOptimizationEngine.ResolveWorkDirectory(dlg.FolderName);
             _ = RunPreflightInternalAsync(CancellationToken.None);
         }
     }
@@ -1809,7 +1809,7 @@ public sealed class MainViewModel : ObservableObject
                 return;
             }
 
-            var exportDir = Path.Combine(WorkDirectory, "exported-drivers");
+            var exportDir = Path.Combine(OfflineOptimizationEngine.EnsureWorkDirectory(WorkDirectory), "exported-drivers");
             Directory.CreateDirectory(exportDir);
             StatusMessage = "Exporting third-party hardware drivers from this PC...";
             ProgressValue = 35;
@@ -2138,7 +2138,7 @@ public sealed class MainViewModel : ObservableObject
                 SelectedIsoPath,
                 IsoSummary?.Sha256Hash,
                 SelectedEdition,
-                WorkDirectory,
+                OfflineOptimizationEngine.EnsureWorkDirectory(WorkDirectory),
                 statusProgress,
                 token,
                 new Progress<double>(ReportProgress));
@@ -2217,7 +2217,7 @@ public sealed class MainViewModel : ObservableObject
                 IsoSummary,
                 SelectedEdition,
                 evaluated,
-                WorkDirectory,
+                OfflineOptimizationEngine.EnsureWorkDirectory(WorkDirectory),
                 outputDir,
                 WallpaperChoice,
                 wallpapersDir,
@@ -2243,7 +2243,7 @@ public sealed class MainViewModel : ObservableObject
             $"• Approved modifications: {ApprovedCount}\n" +
             $"• Protected (untouched): {ProtectedCount}\n" +
             $"• Original ISO will NEVER be modified.\n\n" +
-            $"This exports a clean WIM into '{WorkDirectory}' and verifies Store & Defender integrity before committing.",
+            $"This exports a clean WIM into '{OfflineOptimizationEngine.ResolveWorkDirectory(WorkDirectory)}' and verifies Store & Defender integrity before committing.",
             "Confirm Milestone 2 Offline Servicing",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
@@ -2261,7 +2261,7 @@ public sealed class MainViewModel : ObservableObject
                 IsoSummary,
                 SelectedEdition,
                 evaluated,
-                WorkDirectory,
+                OfflineOptimizationEngine.EnsureWorkDirectory(WorkDirectory),
                 outputDir,
                 WallpaperChoice,
                 wallpapersDir,
@@ -2311,7 +2311,7 @@ public sealed class MainViewModel : ObservableObject
                 IsoSummary,
                 SelectedEdition,
                 evaluated,
-                WorkDirectory,
+                OfflineOptimizationEngine.EnsureWorkDirectory(WorkDirectory),
                 outputDir,
                 WallpaperChoice,
                 wallpapersDir,
@@ -2340,8 +2340,14 @@ public sealed class MainViewModel : ObservableObject
         await RunBusyAsync(_cleanWorkCacheCommand, ct, async token =>
         {
             var statusProgress = new Progress<string>(ReportStatus);
+            var workDir = OfflineOptimizationEngine.EnsureWorkDirectory(WorkDirectory);
+            if (!OfflineOptimizationEngine.IsOwnedWorkDirectory(workDir))
+            {
+                StatusMessage = $"Nothing deleted: '{workDir}' was not created by Project Zero.";
+                return;
+            }
             var (freed, hasLockedOrphanMount) = await OfflineOptimizationEngine.CleanupTemporaryWorkFilesAsync(
-                WorkDirectory, _dismRunner, statusProgress, token);
+                workDir, _dismRunner, statusProgress, token);
             var mb = freed / (1024d * 1024d);
 
             StatusMessage = hasLockedOrphanMount
@@ -2870,12 +2876,13 @@ public sealed class MainViewModel : ObservableObject
 
         try
         {
-            var entries = await _remoteWallpaperService.FetchCatalogAsync(WorkDirectory, forceRefresh, ct);
+            var workDir = OfflineOptimizationEngine.EnsureWorkDirectory(WorkDirectory);
+            var entries = await _remoteWallpaperService.FetchCatalogAsync(workDir, forceRefresh, ct);
             _allWallpaperItems.RemoveAll(i => i.IsOnline);
 
             foreach (var entry in entries)
             {
-                var localPath = GitHubWallpaperCatalogService.GetLocalCachePath(WorkDirectory, entry);
+                var localPath = GitHubWallpaperCatalogService.GetLocalCachePath(workDir, entry);
                 var existingPath = File.Exists(localPath) ? localPath : string.Empty;
                 var item = new WallpaperGalleryItem(
                     existingPath,
@@ -2934,7 +2941,7 @@ public sealed class MainViewModel : ObservableObject
         _onlineThumbCts = cts;
         var token = cts.Token;
         int version = _wallpaperThumbLoadVersion;
-        string workDir = WorkDirectory;
+        string workDir = OfflineOptimizationEngine.EnsureWorkDirectory(WorkDirectory);
 
         _ = Task.Run(async () =>
         {
@@ -3056,7 +3063,7 @@ public sealed class MainViewModel : ObservableObject
         {
             OnlineWallpaperStatusText = $"Downloading {item.DisplayName}...";
             StatusMessage = $"Downloading wallpaper {item.DisplayName}...";
-            var localPath = await _remoteWallpaperService.EnsureImageCachedAsync(WorkDirectory, remote);
+            var localPath = await _remoteWallpaperService.EnsureImageCachedAsync(OfflineOptimizationEngine.EnsureWorkDirectory(WorkDirectory), remote);
             item.FilePath = localPath;
             item.Thumbnail ??= DecodeThumbnailBitmap(localPath);
             CustomWallpaperPath = localPath;
