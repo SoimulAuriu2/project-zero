@@ -2,6 +2,14 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.6.3] - 2026-12-28
+
+### Fixed
+- **Recycle Bin Storage Sense default:** Fixed the Recycle Bin Storage Sense default setting in Stage 2 / offline setup.
+- **Restore-Defaults policy cleanup:** Narrowed Restore-Defaults policy cleanup in `SetupScriptGenerator.cs` so unrelated policies are left intact.
+- **Bundled Control app:** Bundles `project-zero-control` `v1.6.1` (startup crash handling, self-update safety, and registry restore fixes).
+- Synchronized `BuilderVersion`, `ZeroBuilder.UI.csproj`, `ProjectZeroSetup`, and fallback UI/diff labels to `1.6.3`.
+
 ## [1.6.2] - 2026-12-28
 
 ### Fixed

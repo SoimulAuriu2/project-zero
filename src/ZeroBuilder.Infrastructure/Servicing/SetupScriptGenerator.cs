@@ -339,8 +339,6 @@ public static class SetupScriptGenerator
             sb.AppendLine("        Set-RegDword $ss '01' 1");
             sb.AppendLine("        Set-RegDword $ss '2048' 1");
             sb.AppendLine("        Set-RegDword $ss '04' 1");
-            sb.AppendLine("        Set-RegDword $ss '08' 1");
-            sb.AppendLine("        Set-RegDword $ss '256' 1");
             sb.AppendLine("        Set-RegDword $ss '32' 0");
         }
 
@@ -689,19 +687,22 @@ public static class SetupScriptGenerator
         sb.AppendLine();
         sb.AppendLine("if (-not $IconsOnly) {");
         sb.AppendLine("    Write-Host 'Reverting Project Zero optional privacy and Edge policies...' -ForegroundColor Cyan");
-        sb.AppendLine("    $policyPaths = @(");
-        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection',");
-        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo',");
-        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent',");
-        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot',");
-        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh',");
-        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR',");
-        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization',");
-        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors',");
-        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge'");
-        sb.AppendLine("    )");
-        sb.AppendLine("    foreach ($pp in $policyPaths) {");
-        sb.AppendLine("        if (Test-Path $pp) { Remove-Item -Path $pp -Recurse -Force -ErrorAction SilentlyContinue }");
+        // Only the values Project Zero writes: the user or an administrator may keep others in the same keys.
+        sb.AppendLine("    $policyValues = @{");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection' = @('AllowTelemetry','MaxTelemetryAllowed')");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection' = @('AllowTelemetry','MaxTelemetryAllowed')");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo' = @('DisabledByGroupPolicy')");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent' = @('DisableGetStarted','DisableSoftLanding','DisableTailoredExperiencesWithDiagnosticData','DisableWindowsConsumerFeatures','DisableCloudOptimizedContent','DisableWindowsSpotlightFeatures','DisableThirdPartySuggestions')");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot' = @('TurnOffWindowsCopilot')");
+        sb.AppendLine("        'HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot' = @('TurnOffWindowsCopilot')");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh' = @('AllowNewsAndInterests')");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR' = @('AllowGameDVR')");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' = @('DODownloadMode')");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors' = @('DisableLocation')");
+        sb.AppendLine("        'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge' = @('StartupBoostEnabled','BackgroundModeEnabled','HubsSidebarEnabled','EdgeShoppingAssistantEnabled','HideFirstRunExperience','AutoImportAtFirstRun','ShowRecommendationsEnabled','PromotionalTabsEnabled')");
+        sb.AppendLine("    }");
+        sb.AppendLine("    foreach ($pp in $policyValues.Keys) {");
+        sb.AppendLine("        foreach ($name in $policyValues[$pp]) { Remove-ItemProperty -Path $pp -Name $name -ErrorAction SilentlyContinue }");
         sb.AppendLine("    }");
         sb.AppendLine("    foreach ($apName in @('LetAppsAccessCamera','LetAppsAccessMicrophone','LetAppsRunInBackground')) {");
         sb.AppendLine("        Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy' -Name $apName -ErrorAction SilentlyContinue");
@@ -725,7 +726,6 @@ public static class SetupScriptGenerator
         sb.AppendLine("    Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power' -Name 'HiberbootEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    & C:\\Windows\\System32\\powercfg.exe /hibernate on 2>&1 | Out-Null");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize' -Name 'EnableTransparency' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
-        sb.AppendLine("    Remove-Item -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection' -Recurse -Force -ErrorAction SilentlyContinue");
         sb.AppendLine("    foreach ($cs in @('location','webcam','microphone')) {");
         sb.AppendLine("        $p = \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\$cs\"");
         sb.AppendLine("        if (Test-Path $p) { Set-ItemProperty -Path $p -Name 'Value' -Value 'Allow' -Type String -ErrorAction SilentlyContinue }");
@@ -745,7 +745,6 @@ public static class SetupScriptGenerator
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement' -Name 'ScoobeSystemSettingEnabled' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' -Name 'Start_IrisRecommendations' -Value 1 -Type DWord -ErrorAction SilentlyContinue");
         sb.AppendLine("    Remove-ItemProperty -Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer' -Name 'DisableSearchBoxSuggestions' -ErrorAction SilentlyContinue");
-        sb.AppendLine("    Remove-Item -Path 'HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot' -Recurse -Force -ErrorAction SilentlyContinue");
         sb.AppendLine("}");
         sb.AppendLine();
         sb.AppendLine("& C:\\Windows\\System32\\ie4uinit.exe -show | Out-Null");

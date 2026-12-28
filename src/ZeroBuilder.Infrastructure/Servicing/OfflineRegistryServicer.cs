@@ -391,8 +391,6 @@ public sealed class OfflineRegistryServicer
                 await SetDwordAndVerifyAsync(ss, "01", 1, ct).ConfigureAwait(false);
                 await SetDwordAndVerifyAsync(ss, "2048", 1, ct).ConfigureAwait(false);
                 await SetDwordAndVerifyAsync(ss, "04", 1, ct).ConfigureAwait(false);
-                await SetDwordAndVerifyAsync(ss, "08", 1, ct).ConfigureAwait(false);
-                await SetDwordAndVerifyAsync(ss, "256", 1, ct).ConfigureAwait(false);
                 await SetDwordAndVerifyAsync(ss, "32", 0, ct).ConfigureAwait(false);
                 details.Add("StorageSense=1Day");
             }

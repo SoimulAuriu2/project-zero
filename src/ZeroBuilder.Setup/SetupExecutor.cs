@@ -1138,8 +1138,15 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 Registry.SetValue(ssKey, "01", ssVal, RegistryValueKind.DWord);
                 Registry.SetValue(ssKey, "2048", ssVal, RegistryValueKind.DWord);
                 Registry.SetValue(ssKey, "04", ssVal, RegistryValueKind.DWord);
-                Registry.SetValue(ssKey, "08", ssVal, RegistryValueKind.DWord);
-                Registry.SetValue(ssKey, "256", ssVal, RegistryValueKind.DWord);
+                // Undo the 1-day Recycle Bin cleanup that earlier versions set; any other user choice stays.
+                if (Registry.GetValue(ssKey, "256", null) is int binDays && binDays == 1)
+                {
+                    using (var k = Registry.CurrentUser.OpenSubKey(ssKey.Substring(@"HKEY_CURRENT_USER\".Length), true))
+                    {
+                        k?.DeleteValue("08", false);
+                        k?.DeleteValue("256", false);
+                    }
+                }
 
                 if (plan.ApplyCustomStyle)
                 {
@@ -1312,10 +1319,11 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Clipboard', 'EnableClipboardHistory', {(enableClipboard ? 1 : 0)}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                 int ssVal = enableStorageSense ? 1 : 0;
                 sb.AppendLine("  $ss = 'HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\StorageSense\\Parameters\\StoragePolicy'");
-                foreach (var name in new[] { "01", "2048", "04", "08", "256" })
+                foreach (var name in new[] { "01", "2048", "04" })
                 {
                     sb.AppendLine($"  [Microsoft.Win32.Registry]::SetValue($ss, '{name}', {ssVal}, [Microsoft.Win32.RegistryValueKind]::DWord)");
                 }
+                sb.AppendLine("  if ([Microsoft.Win32.Registry]::GetValue($ss, '256', $null) -eq 1) { foreach ($n in '08','256') { & C:\\Windows\\System32\\reg.exe delete $ss /v $n /f 2>&1 | Out-Null } }");
                 sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize', 'StartupDelayInMSec', 0, [Microsoft.Win32.RegistryValueKind]::DWord)");
                 sb.AppendLine("  [Microsoft.Win32.Registry]::SetValue('HKEY_LOCAL_MACHINE\\PZ_DEF_APPLY\\Control Panel\\Desktop', 'MenuShowDelay', '150', [Microsoft.Win32.RegistryValueKind]::String)");
                 if (plan.ApplyCustomStyle)
@@ -2032,7 +2040,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     }
                 }
 
-                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.6.2" : plan.BuilderVersion.Trim();
+                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.6.3" : plan.BuilderVersion.Trim();
                 string verFile = Path.Combine(installDir, "version.json");
                 if (!File.Exists(verFile))
                 {
@@ -2688,7 +2696,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 using (var handler = new HttpClientHandler { AllowAutoRedirect = false })
                 using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(10) })
                 {
-                    client.DefaultRequestHeaders.UserAgent.ParseAdd("ProjectZeroSetup/1.6.2");
+                    client.DefaultRequestHeaders.UserAgent.ParseAdd("ProjectZeroSetup/1.6.3");
                     client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
                     GhReleaseDto? release;

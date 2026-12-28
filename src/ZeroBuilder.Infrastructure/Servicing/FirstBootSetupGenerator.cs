@@ -83,7 +83,7 @@ public static class FirstBootSetupGenerator
         var payload = new
         {
             PreferredEditionIndex = preferredEditionIndex ?? 0,
-            BuilderVersion = "1.6.2",
+            BuilderVersion = "1.6.3",
             IconTintHex = string.IsNullOrWhiteSpace(effectiveStyle.IconTintHex) ? "Default" : effectiveStyle.IconTintHex,
             IsOnlineMicrosoftAccount = effectiveStyle.AccountMode == AccountSetupMode.OnlineMicrosoftAccount,
             DefaultPcName = defaultPcName,
@@ -478,8 +478,6 @@ public static class FirstBootSetupGenerator
         sb.AppendLine("            [Microsoft.Win32.Registry]::SetValue($cuSs, '01', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
         sb.AppendLine("            [Microsoft.Win32.Registry]::SetValue($cuSs, '2048', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
         sb.AppendLine("            [Microsoft.Win32.Registry]::SetValue($cuSs, '04', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
-        sb.AppendLine("            [Microsoft.Win32.Registry]::SetValue($cuSs, '08', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
-        sb.AppendLine("            [Microsoft.Win32.Registry]::SetValue($cuSs, '256', 1, [Microsoft.Win32.RegistryValueKind]::DWord)");
         sb.AppendLine("        }");
         sb.AppendLine("        if ($UseClassicMenu) { [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32', '', '', [Microsoft.Win32.RegistryValueKind]::String) }");
         sb.AppendLine("        if (-not [string]::IsNullOrWhiteSpace($WallpaperPath) -and (Test-Path $WallpaperPath)) {");

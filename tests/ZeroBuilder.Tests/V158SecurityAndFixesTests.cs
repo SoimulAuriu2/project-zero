@@ -219,6 +219,36 @@ public sealed class V158SecurityAndFixesTests
         Assert.Contains("AllowNewsAndInterests", restore);
         Assert.Contains("AllowTelemetry", restore);
         Assert.Contains("edgeupdate", restore);
+
+        // Never a whole policy key, only the values Project Zero writes there.
+        Assert.DoesNotMatch(@"Remove-Item\s[^\r\n]*(Policies|\$pp)", restore);
+        var allApproved = catalog.Select(d => new EvaluatedModification(
+            d, true, [], !ProtectedComponentGuard.IsLocked(d), ProtectedComponentGuard.IsLocked(d), "Ready")).ToList();
+        var spec = SetupScriptGenerator.GenerateSpecializeScript(allApproved, WallpaperChoice.None, null, new StyleAndOobeSettings(ApplyCustomStyle: false), false);
+        var written = System.Text.RegularExpressions.Regex.Matches(spec, @"Set-RegDword 'HKLM\\SOFTWARE\\([^']*(?:DataCollection|AdvertisingInfo|CloudContent|WindowsCopilot|Dsh|GameDVR|DeliveryOptimization|LocationAndSensors|Edge))' '([^']+)'");
+        Assert.True(written.Count >= 20, $"only {written.Count} policy writes found");
+        foreach (System.Text.RegularExpressions.Match w in written)
+        {
+            Assert.Matches(@"'HKLM:\\SOFTWARE\\" + System.Text.RegularExpressions.Regex.Escape(w.Groups[1].Value) + @"' = @\([^)]*'" + w.Groups[2].Value + "'", restore);
+        }
+    }
+
+    [Fact]
+    public void StorageSense_NeverTouchesTheRecycleBin()
+    {
+        var style = new StyleAndOobeSettings(EnableStorageSenseDaily: true);
+        var spec = SetupScriptGenerator.GenerateSpecializeScript([], WallpaperChoice.None, null, style, false);
+        var oobe = FirstBootSetupGenerator.GenerateFirstBootScript([], WallpaperChoice.None, null, style, false);
+        foreach (var script in new[] { spec, oobe })
+        {
+            Assert.Contains("StoragePolicy", script);
+            Assert.DoesNotContain("'08'", script);
+            Assert.DoesNotContain("'256'", script);
+        }
+
+        var offline = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "ZeroBuilder.Infrastructure", "Servicing", "OfflineRegistryServicer.cs"));
+        Assert.DoesNotContain("(ss, \"08\"", offline);
+        Assert.DoesNotContain("(ss, \"256\"", offline);
     }
 
     [Fact]
