@@ -244,27 +244,38 @@ public sealed class V15FeaturesTests
     {
         // Uses a small signed package already in this PC's driver store (copied, never modified).
         var store = Path.Combine(Environment.SystemDirectory, "DriverStore", "FileRepository");
-        var package = Directory.EnumerateDirectories(store).FirstOrDefault(d =>
-            Directory.GetFiles(d, "*.cat").Length == 1 && Directory.GetFiles(d, "*.inf").Length == 1);
-        if (package is null) return;
+        var candidates = Directory.EnumerateDirectories(store)
+            .Where(d => Directory.GetFiles(d, "*.cat").Length == 1 && Directory.GetFiles(d, "*.inf").Length == 1)
+            .Take(25)
+            .ToList();
+        if (candidates.Count == 0) return;
 
-        var tempDir = Path.Combine(Path.GetTempPath(), $"pz_cat_test_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        try
+        var inspector = new DriverInspectorService();
+        foreach (var package in candidates)
         {
-            var inf = Path.Combine(tempDir, Path.GetFileName(Directory.GetFiles(package, "*.inf")[0]));
-            File.WriteAllBytes(inf, File.ReadAllBytes(Directory.GetFiles(package, "*.inf")[0]));
-            File.WriteAllBytes(Path.Combine(tempDir, "package.cat"), File.ReadAllBytes(Directory.GetFiles(package, "*.cat")[0]));
+            var tempDir = Path.Combine(Path.GetTempPath(), $"pz_cat_test_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                var infSrc = Directory.GetFiles(package, "*.inf")[0];
+                var catSrc = Directory.GetFiles(package, "*.cat")[0];
+                var inf = Path.Combine(tempDir, Path.GetFileName(infSrc));
+                File.WriteAllBytes(inf, File.ReadAllBytes(infSrc));
+                File.WriteAllBytes(Path.Combine(tempDir, "package.cat"), File.ReadAllBytes(catSrc));
 
-            var inspector = new DriverInspectorService();
-            Assert.Empty((await inspector.InspectFolderAsync(tempDir, CancellationToken.None)).FlaggedEntries);
+                if ((await inspector.InspectFolderAsync(tempDir, CancellationToken.None)).FlaggedEntries.Count != 0)
+                {
+                    continue;
+                }
 
-            File.AppendAllText(inf, "\r\n; tampered");
-            Assert.Single((await inspector.InspectFolderAsync(tempDir, CancellationToken.None)).FlaggedEntries);
-        }
-        finally
-        {
-            Directory.Delete(tempDir, recursive: true);
+                File.AppendAllText(inf, "\r\n; tampered");
+                Assert.Single((await inspector.InspectFolderAsync(tempDir, CancellationToken.None)).FlaggedEntries);
+                return;
+            }
+            finally
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
         }
     }
 

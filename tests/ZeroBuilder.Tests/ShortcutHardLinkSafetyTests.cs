@@ -22,14 +22,23 @@ public class ShortcutHardLinkSafetyTests
                 New-Item -ItemType HardLink -Path $lnk -Target $store | Out-Null
                 $before = (Get-FileHash -LiteralPath $store).Hash
                 Set-PZShortcutIcon $wsh $lnk "$env:SystemRoot\System32\shell32.dll,3"
-                if ((Get-FileHash -LiteralPath $store).Hash -ne $before) { exit 1 }
-                if ($wsh.CreateShortcut($lnk).IconLocation -notlike '*shell32.dll,3') { exit 2 }
-                if (@(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '~pz*').Count) { exit 3 }
+                if ((Get-FileHash -LiteralPath $store).Hash -ne $before) { exit 11 }
+                if ($wsh.CreateShortcut($lnk).IconLocation -notlike '*shell32.dll,3') { exit 12 }
+                if (@(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '~pz*').Count) { exit 13 }
                 """);
-            using var p = Process.Start(new ProcessStartInfo("powershell.exe",
-                $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\"") { CreateNoWindow = true })!;
+            var psi = new ProcessStartInfo("powershell.exe",
+                $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\"")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using var p = Process.Start(psi)!;
+            var stdout = p.StandardOutput.ReadToEnd();
+            var stderr = p.StandardError.ReadToEnd();
             Assert.True(p.WaitForExit(60000));
-            Assert.Equal(0, p.ExitCode);
+            Assert.True(p.ExitCode == 0, $"exit={p.ExitCode}; stdout={stdout}; stderr={stderr}");
         }
         finally { Directory.Delete(dir, true); }
     }
