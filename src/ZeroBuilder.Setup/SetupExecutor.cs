@@ -2032,7 +2032,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                     }
                 }
 
-                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.6.1" : plan.BuilderVersion.Trim();
+                string ver = string.IsNullOrWhiteSpace(plan.BuilderVersion) ? "1.6.2" : plan.BuilderVersion.Trim();
                 string verFile = Path.Combine(installDir, "version.json");
                 if (!File.Exists(verFile))
                 {
@@ -2688,7 +2688,7 @@ reg add 'HKCR\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}' /v Syste
                 using (var handler = new HttpClientHandler { AllowAutoRedirect = false })
                 using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(10) })
                 {
-                    client.DefaultRequestHeaders.UserAgent.ParseAdd("ProjectZeroSetup/1.6.1");
+                    client.DefaultRequestHeaders.UserAgent.ParseAdd("ProjectZeroSetup/1.6.2");
                     client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
                     GhReleaseDto? release;

@@ -2,6 +2,15 @@
 
 All notable changes to **Project Zero (Zero Builder)** are documented in this file. Every released version is listed individually from newest to oldest.
 
+## [1.6.2] - 2026-12-28
+
+### Fixed
+- **WinPE disk safety:** Refuse install, format, and delete operations on the installation media disk, abort on failed `diskpart` queries, exclude the media disk from cross-disk EFI searches, and surface storage driver injection errors.
+- **Offline servicing & integrity:** Fixed WinSxS hard-link corruption on Default Start Menu `.lnk` shortcuts (`sfc /scannow` and `DISM /ScanHealth` clean), scoped work/cache cleanup to a verified `ProjectZeroWork` folder, fixed Fast ISO `boot.tmp.wim` commit and WIM mount discard safety, fixed ISO unmount on cancel/error, and enforced `.cat` hash matching for driver audits.
+- **Setup wizard:** Added account-creation retry flow and fixed update-cancel button state.
+- **Tests / CI:** Fixed DriverStore candidate selection in `V15FeaturesTests` and replaced `Get-FileHash` with C# `SHA256.HashData` in `ShortcutHardLinkSafetyTests` for `pwsh` -> `powershell.exe` 5.1 runner compatibility.
+- Synchronized `BuilderVersion`, `ZeroBuilder.UI.csproj`, `ProjectZeroSetup`, and fallback UI/diff labels to `1.6.2`.
+
 ## [1.6.1] - 2026-12-27
 
 ### Added
