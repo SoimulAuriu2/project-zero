@@ -2278,7 +2278,7 @@
           <span class="pipe-meta">UEFI GPT &amp; Legacy BIOS MBR</span>
         </div>
         <div class="pipe-step">
-          <span class="pipe-title" id="releaseVersionLabel">Latest release</span>
+          <span class="pipe-title" id="releaseVersionLabel">Latest release: v1.6.3</span>
           <span class="pipe-meta">7 essentials locked, GPL-3.0</span>
         </div>
       </div>
@@ -2496,7 +2496,7 @@
         <div class="pzc-spec-strip" aria-label="Project Zero Control specifications">
           <span class="pzc-spec-pill"><strong>271 KB</strong> portable EXE (.NET 4.7.2)</span>
           <span class="pzc-spec-pill"><strong>0 MB</strong> idle RAM (no background service)</span>
-          <span class="pzc-spec-pill"><strong>v1.4.0&ndash;v1.6</strong> &amp; stock Windows 11</span>
+          <span class="pzc-spec-pill"><strong>v1.4.0&ndash;v1.6.3</strong> &amp; stock Windows 11</span>
         </div>
 
         <div class="control-grid">
@@ -2536,7 +2536,7 @@
                 <img src="docs/assets/logo.svg" alt="" width="15" height="15">
                 <span class="pzc-brand-name">Project Zero</span>
                 <span class="pzc-brand-sub">Control</span>
-                <span class="pzc-ver-pill">v1.6</span>
+                <span class="pzc-ver-pill" data-control-ver>v1.6.1</span>
               </div>
               <span class="pzc-admin-pill"><span class="pzc-admin-dot"></span>Administrator</span>
             </div>
@@ -2595,7 +2595,7 @@
 
                 <button type="button" class="pzc-build-card" id="pzcBuildCard" title="Open Updates">
                   <div class="pzc-build-eyebrow"><span class="pzc-admin-dot" id="pzcSidebarDot"></span>INSTALLED BUILD</div>
-                  <div class="pzc-build-ver">v1.6</div>
+                  <div class="pzc-build-ver" data-control-ver>v1.6.1</div>
                   <div class="pzc-build-status" id="pzcBuildStatus">Up to date</div>
                   <div class="pzc-build-sub" id="pzcBuildSub">46 icons &middot; Titanium-Slate</div>
                 </button>
@@ -2615,7 +2615,7 @@
                       <span class="pzc-tag pzc-tag-green" id="pzcHeroBadge">UP TO DATE</span>
                       <span class="pzc-tag pzc-tag-blue">SHA-256 VERIFIED</span>
                     </div>
-                    <div style="font-size:0.9rem;font-weight:620;color:#F3F5F8;margin-bottom:4px;" id="pzcHeroTitle">You are on the latest release (v1.6).</div>
+                    <div style="font-size:0.9rem;font-weight:620;color:#F3F5F8;margin-bottom:4px;" id="pzcHeroTitle">You are on the latest release (v1.6.1).</div>
                     <div style="font-size:0.72rem;color:#8E96A8;margin-bottom:10px;">Personal files, apps, and drivers stay untouched during updates. Try the Icons, Tweaks, or Apps tabs.</div>
                     <div class="pzc-btn-row" style="margin-bottom:0;">
                       <button class="pzc-btn-pri" type="button" id="pzcUpdateBtn" disabled>Already up to date</button>
@@ -2624,7 +2624,7 @@
                   <div class="pzc-metrics-3">
                     <div class="pzc-metric-box">
                       <div class="pzc-metric-k">Installed build</div>
-                      <div class="pzc-metric-v">v1.6</div>
+                      <div class="pzc-metric-v" data-control-ver>v1.6.1</div>
                     </div>
                     <div class="pzc-metric-box">
                       <div class="pzc-metric-k">System icons</div>
@@ -2756,7 +2756,7 @@
             </div>
 
             <div class="pzc-footer">
-              <span id="pzcStatus">Ready &middot; Up to date (v1.6)</span>
+              <span id="pzcStatus">Ready &middot; Up to date (v1.6.1)</span>
               <span class="pzc-footer-right">SoimulAuriu &middot; GPL-3.0</span>
             </div>
           </div>
@@ -2793,7 +2793,7 @@
                 <p>Frosted launcher with async app search, Compact, Balanced, and Expanded sizing, live glass opacity, toggleable quick folders and all-apps list, and right-click Pin/Unpin. Every Win+key shortcut stays native.</p>
               </div>
               <div class="control-feat">
-                <h3>9 desktop widgets with live occlusion</h3>
+                <h3>18 desktop widgets with live occlusion</h3>
                 <p>Analog and digital clocks, CPU/GPU/RAM rings, Now Playing media controls, Weather, Calendar, Battery, Focus Timer, and Quick Notes. Stops consuming CPU when covered by apps or fullscreen games.</p>
               </div>
               <div class="control-feat">
@@ -2809,7 +2809,7 @@
             <div class="control-actions">
               <a class="btn btn-primary" data-aura-download href="https://github.com/SoimulAuriu2/project-zero-aura/releases">Download ZERO AURA</a>
               <a class="btn btn-secondary" href="https://github.com/SoimulAuriu2/project-zero-aura">View source on GitHub</a>
-              <span class="aura-ver-tag" data-aura-ver>v1.6</span>
+              <span class="aura-ver-tag" data-aura-ver>v1.6.7</span>
             </div>
           </div>
 
@@ -2829,7 +2829,7 @@
             </div>
 
             <div class="aura-caption-bar">
-              <span id="auraCaptionTitle"><strong>9 frosted widgets</strong> with zero-opacity float mode and live occlusion</span>
+              <span id="auraCaptionTitle"><strong>18 frosted widgets</strong> with zero-opacity float mode and live occlusion</span>
               <span>Click image to inspect</span>
             </div>
           </div>
@@ -4277,7 +4277,7 @@
               checkBtn.disabled = false;
               buildStatus.textContent = 'Up to date';
               updatesDot.hidden = true;
-              statusEl.textContent = 'Already up to date (v1.6).';
+              statusEl.textContent = 'Already up to date (' + (window.__pzControlVer || 'v1.6.1') + ').';
             }, 380);
           });
         }
@@ -4664,7 +4664,7 @@
           widgets: {
             src: 'docs/assets/aura/widgets-showcase.png',
             alt: 'ZERO AURA frosted desktop widgets with analog clock, digital clock, CPU/GPU/RAM stats, weather, now playing, and floating dock',
-            title: '9 frosted widgets',
+            title: '18 frosted widgets',
             desc: 'with zero-opacity float mode and live occlusion'
           },
           start: {
@@ -4772,6 +4772,14 @@
           .then(function (res) { if (!res.ok) throw new Error('status'); return res.json(); })
           .then(function (release) {
             clearTimeout(timer2);
+            if (release && release.tag_name) {
+              window.__pzControlVer = release.tag_name;
+              document.querySelectorAll('[data-control-ver]').forEach(function (el) { el.textContent = release.tag_name; });
+              var heroTitle = document.getElementById('pzcHeroTitle');
+              if (heroTitle) heroTitle.textContent = 'You are on the latest release (' + release.tag_name + ').';
+              var pzcSt = document.getElementById('pzcStatus');
+              if (pzcSt) pzcSt.textContent = 'Ready \u00B7 Up to date (' + release.tag_name + ')';
+            }
             if (release && Array.isArray(release.assets)) {
               var exe = release.assets.find(function (a) {
                 return a && typeof a.name === 'string' && a.name.toLowerCase() === 'projectzerocontrol.exe' && a.browser_download_url;
